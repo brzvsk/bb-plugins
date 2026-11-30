@@ -248,7 +248,6 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
   line-height: 1.35;
 }
 .ph-autos .ph-rows { max-height: 11rem; overflow-y: auto; scrollbar-width: thin; }
-.ph-autos[data-ph-tab="done"] .ph-rows { max-height: 14rem; }
 /* Last week opened on purpose: a tall list over the lists below, so the archive reads as one column.
    No card: the page's own background only hides what is underneath, rows stay in the column. */
 .ph-autos[data-ph-overlay] { position: relative; }
@@ -288,7 +287,20 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
   transition: opacity 120ms;
 }
 .ph-tab:hover,
-.ph-tab[aria-selected="true"] { opacity: 1; }
+.ph-tab[aria-pressed="true"] { opacity: 1; }
+/* Scheduled with news waiting while its panel is closed. */
+.ph-tab .ph-count[data-ph-tone="news"] { color: var(--primary, #3b82f6); opacity: 1; }
+
+/* Scheduled in bb's side panel: a week calendar, one line per run. */
+.ph-schedule-panel { padding: 0.5rem 0.5rem 1rem; font-size: 13px; line-height: 1.35; }
+.ph-schedule-panel .ph-day { padding: 0.75rem 0.5rem 0.25rem; }
+.ph-schedule-panel .ph-day:first-child { padding-top: 0.25rem; }
+.ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
+.ph-schedule-panel .ph-auto-row { grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: start; }
+.ph-schedule-panel .ph-auto-row .ph-glyph { margin-top: 0.05em; }
+.ph-schedule-panel .ph-auto-text { flex-direction: column; align-items: stretch; gap: 0.05rem; }
+.ph-schedule-panel .ph-auto-name { max-width: none; }
+.ph-schedule-panel .ph-auto-row .ph-status { padding-top: 0.1em; }
 /* Quiet by default (this theme's muted and foreground text are close, so opacity carries it); full strength when its thread is unread. */
 .ph-auto-row { align-items: center; padding-top: 0.25rem; padding-bottom: 0.25rem; opacity: 0.5; transition: opacity 120ms; }
 .ph-auto-row[data-ph-unread],
@@ -301,14 +313,12 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
 .ph-auto-where { min-width: 0; font-size: 12px; color: var(--muted-foreground); opacity: 0.8; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* Thread rows are quiet by default (opacity: this theme's muted and foreground text are close).
-   Unread, pinned and needs-you rows are at full strength; running rows stay quiet behind bb's spinner,
-   since work that runs on its own needs no attention. */
+   Running, unread and needs-you rows are at full strength. Pinned rows get no accent of their own:
+   their group and pin already set them apart. */
 a.ph-row:not(.ph-auto-row) { opacity: 0.5; transition: opacity 120ms; }
 a.ph-row[data-ph-loud],
 .ph-row-wrap:hover > a.ph-row,
 .ph-row-wrap[data-ph-menu-open] > a.ph-row { opacity: 1; }
-/* Pinned rows are the accent: a denser title. */
-a.ph-row[data-ph-pinned] .ph-title-text { font-weight: 500; }
 
 /* Second line: the agent's words (reply or thought) follow its provider's mark, monochrome. */
 .ph-agent-mark {
@@ -521,13 +531,13 @@ a.ph-row[data-ph-pinned] .ph-glyph:not([data-ph-status]) .ph-pin { display: inli
 .ph-count[data-ph-tone="warn"] { color: #f59e0b; opacity: 1; font-weight: 600; }
 .ph-count[data-ph-tone="bad"] { color: #ef4444; opacity: 1; font-weight: 600; }
 
-/* A pinned thread whose work is not finished — the agent's turn, or a background command left
-   after it: full-strength text with a dimming band sweeping across it. Only pinned rows shimmer. */
+/* A thread whose work is not finished — the agent's turn, a child, or a background command left
+   after it: full-strength text with a dimming band sweeping across it. */
 @keyframes ph-shimmer {
   from { background-position: 100% 0; }
   to { background-position: -100% 0; }
 }
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main {
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main {
   background: linear-gradient(
     90deg,
     var(--foreground) 0%,
@@ -541,19 +551,19 @@ a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main {
   background-clip: text;
   animation: ph-shimmer 2.4s linear infinite;
 }
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main,
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main * { color: transparent !important; }
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main,
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main * { color: transparent !important; }
 /* Marks that keep their own colour inside the shimmer. */
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main .ph-agent-mark,
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main .ph-agent-mark * { color: var(--foreground) !important; }
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main .ph-draft-label { color: var(--destructive, #e5484d) !important; }
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main .ph-stamp,
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main .ph-row-project,
-a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main .ph-meta { color: color-mix(in oklab, var(--muted-foreground) 50%, var(--background)) !important; }
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-agent-mark,
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-agent-mark * { color: var(--foreground) !important; }
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-draft-label { color: var(--destructive, #e5484d) !important; }
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-stamp,
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-row-project,
+a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-meta { color: color-mix(in oklab, var(--muted-foreground) 50%, var(--background)) !important; }
 @media (prefers-reduced-motion: reduce) {
-  a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main { animation: none; background: none; }
-  a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main,
-  a.ph-row[data-ph-pinned]:is([data-ph-working], [data-ph-background]) .ph-main * { color: inherit !important; }
+  a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main { animation: none; background: none; }
+  a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main,
+  a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main * { color: inherit !important; }
 }
 /* bb's child-thread icon in place of the loader while only a child works; bb's own shine animates it. */
 .ph-child-icon { width: 14px; height: 14px; }

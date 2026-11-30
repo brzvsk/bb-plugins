@@ -30,6 +30,7 @@ const home = await page.evaluate(() => {
     chips: [...document.querySelectorAll(".ph-projects .ph-project-tab")].map(c => c.textContent.trim()),
     groups: [...document.querySelectorAll(".ph-board .ph-group-title")].map(g => g.textContent.trim()).slice(0, 8),
     tabs: [...document.querySelectorAll(".ph-autos .ph-tab")].map(t => t.textContent.trim()),
+    schedulePanel: !!document.querySelector(".ph-schedule-panel"),
   };
 });
 check("home board (homepageSection)", home.board);
@@ -37,7 +38,13 @@ check("home label reads Home", home.homeLabel.startsWith("Home"), home.homeLabel
 check("composer project picker found ([data-promptbox-project-control])", home.picker);
 check("picker hidden at home (:has rule)", home.pickerHidden);
 check("Home + project chips under the composer", home.chips[0] === "Home" && home.chips.length > 1, home.chips.join(" | "));
-check("Scheduled / Last week tabs", home.tabs.length === 2, home.tabs.join(" | "));
+check("Last week / Scheduled toggles", home.tabs.length === 2, home.tabs.join(" | "));
+// The schedule lives in bb's side panel; the author may have closed it, so open it through the toggle.
+if (!home.schedulePanel) {
+  await page.evaluate(() => [...document.querySelectorAll(".ph-autos .ph-tab")].find(b => /Scheduled/.test(b.textContent))?.click());
+  await wait(1500);
+}
+check("schedule in the side panel (experimental_newThreadPanelAction)", await q(".ph-schedule-panel"));
 
 // Last week opens over the lists and Escape folds it.
 await page.evaluate(() => [...document.querySelectorAll(".ph-autos .ph-tab")].find(b => /Last week/.test(b.textContent))?.click());

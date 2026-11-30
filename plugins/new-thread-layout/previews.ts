@@ -155,3 +155,49 @@ export function usePreviews(client: EventsClient, threads: readonly { id: string
   }, [key, client, tick]);
   return previews;
 }
+
+/** When the author last wrote in a thread: their own turn, not bb's notices or an automation's prompt. */
+export function lastAuthorTurnAt(eventsNewestFirst: readonly EventRow[]): number | null {
+  for (const e of eventsNewestFirst) {
+    if (e.type !== "client/turn/requested") continue;
+    const data = obj(e.data);
+    if (!data || data.initiator !== "user") continue;
+    const kind = str(data.systemMessageKind);
+    if (kind && kind !== "unlabeled") continue;
+    const input = Array.isArray(data.input) ? data.input : [];
+    const text = input.map(part => str(obj(part)?.text)).join("\n").trim();
+    // Automations re-prompt their thread as the user, prefixed "[bb automation due:…]".
+    if (!text || SYSTEM_NOTICE.test(text)) continue;
+    return typeof e.createdAt === "number" ? e.createdAt : null;
+  }
+  return null;
+}
+
+/**
+ * The author's latest own turn in each given thread, read again whenever the thread changes. Used
+ * for automation threads only: writing in one after its last run gives it back to the lists.
+ */
+export function useAuthorTurns(client: EventsClient, threads: readonly { id: string; updatedAt: number }[]): ReadonlyMap<string, number | null> {
+  const [turns, setTurns] = useState<ReadonlyMap<string, number | null>>(new Map());
+  const key = threads.map(t => `${t.id}:${t.updatedAt}`).join(",");
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (const t of threads) {
+        try {
+          const events = await client.events.list({ threadId: t.id, order: "desc", limit: "40", types: ["client/turn/requested"] });
+          if (cancelled) return;
+          const at = lastAuthorTurnAt(events);
+          setTurns(prev => (prev.get(t.id) === at ? prev : new Map(prev).set(t.id, at)));
+        } catch {
+          // Unknown: the thread stays with its automation.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, client]);
+  return turns;
+}

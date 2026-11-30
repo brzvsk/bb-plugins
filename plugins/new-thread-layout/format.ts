@@ -38,6 +38,19 @@ export function formatDay(at: number, now: number): string {
   return `${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })}`;
 }
 
+/** Schedule day headings: "Today", "Tomorrow", the weekday within the week, then "Monday, 14 Dec". */
+export function formatRunDay(at: number, now: number): string {
+  const date = new Date(at);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const days = Math.floor((new Date(at).setHours(0, 0, 0, 0) - today.getTime()) / DAY_MS);
+  const weekday = date.toLocaleString("en-GB", { weekday: "long" });
+  if (days <= 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days < 7) return weekday;
+  return `${weekday}, ${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })}`;
+}
+
 /** Archive day headings: "Archived today", "Archived yesterday", "Archived on Tuesday", "Archived on 22 Oct". */
 export function formatArchivedDay(at: number, now: number): string {
   const day = formatDay(at, now);

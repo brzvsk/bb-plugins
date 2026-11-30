@@ -8,6 +8,8 @@ import {
   experimental_ThreadStatusGlyph as StatusGlyph,
   experimental_useRpcMutation,
   experimental_useThreadActions,
+  experimental_useAppPanel,
+  experimental_usePanelTabs,
   experimental_useRpcQuery,
   experimental_useSidebarThreads,
   useBbNavigate,
@@ -16,12 +18,13 @@ import {
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   type PluginHomepageSectionProps,
+  type PluginNewThreadPanelProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
-import { formatArchivedDay, formatNextRun, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, DONE_WINDOW_MS, WORKING, type BoardRow, type ScheduledRow } from "./model";
-import { usePreviews, type Preview } from "./previews";
+import { formatArchivedDay, formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
+import { buildBoard, buildOverview, DONE_WINDOW_MS, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { HomeLink, frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
 import { attachSwipeBack } from "./swipe";
 import { rememberOrigin } from "./origin";
@@ -61,7 +64,7 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
       data-ph-working={(row.working && !t.isArchived) || undefined}
       data-ph-pinned={(t.isPinned && !t.isArchived) || undefined}
       data-ph-background={row.background || undefined}
-      data-ph-loud={(!t.isArchived && (t.isPinned || row.attention || (t.isUnread && !row.background))) || undefined}
+      data-ph-loud={(!t.isArchived && (row.working || row.attention || (t.isUnread && !row.background))) || undefined}
       onClick={e => {
         if (!plainClick(e)) return;
         e.preventDefault();
@@ -212,12 +215,13 @@ function AgentMark({ providerId }: { providerId: string }) {
 }
 
 /** One automation as a single line: name, the thread it runs in, and the next run; actions on hover. */
-function AutomationLine({ row, now, onOpen, actions, project }: { row: ScheduledRow; now: number; onOpen: Open; actions: AutomationActions; project?: string }) {
+function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row: ScheduledRow; now: number; onOpen: Open; actions: AutomationActions; project?: string; dayShown?: boolean }) {
   const a = row.automation;
   const paused = a.enabled === false;
   const running = a.lastRunStatus === "running";
-  const next = formatNextRun(a.nextRunAt, now);
-  const when = running ? "Running" : paused ? "Paused" : next;
+  // Under a day heading the line needs only the time; under Paused, nothing.
+  const next = dayShown ? (a.nextRunAt != null && a.nextRunAt >= now ? formatTime(a.nextRunAt) : null) : formatNextRun(a.nextRunAt, now);
+  const when = running ? "Running" : paused ? (dayShown ? null : "Paused") : next;
   const t = row.thread as PluginSidebarThread | null;
   const where = t ? t.displayTitle : "new thread";
   // Quiet unless its thread has something unread; then bb's own unread dot replaces the clock.
@@ -288,48 +292,59 @@ function AutomationLine({ row, now, onOpen, actions, project }: { row: Scheduled
   );
 }
 
-type TopTab = "scheduled" | "done";
+/** The schedule's tab in bb's side panel on the New thread screen. */
+export const SCHEDULE_TAB = { id: "schedule", context: { kind: "thread" }, availability: "action" } as const;
+const PLUGIN_ID = "new-thread-layout";
+/** Set once the schedule tab has been opened for the author; from then on the panel is theirs to close. */
+const SCHEDULE_OFFERED = "ph-schedule-panel-offered";
+
+// Lucide archive; bb's icon set has none.
+const ARCHIVE_ICON = (
+  <>
+    <rect width="20" height="5" x="2" y="3" rx="1" />
+    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" />
+  </>
+);
+// Lucide calendar-clock.
+const SCHEDULE_ICON = (
+  <>
+    <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
+    <path d="M16 2v4M8 2v4M3 10h5" />
+    <path d="M17.5 17.5 16 16.3V14" />
+    <circle cx="16" cy="16" r="6" />
+  </>
+);
+
+function EmptyNote({ icon, text }: { icon: ReactNode; text: string }) {
+  return (
+    <div className="ph-tab-empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {icon}
+      </svg>
+      {text}
+    </div>
+  );
+}
 
 /**
- * The fixed zone under the top bar: a switch between the project's schedule and
- * its recently done threads. Only tabs with something in them are offered.
+ * The zone under the top bar: Last week, opened over the lists for scanning the archive, and the
+ * switch for the schedule in the side panel. Escape or Last week again folds the archive.
  */
-// Lucide calendar-clock and archive; bb's icon set has neither.
-const TOP_EMPTY: Record<TopTab, [ReactNode, string]> = {
-  scheduled: [
-    <>
-      <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
-      <path d="M16 2v4M8 2v4M3 10h5" />
-      <path d="M17.5 17.5 16 16.3V14" />
-      <circle cx="16" cy="16" r="6" />
-    </>,
-    "Nothing is scheduled yet",
-  ],
-  done: [
-    <>
-      <rect width="20" height="5" x="2" y="3" rx="1" />
-      <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" />
-    </>,
-    "Nothing archived this week",
-  ],
-};
-
-function TopPanel({ tab, onTab, scheduled, done }: { tab: TopTab; onTab: (tab: TopTab) => void; scheduled: ReactNode[]; done: ReactNode[] }) {
-  const tabs = [
-    ["scheduled", "Scheduled", scheduled],
-    ["done", "Last week", done],
-  ] as const;
-  const rows = tab === "done" ? done : scheduled;
-  // Last week covers the lists below as a tall panel for scanning the archive;
-  // the active tab again or Escape folds it back to Scheduled.
-  const overlay = tab === "done";
+function TopPanel({ open, onOpen, done, scheduled, scheduleNews, scheduleShown, onSchedule }: {
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  done: ReactNode[];
+  scheduled: number;
+  scheduleNews: number;
+  scheduleShown: boolean;
+  onSchedule: () => void;
+}) {
   useEffect(() => {
-    if (!overlay) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && onTab("scheduled");
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && onOpen(false);
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
-  }, [overlay, onTab]);
-  const [icon, emptyText] = TOP_EMPTY[tab];
+  }, [open, onOpen]);
   const tabsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const tabsEl = tabsRef.current;
@@ -353,32 +368,98 @@ function TopPanel({ tab, onTab, scheduled, done }: { tab: TopTab; onTab: (tab: T
     return () => observer.disconnect();
   });
   return (
-    <section className="ph-autos ph-group" data-ph-tab={tab} data-ph-overlay={overlay || undefined}>
-      <div className="ph-tabs" role="tablist" ref={tabsRef}>
-        {tabs.map(([id, label, list]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={id === tab}
-            className="ph-group-title ph-tab"
-            onClick={() => onTab(overlay && id === "done" ? "scheduled" : id)}
-          >
-            {label}{list.length ? <> <span className="ph-count">{list.length}</span></> : null}
-          </button>
-        ))}
+    <section className="ph-autos ph-group" data-ph-overlay={open || undefined}>
+      <div className="ph-tabs" ref={tabsRef}>
+        <button type="button" aria-pressed={open} className="ph-group-title ph-tab" onClick={() => onOpen(!open)}>
+          Last week{done.length ? <> <span className="ph-count">{done.length}</span></> : null}
+        </button>
+        <button
+          type="button"
+          aria-pressed={scheduleShown}
+          className="ph-group-title ph-tab"
+          title={scheduleShown ? "Hide the schedule" : "Show the schedule in the side panel"}
+          onClick={onSchedule}
+        >
+          Scheduled
+          {scheduleNews && !scheduleShown ? (
+            <> <span className="ph-count" data-ph-tone="news">{scheduleNews} new</span></>
+          ) : scheduled ? (
+            <> <span className="ph-count">{scheduled}</span></>
+          ) : null}
+        </button>
       </div>
-      <div className="ph-rows" role="tabpanel">
-        {rows.length ? rows : (
-          <div className="ph-tab-empty">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              {icon}
-            </svg>
-            {emptyText}
-          </div>
-        )}
-      </div>
+      {open ? (
+        <div className="ph-rows">{done.length ? done : <EmptyNote icon={ARCHIVE_ICON} text="Nothing archived this week" />}</div>
+      ) : null}
     </section>
+  );
+}
+
+/** The author's own latest turn in each thread an automation writes into (see takenOver). */
+function useResidentAuthorTurns(threads: readonly BoardThread[], automations: readonly Automation[]) {
+  const sdk = useSdk();
+  const targets = useMemo(() => {
+    const ids = new Set(residentThreadIds(automations));
+    return threads.filter(t => ids.has(t.id) && !t.isArchived).map(t => ({ id: t.id, updatedAt: t.updatedAt }));
+  }, [threads, automations]);
+  return useAuthorTurns(sdk.threads, targets);
+}
+
+/**
+ * Scheduled in the New thread screen's side panel, laid out as a week: news first, then each day's
+ * runs, then paused automations. Follows the composer's project; at home, every project's.
+ */
+export function SchedulePanel({ projectId: panelProjectId }: PluginNewThreadPanelProps) {
+  const composer = useComposer();
+  const projectId = composer.selection?.projectId ?? panelProjectId;
+  const sidebar = experimental_useSidebarThreads();
+  const navigate = useBbNavigate();
+  const now = useNow();
+  const overview = experimental_useRpcQuery({ pluginId: "automations", contract: automationsContract, method: "automations_overview", input: null });
+  const automations = useMemo(() => overview.data?.automations.map(e => e.automation) ?? [], [overview.data]);
+  const actions = useAutomationActions(overview.refetch);
+  const turns = useResidentAuthorTurns(sidebar.threads, automations);
+  const personal = sidebar.projects.find(p => p.isPersonal) ?? null;
+  const atHome = !projectId || projectId === personal?.id;
+  const rows = useMemo(
+    () =>
+      atHome
+        ? buildOverview(sidebar.threads, automations, sidebar.projects.filter(p => !p.isPersonal).map(p => p.id), personal?.id ?? null, now, turns).scheduled
+        : buildBoard(sidebar.threads, automations.filter(a => a.projectId === projectId), projectId!, now, turns).scheduled,
+    [atHome, sidebar.threads, sidebar.projects, automations, personal?.id, projectId, now, turns],
+  );
+  const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
+  const open: Open = t => {
+    rememberOrigin(t.id, atHome ? "home" : "project");
+    navigate.toThread(t.id);
+  };
+  const days = scheduleDays(rows, now, formatRunDay);
+  if (!overview.data && !overview.error) return <div className="ph-schedule-panel"><p className="ph-empty">Loading…</p></div>;
+  return (
+    <div className="ph-schedule-panel">
+      {days.length ? (
+        days.map(d => (
+          <section key={d.label} className="ph-group">
+            <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>{d.label}</h3>
+            <div className="ph-rows">
+              {d.rows.map(r => (
+                <AutomationLine
+                  key={r.automation.id}
+                  row={r}
+                  now={now}
+                  onOpen={open}
+                  actions={actions}
+                  project={atHome && r.automation.projectId !== personal?.id ? names.get(r.automation.projectId) : undefined}
+                  dayShown={d.label !== "New"}
+                />
+              ))}
+            </div>
+          </section>
+        ))
+      ) : (
+        <EmptyNote icon={SCHEDULE_ICON} text="Nothing is scheduled yet" />
+      )}
+    </div>
   );
 }
 
@@ -490,15 +571,31 @@ function Group({ label, hint, count, countTone, children }: { label: string; hin
   );
 }
 
-/** The open tab follows you between project homes and back from a thread; a reload starts on Scheduled. */
-let openTopTab: TopTab = "scheduled";
-function useTopTab(): [TopTab, (tab: TopTab) => void] {
-  const [tab, setTab] = useState(openTopTab);
-  const set = useCallback((next: TopTab) => {
-    openTopTab = next;
-    setTab(next);
+/** Last week stays open between project homes and back from a thread; a reload starts closed. */
+let lastWeekOpen = false;
+function useLastWeek(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(lastWeekOpen);
+  const set = useCallback((next: boolean) => {
+    lastWeekOpen = next;
+    setOpen(next);
   }, []);
-  return [tab, set];
+  return [open, set];
+}
+
+/**
+ * The schedule's side-panel tab: whether it shows, a toggle, and opening it once for the author the
+ * first time the home is shown. After that bb keeps the panel as they leave it.
+ */
+function useSchedulePanel(): { shown: boolean; toggle: () => void } {
+  const panel = experimental_useAppPanel();
+  const tabs = experimental_usePanelTabs();
+  const selected = tabs.tabs.find(t => t.key === tabs.selectedKey)?.detail;
+  const shown = tabs.open && selected?.kind === "plugin" && selected.pluginId === PLUGIN_ID && selected.tab.id === SCHEDULE_TAB.id;
+  useEffect(() => {
+    if (localStorage.getItem(SCHEDULE_OFFERED)) return;
+    if (panel.openTab({ tab: SCHEDULE_TAB })) localStorage.setItem(SCHEDULE_OFFERED, "1");
+  }, [panel]);
+  return { shown, toggle: () => void panel.toggleTab({ tab: SCHEDULE_TAB }) };
 }
 
 function useNow(): number {
@@ -599,7 +696,8 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const stripHolder = useStripHolder(topBar);
   const actionKeys = useRowActionKeys();
   const automationActions = useAutomationActions(automations.refetch);
-  const [topTab, setTopTab] = useTopTab();
+  const [lastWeek, setLastWeek] = useLastWeek();
+  const schedulePanel = useSchedulePanel();
 
   // Page archived threads back until the Recently done window is covered.
   const archived = sidebar.experimental_archived;
@@ -630,9 +728,14 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       ),
     [automations.data, allAutomations.data, projectId],
   );
+  const everyAutomation = useMemo(
+    () => [...projectAutomations, ...(allAutomations.data?.automations.map(e => e.automation) ?? [])],
+    [projectAutomations, allAutomations.data],
+  );
+  const authorTurns = useResidentAuthorTurns(sidebar.threads, everyAutomation);
   const board = useMemo(
-    () => (projectId ? buildBoard(sidebar.threads, projectAutomations, projectId, now) : null),
-    [sidebar.threads, projectAutomations, projectId, now],
+    () => (projectId ? buildBoard(sidebar.threads, projectAutomations, projectId, now, authorTurns) : null),
+    [sidebar.threads, projectAutomations, projectId, now, authorTurns],
   );
   // A swipe back from the thread returns to the screen it was opened from (see origin.ts).
   const atHomeRef = useRef(false);
@@ -678,9 +781,10 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
             sidebar.projects.filter(p => !p.isPersonal).map(p => p.id),
             personal?.id ?? null,
             now,
+            authorTurns,
           )
         : null,
-    [atHome, sidebar.threads, allAutomations.data, sidebar.projects, personal?.id, now],
+    [atHome, sidebar.threads, allAutomations.data, sidebar.projects, personal?.id, now, authorTurns],
   );
   const projectLabel = useMemo(() => {
     const names = new Map(sidebar.projects.map(p => [p.id, p.name] as const));
@@ -694,12 +798,25 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
             ...board.pinned,
             ...board.running,
             ...board.inProgress,
-            ...(topTab === "done" || !board.scheduled.length ? (overview ? overview.done : board.done) : []),
+            ...(lastWeek ? (overview ? overview.done : board.done) : []),
           ].map(r => ({ id: r.thread.id, updatedAt: r.thread.updatedAt, live: r.working }))
         : [],
-    [board, topTab, overview],
+    [board, lastWeek, overview],
   );
   const previews = usePreviews(sdk.threads, previewTargets);
+
+  // A thread unarchived from Last week opens right away: bringing it back means going back to it,
+  // and in the lists it would be one more row to find.
+  const archivedShown = useRef<ReadonlySet<string>>(new Set());
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    const back = lastWeek ? sidebar.threads.find(t => archivedShown.current.has(t.id) && !t.isArchived) : undefined;
+    archivedShown.current = lastWeek ? new Set((overview ? overview.done : board?.done ?? []).map(r => r.thread.id)) : new Set();
+    if (!back) return;
+    setLastWeek(false);
+    openRef.current(back as PluginSidebarThread);
+  }, [sidebar.threads, lastWeek, overview, board, setLastWeek]);
 
   useEffect(() => {
     const frame = frameOf(topBar);
@@ -792,11 +909,12 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       {stripHolder
         ? createPortal(
             <TopPanel
-              tab={topTab}
-              onTab={setTopTab}
-              scheduled={(overview ? overview.scheduled : board.scheduled).map(r => (
-                <AutomationLine key={r.automation.id} row={r} now={now} onOpen={open} actions={automationActions} project={overview ? projectLabel(r.automation.projectId) : undefined} />
-              ))}
+              open={lastWeek}
+              onOpen={setLastWeek}
+              scheduled={(overview ? overview.scheduled : board.scheduled).length}
+              scheduleNews={(overview ? overview.scheduled : board.scheduled).filter(r => r.news).length}
+              scheduleShown={schedulePanel.shown}
+              onSchedule={schedulePanel.toggle}
               done={byDay(overview ? overview.done : board.done, now).flatMap(([day, rows]) => [
                 <div key={`day-${day}`} className="ph-day">{day}</div>,
                 ...rows.map(r => (
@@ -811,6 +929,9 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
       {overview ? (
         <>
+          <Group label="Running now" count={overview.running.length}>
+            {overview.running.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
+          </Group>
           {/* Pins are what you work on right now: a few is focus, many is a warning. */}
           <Group
             label="Pinned"
@@ -823,9 +944,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
           <Group label="Waiting for you" count={overview.needsYou.length}>
             {overview.needsYou.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
           </Group>
-          <Group label="Running now" count={overview.running.length}>
-            {overview.running.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-          </Group>
           <Group label="Continue where you left off" count={overview.recent.length}>
             {overview.recent.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
           </Group>
@@ -835,11 +953,11 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
         </>
       ) : (
         <>
-          <Group label="Pinned" count={board.pinned.length}>
-            {board.pinned.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
-          </Group>
           <Group label="Running" count={board.running.length}>
             {board.running.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
+          </Group>
+          <Group label="Pinned" count={board.pinned.length}>
+            {board.pinned.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
           </Group>
           <Group label="Idle" count={board.inProgress.length}>
             {board.inProgress.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}

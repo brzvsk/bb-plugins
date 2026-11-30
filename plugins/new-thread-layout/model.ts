@@ -105,14 +105,39 @@ export function residentThreadId(a: Automation): string | null {
   return a.execution?.targetThreadId ?? (a.execution?.mode === "script" ? a.lastRunThreadId ?? null : null);
 }
 
+/** Every existing thread some automation writes into (see residentThreadId). */
+export function residentThreadIds(automations: readonly Automation[]): string[] {
+  return [...new Set(automations.map(residentThreadId).filter((id): id is string => !!id))];
+}
+
+/**
+ * Resident threads the author has taken back: they wrote there after the automation's last run, so
+ * the thread is theirs again and stays in the ordinary lists until the next run writes into it.
+ * `authorTurns` holds the author's latest own turn per thread.
+ */
+export function takenOver(automations: readonly Automation[], authorTurns: ReadonlyMap<string, number | null> | undefined): Set<string> {
+  const taken = new Set<string>();
+  if (!authorTurns) return taken;
+  const lastRun = new Map<string, number>();
+  for (const a of automations) {
+    const id = residentThreadId(a);
+    if (id) lastRun.set(id, Math.max(lastRun.get(id) ?? -Infinity, a.lastRunAt ?? -Infinity));
+  }
+  for (const [id, run] of lastRun) {
+    const turn = authorTurns.get(id);
+    if (turn != null && turn > run) taken.add(id);
+  }
+  return taken;
+}
+
 /**
  * Schedule lines whose thread has news (unread) or is at work go first, newest activity first, so a
- * finished run's report waits on top until it is read instead of sinking to its next run date.
- * Pinned ones follow (the author's focus), then the rest in their order: upcoming runs by time,
- * then paused ones.
+ * finished run's report waits on top until it is read instead of sinking to its next run date. The
+ * rest keep their order: upcoming runs by time, then paused ones. A thread the author has taken
+ * back shows its news in the lists, not here.
  */
-function newsFirst(input: ScheduledRow[]): ScheduledRow[] {
-  const hasNews = (r: ScheduledRow) => !!r.thread && !r.thread.isArchived && (r.thread.isUnread || selfWorking(r.thread));
+function newsFirst(input: ScheduledRow[], taken: ReadonlySet<string>): ScheduledRow[] {
+  const hasNews = (r: ScheduledRow) => !!r.thread && !r.thread.isArchived && !taken.has(r.thread.id) && (r.thread.isUnread || selfWorking(r.thread));
   // One line per thread carries the news: a running run first, else the latest run, else the soonest next run.
   const carrier = new Map<string, ScheduledRow>();
   const better = (a: Automation, b: Automation) =>
@@ -126,9 +151,8 @@ function newsFirst(input: ScheduledRow[]): ScheduledRow[] {
   }
   const rows = input.map(r => ({ ...r, news: carrier.get(r.thread?.id ?? "") === r }));
   const live = (r: ScheduledRow) => !!r.news;
-  const pinned = (r: ScheduledRow) => !live(r) && !!r.thread?.isPinned && !r.thread.isArchived;
   const at = (r: ScheduledRow) => (r.thread ? r.thread.latestAttentionAt || r.thread.updatedAt : 0);
-  return [...rows.filter(live).sort((a, b) => at(b) - at(a)), ...rows.filter(pinned), ...rows.filter(r => !live(r) && !pinned(r))];
+  return [...rows.filter(live).sort((a, b) => at(b) - at(a)), ...rows.filter(r => !live(r))];
 }
 
 /** Switched off by the author (not a one-off that has already run, which bb also leaves disabled). */
@@ -148,7 +172,13 @@ function backgroundOnly(t: BoardThread): boolean {
   return !t.isArchived && !WORKING.has(t.runtimeStatus) && !!t.activity?.backgroundCommands;
 }
 
-export function buildBoard(threads: readonly BoardThread[], automations: readonly Automation[], projectId: string, now: number): Board {
+export function buildBoard(
+  threads: readonly BoardThread[],
+  automations: readonly Automation[],
+  projectId: string,
+  now: number,
+  authorTurns?: ReadonlyMap<string, number | null>,
+): Board {
   const mine = threads.filter(t => t.projectId === projectId && !t.isHidden);
   const children = new Map<string, number>();
   const kids = new Map<string, BoardThread[]>();
@@ -208,9 +238,11 @@ export function buildBoard(threads: readonly BoardThread[], automations: readonl
   const pinned = mine.filter(t => t.isPinned && !t.isArchived).map(row);
 
   // A recurring automation's own thread lives under Scheduled only, its running and unread state
-  // shown on that line; pinning it brings it into Pinned. Other bound threads (a one-off run) are
-  // listed like any thread, with the next run as the clock in the left slot.
-  const resident = new Set(automations.map(residentThreadId).filter((id): id is string => !!id));
+  // shown on that line; pinning it, or writing in it after its last run, brings it back into the
+  // lists. Other bound threads (a one-off run) are listed like any thread, with the next run as the
+  // clock in the left slot.
+  const taken = takenOver(automations, authorTurns);
+  const resident = new Set(residentThreadIds(automations).filter(id => !taken.has(id)));
   const open = roots
     .filter(t => !t.isArchived && !t.isPinned && !resident.has(t.id))
     .map(row)
@@ -223,7 +255,7 @@ export function buildBoard(threads: readonly BoardThread[], automations: readonl
     .filter(a => a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now)
     .sort((a, b) => (a.nextRunAt ?? 0) - (b.nextRunAt ?? 0));
   const off = automations.filter(paused).sort((a, b) => a.name.localeCompare(b.name));
-  const scheduled = newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })));
+  const scheduled = newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), taken);
 
   const done = roots
     .filter(t => t.isArchived && t.archivedAt !== null && t.archivedAt >= now - DONE_WINDOW_MS)
@@ -261,6 +293,7 @@ export function buildOverview(
   projectIds: readonly string[],
   homeProjectId: string | null,
   now: number,
+  authorTurns?: ReadonlyMap<string, number | null>,
 ): Overview {
   const needsYou: BoardRow[] = [];
   const running: BoardRow[] = [];
@@ -269,7 +302,7 @@ export function buildOverview(
   const pinned: BoardRow[] = [];
   for (const id of [...projectIds, ...(homeProjectId ? [homeProjectId] : [])]) {
     // With the project's automations, so rows know their next run (the clock in the left slot).
-    const b = buildBoard(threads, automations.filter(a => a.projectId === id), id, now);
+    const b = buildBoard(threads, automations.filter(a => a.projectId === id), id, now, authorTurns);
     pinned.push(...b.pinned);
     // Pinned threads have their own group and show their state in their row; home's own threads
     // have theirs below.
@@ -294,10 +327,36 @@ export function buildOverview(
     .filter(a => a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now)
     .sort((a, b) => (a.nextRunAt ?? 0) - (b.nextRunAt ?? 0));
   const off = automations.filter(a => paused(a) && a.projectId === homeProjectId);
-  const scheduled = newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })));
+  const scheduled = newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns));
   const done = [...projectIds, ...(homeProjectId ? [homeProjectId] : [])]
-    .flatMap(id => buildBoard(threads, automations.filter(a => a.projectId === id), id, now).done)
+    .flatMap(id => buildBoard(threads, automations.filter(a => a.projectId === id), id, now, authorTurns).done)
     .sort((a, b) => (b.thread.archivedAt ?? 0) - (a.thread.archivedAt ?? 0));
   pinned.sort((a, b) => (a.thread.pinnedAt ?? 0) - (b.thread.pinnedAt ?? 0));
   return { pinned, needsYou, running, recent: recentRows, scheduled, done };
+}
+
+export interface ScheduleDay {
+  /** "New", "Today", "Tomorrow", a weekday, "Monday, 14 Dec", or "Paused". */
+  label: string;
+  rows: ScheduledRow[];
+}
+
+/**
+ * The schedule as a week calendar: lines with news first ("New"), then upcoming runs under their
+ * day, then paused automations.
+ */
+export function scheduleDays(rows: readonly ScheduledRow[], now: number, dayLabel: (at: number, now: number) => string): ScheduleDay[] {
+  const days: ScheduleDay[] = [];
+  const push = (label: string, row: ScheduledRow) => {
+    const last = days[days.length - 1];
+    if (last?.label === label) last.rows.push(row);
+    else days.push({ label, rows: [row] });
+  };
+  for (const r of rows.filter(r => r.news)) push("New", r);
+  const rest = rows.filter(r => !r.news);
+  const upcoming = rest.filter(r => r.automation.enabled !== false && r.automation.nextRunAt != null && r.automation.nextRunAt >= now);
+  upcoming.sort((a, b) => (a.automation.nextRunAt ?? 0) - (b.automation.nextRunAt ?? 0));
+  for (const r of upcoming) push(dayLabel(r.automation.nextRunAt!, now), r);
+  for (const r of rest.filter(r => !upcoming.includes(r))) push("Paused", r);
+  return days;
 }

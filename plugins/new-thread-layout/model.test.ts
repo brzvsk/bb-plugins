@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, statusOf, type BoardThread } from "./model";
-import { formatAgo, formatArchivedDay, formatDay, formatNextRun, formatStamp, firstLine, readDraft } from "./format";
+import { buildBoard, buildOverview, scheduleDays, statusOf, type BoardThread } from "./model";
+import { formatAgo, formatArchivedDay, formatDay, formatRunDay, formatNextRun, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
 const NOW = Date.parse("2026-10-30T12:00:00+03:00");
@@ -75,16 +75,43 @@ describe("buildBoard", () => {
     expect(b.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
     expect(b.pinned[0].nextRunAt).toBe(NOW + 7 * H);
     expect(b.pinned[0].automationNames).toEqual(["Manager"]);
-    // A line whose thread has news (unread, or at work) stays on top until read; pinned ones next,
-    // even with a later run.
+    // A line whose thread has news (unread, or at work) stays on top until read; pinned ones keep
+    // their place by time.
     expect(b.scheduled.map(r => [r.automation.name, r.thread?.id ?? null])).toEqual([
       ["Loud", "loud"],
-      ["Manager", "manager"],
       ["Daily", "daily"],
       ["Fresh", null],
       ["Later", "later"],
       ["Watch", "watched"],
+      ["Manager", "manager"],
       ["Paused", null],
+    ]);
+  });
+
+  it("gives an automation's thread back to the lists when the author writes there after its last run", () => {
+    const threads = [
+      thread({ id: "mine", runtimeStatus: "active", isUnread: true }),
+      thread({ id: "its", updatedAt: NOW - H }),
+      thread({ id: "never-ran" }),
+    ];
+    const automations = [
+      { id: "a1", projectId: "p1", name: "Taken", enabled: true, nextRunAt: NOW + H, lastRunAt: NOW - 3 * H, execution: { targetThreadId: "mine" } },
+      { id: "a2", projectId: "p1", name: "Ran after", enabled: true, nextRunAt: NOW + 2 * H, lastRunAt: NOW - H, execution: { targetThreadId: "its" } },
+      { id: "a3", projectId: "p1", name: "Fresh", enabled: true, nextRunAt: NOW + 3 * H, execution: { targetThreadId: "never-ran" } },
+    ];
+    const turns = new Map([
+      ["mine", NOW - 2 * H],
+      ["its", NOW - 2 * H],
+      ["never-ran", NOW - 5 * H],
+    ]);
+    const b = buildBoard(threads, automations, "p1", NOW, turns);
+    expect(b.running.map(r => r.thread.id)).toEqual(["mine"]);
+    expect(b.inProgress.map(r => r.thread.id)).toEqual(["never-ran"]);
+    // Its news shows in the lists; the schedule line stays quiet.
+    expect(b.scheduled.map(r => [r.automation.name, !!r.news])).toEqual([
+      ["Taken", false],
+      ["Ran after", false],
+      ["Fresh", false],
     ]);
   });
 
@@ -312,5 +339,33 @@ describe("background commands at home", () => {
     expect(o.needsYou).toEqual([]);
     expect(o.running).toEqual([]);
     expect(o.recent.map(r => r.thread.id)).toEqual(["ci"]);
+  });
+});
+
+describe("scheduleDays", () => {
+  it("lays the schedule out as a week: news, then each day, then paused", () => {
+    const line = (name: string, nextRunAt: number | null, extra: object = {}) => ({
+      automation: { id: name, projectId: "p1", name, enabled: true, nextRunAt, ...extra },
+      thread: null,
+    });
+    const days = scheduleDays(
+      [
+        { ...line("Report", NOW + 30 * H), news: true },
+        line("Soon", NOW + H),
+        line("Night", NOW + 14 * H),
+        line("Tomorrow", NOW + 26 * H),
+        line("Next week", NOW + 8 * 24 * H),
+        line("Off", NOW + H, { enabled: false }),
+      ],
+      NOW,
+      formatRunDay,
+    );
+    expect(days.map(d => [d.label, d.rows.map(r => r.automation.name)])).toEqual([
+      ["New", ["Report"]],
+      ["Today", ["Soon"]],
+      ["Tomorrow", ["Night", "Tomorrow"]],
+      ["Saturday, 7 Nov", ["Next week"]],
+      ["Paused", ["Off"]],
+    ]);
   });
 });
