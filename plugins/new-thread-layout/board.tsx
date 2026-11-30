@@ -376,12 +376,16 @@ function TopPanel({ open, onOpen, done }: { open: boolean; onOpen: (open: boolea
 /** bb's show/hide right panel button (⌘J / Ctrl+J), the same on the closed screen and in the panel's header. */
 const PANEL_TOGGLE = 'button[aria-keyshortcuts="Meta+J"], button[aria-keyshortcuts="Control+J"]';
 
+/** bb's classes for title-bar controls (its CSS has them with and without the -webkit- prefix). */
+const NO_DRAG = "relative z-50 [app-region:no-drag] [-webkit-app-region:no-drag]";
+
 /** A holder placed right before bb's right-panel toggle, kept there as bb re-renders it. */
 function usePanelToggleHolder(): { holder: HTMLElement | null; toggleClass: string } {
   const [state, setState] = useState<{ holder: HTMLElement | null; toggleClass: string }>({ holder: null, toggleClass: "" });
   useEffect(() => {
     const holder = document.createElement("span");
-    holder.className = "ph-panel-button-holder";
+    // bb's own marks for a control in the desktop window's drag strip: above the strip and out of it.
+    holder.className = `ph-panel-button-holder ${NO_DRAG}`;
     const place = () => {
       const toggle = document.querySelector<HTMLElement>(PANEL_TOGGLE);
       if (!toggle) {
@@ -408,7 +412,7 @@ function ScheduleButton({ shown, news, onToggle }: { shown: boolean; news: numbe
   if (!holder) return null;
   const label = shown ? "Hide the schedule" : news ? `Show the schedule: ${news} new` : "Show the schedule";
   return createPortal(
-    <button type="button" className={`${toggleClass} ph-schedule-button`} aria-label={label} title={label} aria-pressed={shown} onClick={onToggle}>
+    <button type="button" className={`${toggleClass} ${NO_DRAG} ph-schedule-button`} aria-label={label} title={label} aria-pressed={shown} onClick={onToggle}>
       <Icon name="Clock" aria-hidden />
       {news && !shown ? <span className="ph-schedule-news" aria-hidden /> : null}
     </button>,
