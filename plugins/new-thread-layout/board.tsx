@@ -18,7 +18,6 @@ import {
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   type PluginHomepageSectionProps,
-  type PluginNewThreadPanelProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
@@ -292,11 +291,11 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   );
 }
 
-/** The schedule's tab in bb's side panel on the New thread screen. */
-export const SCHEDULE_TAB = { id: "schedule", context: { kind: "thread" }, availability: "action" } as const;
+/** The schedule's earlier home, a side-panel tab: closed if bb restored one (see useScheduleCard). */
+const OLD_SCHEDULE_TAB_ID = "schedule";
 const PLUGIN_ID = "new-thread-layout";
-/** Set once the schedule tab has been opened for the author; from then on the panel is theirs to close. */
-const SCHEDULE_OFFERED = "ph-schedule-panel-offered";
+/** Whether the schedule card shows, as the author left it; shown by default. */
+const SCHEDULE_HIDDEN = "ph-schedule-card-hidden";
 
 // Lucide archive; bb's icon set has none.
 const ARCHIVE_ICON = (
@@ -437,8 +436,7 @@ function usePanelToggleSpot(): ToggleSpot | null {
 /** The schedule's button left of bb's right-panel toggle: opens Scheduled in the panel, or hides it. */
 function ScheduleButton({ shown, news, onToggle }: { shown: boolean; news: number; onToggle: () => void }) {
   const spot = usePanelToggleSpot();
-  // While the schedule shows, its tab's own close button hides it.
-  if (!spot || shown) return null;
+  if (!spot) return null;
   const label = shown ? "Hide the schedule" : news ? `Show the schedule: ${news} new` : "Show the schedule";
   return createPortal(
     <button
@@ -468,12 +466,10 @@ function useResidentAuthorTurns(threads: readonly BoardThread[], automations: re
 }
 
 /**
- * Scheduled in the New thread screen's side panel, laid out as a week: news first, then each day's
- * runs, then paused automations. Follows the composer's project; at home, every project's.
+ * Scheduled as a week: news first, then each day's runs, then paused automations. Follows the
+ * composer's project; at home, every project's.
  */
-export function SchedulePanel({ projectId: panelProjectId }: PluginNewThreadPanelProps) {
-  const composer = useComposer();
-  const projectId = composer.selection?.projectId ?? panelProjectId;
+function ScheduleList({ projectId }: { projectId: string | null }) {
   const sidebar = experimental_useSidebarThreads();
   const navigate = useBbNavigate();
   const now = useNow();
@@ -648,16 +644,70 @@ function useLastWeek(): [boolean, (open: boolean) => void] {
  * The schedule's side-panel tab: whether it shows, a toggle, and opening it once for the author the
  * first time the home is shown. After that bb keeps the panel as they leave it.
  */
-function useSchedulePanel(): { shown: boolean; toggle: () => void } {
+function useScheduleCard(): { shown: boolean; toggle: () => void } {
+  const [shown, setShown] = useState(() => !localStorage.getItem(SCHEDULE_HIDDEN));
+  // The schedule used to be a side-panel tab; close one bb restored from then.
   const panel = experimental_useAppPanel();
   const tabs = experimental_usePanelTabs();
-  const selected = tabs.tabs.find(t => t.key === tabs.selectedKey)?.detail;
-  const shown = tabs.open && selected?.kind === "plugin" && selected.pluginId === PLUGIN_ID && selected.tab.id === SCHEDULE_TAB.id;
   useEffect(() => {
-    if (localStorage.getItem(SCHEDULE_OFFERED)) return;
-    if (panel.openTab({ tab: SCHEDULE_TAB })) localStorage.setItem(SCHEDULE_OFFERED, "1");
-  }, [panel]);
-  return { shown, toggle: () => void panel.toggleTab({ tab: SCHEDULE_TAB }) };
+    for (const t of tabs.tabs) {
+      if (t.detail.kind === "plugin" && t.detail.pluginId === PLUGIN_ID && t.detail.tab.id === OLD_SCHEDULE_TAB_ID) panel.closeTab(t.key);
+    }
+  }, [tabs, panel]);
+  const toggle = useCallback(() => {
+    setShown(prev => {
+      if (prev) localStorage.setItem(SCHEDULE_HIDDEN, "1");
+      else localStorage.removeItem(SCHEDULE_HIDDEN);
+      return !prev;
+    });
+  }, []);
+  return { shown, toggle };
+}
+
+/**
+ * The schedule as a card floating at the top right of the New thread screen's main area, like a
+ * thread's context card (bb's own card classes), over the page; it scrolls on its own.
+ */
+function ScheduleCard({ projectId }: { projectId: string | null }) {
+  const [box, setBox] = useState<{ top: number; right: number; bottom: number } | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    let until = 0;
+    const measure = () => {
+      frame = 0;
+      const main = document.querySelector('[data-panel-id="root-compose-main-panel"]');
+      const r = main?.getBoundingClientRect();
+      const next = r && r.width ? { top: Math.round(r.top), right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.bottom) } : null;
+      setBox(prev => (prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom ? prev : next));
+      if (performance.now() < until) frame = requestAnimationFrame(measure);
+    };
+    const follow = () => {
+      until = performance.now() + 500;
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    follow();
+    const observer = new MutationObserver(follow);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+    window.addEventListener("resize", follow);
+    // The page keeps a column free on the right for the card (see app.css), so nothing hides under it.
+    document.documentElement.setAttribute("data-ph-schedule-card", "");
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", follow);
+      cancelAnimationFrame(frame);
+      document.documentElement.removeAttribute("data-ph-schedule-card");
+    };
+  }, []);
+  if (!box) return null;
+  return createPortal(
+    <div
+      className="ph-schedule-card rounded-md border border-border bg-popover p-2 text-popover-foreground"
+      style={{ top: `calc(${box.top}px + var(--bb-app-chrome-row-height, 2.5rem) + 0.75rem)`, right: box.right + 12, maxHeight: `calc(100vh - ${box.top + box.bottom}px - var(--bb-app-chrome-row-height, 2.5rem) - 1.5rem)` }}
+    >
+      <ScheduleList projectId={projectId} />
+    </div>,
+    document.body,
+  );
 }
 
 function useNow(): number {
@@ -759,7 +809,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const actionKeys = useRowActionKeys();
   const automationActions = useAutomationActions(automations.refetch);
   const [lastWeek, setLastWeek] = useLastWeek();
-  const schedulePanel = useSchedulePanel();
+  const scheduleCard = useScheduleCard();
 
   // Page archived threads back until the Recently done window is covered.
   const archived = sidebar.experimental_archived;
@@ -969,10 +1019,11 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       {crumb}
       {projectTabsRow}
       <ScheduleButton
-        shown={schedulePanel.shown}
+        shown={scheduleCard.shown}
         news={(overview ? overview.scheduled : board.scheduled).filter(r => r.news).length}
-        onToggle={schedulePanel.toggle}
+        onToggle={scheduleCard.toggle}
       />
+      {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
       {stripHolder
         ? createPortal(
             <TopPanel

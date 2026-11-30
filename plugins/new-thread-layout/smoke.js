@@ -30,7 +30,7 @@ const home = await page.evaluate(() => {
     chips: [...document.querySelectorAll(".ph-projects .ph-project-tab")].map(c => c.textContent.trim()),
     groups: [...document.querySelectorAll(".ph-board .ph-group-title")].map(g => g.textContent.trim()).slice(0, 8),
     tabs: [...document.querySelectorAll(".ph-autos .ph-tab")].map(t => t.textContent.trim()),
-    schedulePanel: !!document.querySelector(".ph-schedule-panel"),
+    scheduleCard: !!document.querySelector(".ph-schedule-card"),
   };
 });
 check("home board (homepageSection)", home.board);
@@ -39,14 +39,14 @@ check("composer project picker found ([data-promptbox-project-control])", home.p
 check("picker hidden at home (:has rule)", home.pickerHidden);
 check("Home + project chips under the composer", home.chips[0] === "Home" && home.chips.length > 1, home.chips.join(" | "));
 check("Last week toggle", home.tabs.length === 1 && /Last week/.test(home.tabs[0]), home.tabs.join(" | "));
-// The button shows while the schedule is hidden (its tab's close button hides it otherwise).
-check("schedule button beside the right-panel toggle (aria-keyshortcuts Meta+J)", home.schedulePanel || await q(".ph-schedule-button"));
-// The schedule lives in bb's side panel; the author may have closed it, so open it through its button.
-if (!home.schedulePanel) {
+check("schedule button beside the right-panel toggle (aria-keyshortcuts Meta+J)", await q(".ph-schedule-button"));
+// The schedule card may have been hidden by the author; show it through the button, then restore.
+if (!home.scheduleCard) {
   await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
-  await wait(1500);
+  await wait(800);
 }
-check("schedule in the side panel (experimental_newThreadPanelAction)", await q(".ph-schedule-panel"));
+check("schedule card beside the column ([data-panel-id=root-compose-main-panel])", await q(".ph-schedule-card .ph-schedule-panel"));
+if (!home.scheduleCard) await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
 
 // Last week opens over the lists and Escape folds it.
 await page.evaluate(() => [...document.querySelectorAll(".ph-autos .ph-tab")].find(b => /Last week/.test(b.textContent))?.click());

@@ -1,6 +1,6 @@
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import "./app.css";
-import { ProjectBoard, SCHEDULE_TAB, SchedulePanel } from "./board";
+import { ProjectBoard } from "./board";
 import { ThreadProjectCrumb } from "./crumb";
 
 // Wide New thread layout only; the compact (mobile) home has its own structure.
@@ -17,7 +17,6 @@ const folderIcon =
 export default definePluginApp(app => {
   app.slots.homepageSection({ id: "board", title: "Project home", component: ProjectBoard });
   app.slots.experimental_appOverlay({ id: "thread-crumb", component: ThreadProjectCrumb });
-  app.slots.experimental_newThreadPanelAction({ id: SCHEDULE_TAB.id, title: "Scheduled", icon: "Clock", component: SchedulePanel, layout: "flush" });
 
   app.contentScripts.register({
     id: "new-thread-layout",
