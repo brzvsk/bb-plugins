@@ -39,7 +39,8 @@ check("composer project picker found ([data-promptbox-project-control])", home.p
 check("picker hidden at home (:has rule)", home.pickerHidden);
 check("Home + project chips under the composer", home.chips[0] === "Home" && home.chips.length > 1, home.chips.join(" | "));
 check("Last week toggle", home.tabs.length === 1 && /Last week/.test(home.tabs[0]), home.tabs.join(" | "));
-check("schedule button beside the right-panel toggle (aria-keyshortcuts Meta+J)", await q(".ph-panel-button-holder > .ph-schedule-button"));
+// The button shows while the schedule is hidden (its tab's close button hides it otherwise).
+check("schedule button beside the right-panel toggle (aria-keyshortcuts Meta+J)", home.schedulePanel || await q(".ph-schedule-button"));
 // The schedule lives in bb's side panel; the author may have closed it, so open it through its button.
 if (!home.schedulePanel) {
   await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());

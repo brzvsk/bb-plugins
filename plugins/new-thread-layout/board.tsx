@@ -437,7 +437,8 @@ function usePanelToggleSpot(): ToggleSpot | null {
 /** The schedule's button left of bb's right-panel toggle: opens Scheduled in the panel, or hides it. */
 function ScheduleButton({ shown, news, onToggle }: { shown: boolean; news: number; onToggle: () => void }) {
   const spot = usePanelToggleSpot();
-  if (!spot) return null;
+  // While the schedule shows, its tab's own close button hides it.
+  if (!spot || shown) return null;
   const label = shown ? "Hide the schedule" : news ? `Show the schedule: ${news} new` : "Show the schedule";
   return createPortal(
     <button
