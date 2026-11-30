@@ -327,18 +327,10 @@ function EmptyNote({ icon, text }: { icon: ReactNode; text: string }) {
 }
 
 /**
- * The zone under the top bar: Last week, opened over the lists for scanning the archive, and the
- * switch for the schedule in the side panel. Escape or Last week again folds the archive.
+ * The zone under the top bar: Last week, opened over the lists for scanning the archive. Escape or
+ * Last week again folds it.
  */
-function TopPanel({ open, onOpen, done, scheduled, scheduleNews, scheduleShown, onSchedule }: {
-  open: boolean;
-  onOpen: (open: boolean) => void;
-  done: ReactNode[];
-  scheduled: number;
-  scheduleNews: number;
-  scheduleShown: boolean;
-  onSchedule: () => void;
-}) {
+function TopPanel({ open, onOpen, done }: { open: boolean; onOpen: (open: boolean) => void; done: ReactNode[] }) {
   useEffect(() => {
     if (!open) return;
     const close = (e: KeyboardEvent) => e.key === "Escape" && onOpen(false);
@@ -373,25 +365,54 @@ function TopPanel({ open, onOpen, done, scheduled, scheduleNews, scheduleShown, 
         <button type="button" aria-pressed={open} className="ph-group-title ph-tab" onClick={() => onOpen(!open)}>
           Last week{done.length ? <> <span className="ph-count">{done.length}</span></> : null}
         </button>
-        <button
-          type="button"
-          aria-pressed={scheduleShown}
-          className="ph-group-title ph-tab"
-          title={scheduleShown ? "Hide the schedule" : "Show the schedule in the side panel"}
-          onClick={onSchedule}
-        >
-          Scheduled
-          {scheduleNews && !scheduleShown ? (
-            <> <span className="ph-count" data-ph-tone="news">{scheduleNews} new</span></>
-          ) : scheduled ? (
-            <> <span className="ph-count">{scheduled}</span></>
-          ) : null}
-        </button>
       </div>
       {open ? (
         <div className="ph-rows">{done.length ? done : <EmptyNote icon={ARCHIVE_ICON} text="Nothing archived this week" />}</div>
       ) : null}
     </section>
+  );
+}
+
+/** bb's show/hide right panel button (⌘J / Ctrl+J), the same on the closed screen and in the panel's header. */
+const PANEL_TOGGLE = 'button[aria-keyshortcuts="Meta+J"], button[aria-keyshortcuts="Control+J"]';
+
+/** A holder placed right before bb's right-panel toggle, kept there as bb re-renders it. */
+function usePanelToggleHolder(): { holder: HTMLElement | null; toggleClass: string } {
+  const [state, setState] = useState<{ holder: HTMLElement | null; toggleClass: string }>({ holder: null, toggleClass: "" });
+  useEffect(() => {
+    const holder = document.createElement("span");
+    holder.className = "ph-panel-button-holder";
+    const place = () => {
+      const toggle = document.querySelector<HTMLElement>(PANEL_TOGGLE);
+      if (!toggle) {
+        holder.remove();
+        return;
+      }
+      if (toggle.previousElementSibling !== holder) toggle.before(holder);
+      setState(prev => (prev.holder === holder && prev.toggleClass === toggle.className ? prev : { holder, toggleClass: toggle.className }));
+    };
+    place();
+    const observer = new MutationObserver(place);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      holder.remove();
+    };
+  }, []);
+  return state;
+}
+
+/** The schedule's button beside bb's right-panel toggle: opens Scheduled in the panel, or hides it. */
+function ScheduleButton({ shown, news, onToggle }: { shown: boolean; news: number; onToggle: () => void }) {
+  const { holder, toggleClass } = usePanelToggleHolder();
+  if (!holder) return null;
+  const label = shown ? "Hide the schedule" : news ? `Show the schedule: ${news} new` : "Show the schedule";
+  return createPortal(
+    <button type="button" className={`${toggleClass} ph-schedule-button`} aria-label={label} title={label} aria-pressed={shown} onClick={onToggle}>
+      <Icon name="Clock" aria-hidden />
+      {news && !shown ? <span className="ph-schedule-news" aria-hidden /> : null}
+    </button>,
+    holder,
   );
 }
 
@@ -906,15 +927,16 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     <div className="ph-board" data-ph-board="">
       {crumb}
       {projectTabsRow}
+      <ScheduleButton
+        shown={schedulePanel.shown}
+        news={(overview ? overview.scheduled : board.scheduled).filter(r => r.news).length}
+        onToggle={schedulePanel.toggle}
+      />
       {stripHolder
         ? createPortal(
             <TopPanel
               open={lastWeek}
               onOpen={setLastWeek}
-              scheduled={(overview ? overview.scheduled : board.scheduled).length}
-              scheduleNews={(overview ? overview.scheduled : board.scheduled).filter(r => r.news).length}
-              scheduleShown={schedulePanel.shown}
-              onSchedule={schedulePanel.toggle}
               done={byDay(overview ? overview.done : board.done, now).flatMap(([day, rows]) => [
                 <div key={`day-${day}`} className="ph-day">{day}</div>,
                 ...rows.map(r => (

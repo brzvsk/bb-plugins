@@ -38,10 +38,11 @@ check("home label reads Home", home.homeLabel.startsWith("Home"), home.homeLabel
 check("composer project picker found ([data-promptbox-project-control])", home.picker);
 check("picker hidden at home (:has rule)", home.pickerHidden);
 check("Home + project chips under the composer", home.chips[0] === "Home" && home.chips.length > 1, home.chips.join(" | "));
-check("Last week / Scheduled toggles", home.tabs.length === 2, home.tabs.join(" | "));
-// The schedule lives in bb's side panel; the author may have closed it, so open it through the toggle.
+check("Last week toggle", home.tabs.length === 1 && /Last week/.test(home.tabs[0]), home.tabs.join(" | "));
+check("schedule button beside the right-panel toggle (aria-keyshortcuts Meta+J)", await q(".ph-panel-button-holder > .ph-schedule-button"));
+// The schedule lives in bb's side panel; the author may have closed it, so open it through its button.
 if (!home.schedulePanel) {
-  await page.evaluate(() => [...document.querySelectorAll(".ph-autos .ph-tab")].find(b => /Scheduled/.test(b.textContent))?.click());
+  await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
   await wait(1500);
 }
 check("schedule in the side panel (experimental_newThreadPanelAction)", await q(".ph-schedule-panel"));

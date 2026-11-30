@@ -288,8 +288,18 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
 }
 .ph-tab:hover,
 .ph-tab[aria-pressed="true"] { opacity: 1; }
-/* Scheduled with news waiting while its panel is closed. */
-.ph-tab .ph-count[data-ph-tone="news"] { color: var(--primary, #3b82f6); opacity: 1; }
+/* The schedule's button beside bb's right-panel toggle, in bb's own button classes; a dot when news waits. */
+.ph-panel-button-holder { display: inline-flex; vertical-align: top; margin-right: 0.25rem; }
+.ph-schedule-button { position: relative; }
+.ph-schedule-news {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary, #3b82f6);
+}
 
 /* Scheduled in bb's side panel: a week calendar, one line per run. */
 .ph-schedule-panel { padding: 0.5rem 0.5rem 1rem; font-size: 13px; line-height: 1.35; }
