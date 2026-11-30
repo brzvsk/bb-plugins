@@ -377,46 +377,82 @@ function TopPanel({ open, onOpen, done }: { open: boolean; onOpen: (open: boolea
 const PANEL_TOGGLE = 'button[aria-keyshortcuts="Meta+J"], button[aria-keyshortcuts="Control+J"]';
 
 /** bb's classes for title-bar controls (its CSS has them with and without the -webkit- prefix). */
-const NO_DRAG = "relative z-50 [app-region:no-drag] [-webkit-app-region:no-drag]";
+const NO_DRAG = "[app-region:no-drag] [-webkit-app-region:no-drag]";
 
-/** A holder placed right before bb's right-panel toggle, kept there as bb re-renders it. */
-function usePanelToggleHolder(): { holder: HTMLElement | null; toggleClass: string } {
-  const [state, setState] = useState<{ holder: HTMLElement | null; toggleClass: string }>({ holder: null, toggleClass: "" });
-  useEffect(() => {
-    const holder = document.createElement("span");
-    // bb's own marks for a control in the desktop window's drag strip: above the strip and out of it.
-    holder.className = `ph-panel-button-holder ${NO_DRAG}`;
-    const place = () => {
-      const toggle = document.querySelector<HTMLElement>(PANEL_TOGGLE);
-      if (!toggle) {
-        holder.remove();
-        return;
-      }
-      if (toggle.previousElementSibling !== holder) toggle.before(holder);
-      setState(prev => (prev.holder === holder && prev.toggleClass === toggle.className ? prev : { holder, toggleClass: toggle.className }));
-    };
-    place();
-    const observer = new MutationObserver(place);
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      holder.remove();
-    };
-  }, []);
-  return state;
+interface ToggleSpot {
+  /** bb's toggle button classes, for the same look and hover. */
+  className: string;
+  top: number;
+  /** Left edge of the toggle's button group (Maximize + toggle when the panel is open). */
+  groupLeft: number;
+  size: number;
 }
 
-/** The schedule's button beside bb's right-panel toggle: opens Scheduled in the panel, or hides it. */
+/**
+ * Where bb's right-panel toggle is. Its corner is a slot bb reserves for its own buttons (on the
+ * desktop window, under the title bar's layers), so the schedule button is not put inside it: it is
+ * drawn on top of the page, just left of that group, following it as the panel opens and closes.
+ */
+function usePanelToggleSpot(): ToggleSpot | null {
+  const [spot, setSpot] = useState<ToggleSpot | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    let until = 0;
+    const measure = () => {
+      frame = 0;
+      const toggle = document.querySelector<HTMLElement>(PANEL_TOGGLE);
+      const rect = toggle?.getBoundingClientRect();
+      const next =
+        toggle && rect && rect.width
+          ? {
+              className: toggle.className,
+              top: Math.round(rect.top),
+              groupLeft: Math.round(Math.min(rect.left, ...Array.from(toggle.parentElement?.children ?? []).filter(e => e.tagName === "BUTTON").map(e => e.getBoundingClientRect().left))),
+              size: Math.round(rect.height),
+            }
+          : null;
+      setSpot(prev =>
+        prev && next && prev.className === next.className && prev.top === next.top && prev.groupLeft === next.groupLeft && prev.size === next.size ? prev : next,
+      );
+      // Keep following for a moment: the panel slides open and closed.
+      if (performance.now() < until) frame = requestAnimationFrame(measure);
+    };
+    const follow = () => {
+      until = performance.now() + 500;
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    follow();
+    const observer = new MutationObserver(follow);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "style", "class"] });
+    window.addEventListener("resize", follow);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", follow);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return spot;
+}
+
+/** The schedule's button left of bb's right-panel toggle: opens Scheduled in the panel, or hides it. */
 function ScheduleButton({ shown, news, onToggle }: { shown: boolean; news: number; onToggle: () => void }) {
-  const { holder, toggleClass } = usePanelToggleHolder();
-  if (!holder) return null;
+  const spot = usePanelToggleSpot();
+  if (!spot) return null;
   const label = shown ? "Hide the schedule" : news ? `Show the schedule: ${news} new` : "Show the schedule";
   return createPortal(
-    <button type="button" className={`${toggleClass} ${NO_DRAG} ph-schedule-button`} aria-label={label} title={label} aria-pressed={shown} onClick={onToggle}>
+    <button
+      type="button"
+      className={`${spot.className} ${NO_DRAG} ph-schedule-button`}
+      style={{ top: spot.top, left: spot.groupLeft - 4 - spot.size, width: spot.size, height: spot.size }}
+      aria-label={label}
+      title={label}
+      aria-pressed={shown}
+      onClick={onToggle}
+    >
       <Icon name="Clock" aria-hidden />
       {news && !shown ? <span className="ph-schedule-news" aria-hidden /> : null}
     </button>,
-    holder,
+    document.body,
   );
 }
 

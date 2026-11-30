@@ -289,15 +289,8 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
 .ph-tab:hover,
 .ph-tab[aria-pressed="true"] { opacity: 1; }
 /* The schedule's button beside bb's right-panel toggle, in bb's own button classes; a dot when news waits. */
-/* It sits in the desktop window's drag strip: without no-drag the window takes the click. */
-.ph-panel-button-holder {
-  display: inline-flex;
-  vertical-align: top;
-  margin-right: 0.25rem;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-.ph-schedule-button { position: relative; -webkit-app-region: no-drag; app-region: no-drag; }
+/* Drawn over the page beside bb's toggle (see usePanelToggleSpot): above the title bar's layers. */
+.ph-schedule-button { position: fixed !important; z-index: 2147483000; }
 .ph-schedule-news {
   position: absolute;
   top: 5px;
