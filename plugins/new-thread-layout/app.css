@@ -639,6 +639,11 @@ section[data-ph-recent-empty] ul::after {
 html[data-ph-dragging] { cursor: grabbing; }
 html[data-ph-dragging] * { user-select: none; }
 html[data-ph-dragging] .ph-actions { display: none; }
+/* Nothing under the pointer reacts while dragging (row and time hovers, the clock button): only the
+   drop targets light up. It also makes the targets themselves what the pointer hits. */
+html[data-ph-dragging] [data-ph-drop] *,
+html[data-ph-dragging] .ph-row-wrap,
+html[data-ph-dragging] .ph-schedule-button { pointer-events: none; }
 .ph-row-wrap[data-ph-movable] { cursor: grab; }
 .ph-drag-ghost {
   position: fixed;
