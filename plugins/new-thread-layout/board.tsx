@@ -399,6 +399,11 @@ function openArchived(projectName: string | null): void {
   pickProject();
 }
 
+/** bb's left sidebar toggle (⌘\ / Ctrl+\): `aria-expanded` says whether the sidebar is open. */
+function sidebarToggle(): Element | undefined {
+  return Array.from(document.querySelectorAll("button[aria-keyshortcuts]")).find(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? ""));
+}
+
 /** bb's show/hide right panel button (⌘J / Ctrl+J), the same on the closed screen and in the panel's header. */
 const PANEL_TOGGLE = 'button[aria-keyshortcuts="Meta+J"], button[aria-keyshortcuts="Control+J"]';
 
@@ -735,7 +740,7 @@ function useScheduleCard(): { shown: boolean; toggle: () => void } {
  * context card but borderless, over the page (the lists and composer stay put); it scrolls on its own.
  */
 function ScheduleCard({ projectId }: { projectId: string | null }) {
-  const [box, setBox] = useState<{ top: number; right: number; bottom: number } | null>(null);
+  const [box, setBox] = useState<{ top: number; left: number; bottom: number } | null>(null);
   useEffect(() => {
     let frame = 0;
     let until = 0;
@@ -743,16 +748,18 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
       frame = 0;
       const main = document.querySelector('[data-panel-id="root-compose-main-panel"]');
       const r = main?.getBoundingClientRect();
+      // On the left, where the sidebar would be; hidden while bb's left sidebar is open.
+      const sidebarOpen = sidebarToggle()?.getAttribute("aria-expanded") === "true";
       // Beside the composer when there is room; on a narrow screen it starts below it.
       const composer = document.querySelector('[data-testid="root-compose-compact-composer"]')?.getBoundingClientRect();
       const chrome = 48;
       let top = r ? r.top + chrome + 12 : 0;
-      if (r && composer && composer.height && composer.right > r.right - 12 - 288 && composer.bottom > top) top = composer.bottom + 12;
+      if (r && composer && composer.height && composer.left < r.left + 12 + 288 && composer.bottom > top) top = composer.bottom + 12;
       const next =
-        r && r.width
-          ? { top: Math.round(top), right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.bottom) }
+        r && r.width && !sidebarOpen
+          ? { top: Math.round(top), left: Math.round(r.left), bottom: Math.round(window.innerHeight - r.bottom) }
           : null;
-      setBox(prev => (prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom ? prev : next));
+      setBox(prev => (prev && next && prev.top === next.top && prev.left === next.left && prev.bottom === next.bottom ? prev : next));
       if (performance.now() < until) frame = requestAnimationFrame(measure);
     };
     const follow = () => {
@@ -761,7 +768,7 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
     };
     follow();
     const observer = new MutationObserver(follow);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "aria-expanded"] });
     window.addEventListener("resize", follow);
     return () => {
       observer.disconnect();
@@ -773,7 +780,7 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
   return createPortal(
     <div
       className="ph-schedule-card"
-      style={{ top: box.top, right: box.right + 12, maxHeight: `calc(100vh - ${box.top + box.bottom + 12}px)` }}
+      style={{ top: box.top, left: box.left + 12, maxHeight: `calc(100vh - ${box.top + box.bottom + 12}px)` }}
     >
       <ScheduleList projectId={projectId} />
     </div>,
