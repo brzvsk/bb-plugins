@@ -309,7 +309,10 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
-.ph-auto-when [data-icon-root] { width: 14px; height: 14px; }
+.ph-schedule-panel .ph-auto-name { display: flex; align-items: center; min-width: 0; }
+.ph-auto-name-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph-auto-state { flex: none; display: inline-flex; margin-left: 0.375rem; color: var(--muted-foreground); }
+.ph-auto-state [data-icon-root] { width: 14px; height: 14px; }
 .ph-schedule-panel .ph-auto-text { flex-direction: column; align-items: stretch; gap: 0.05rem; }
 .ph-schedule-panel .ph-auto-name { max-width: none; }
 .ph-schedule-panel .ph-auto-row .ph-status { padding-top: 0.1em; }

@@ -219,8 +219,14 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   const a = row.automation;
   const paused = a.enabled === false;
   const running = a.lastRunStatus === "running";
-  // Under a day heading the line needs only the time; under Paused and New, none (New lines show their state).
-  const when = !dayShown || paused || a.nextRunAt == null || a.nextRunAt < now ? null : formatTime(a.nextRunAt);
+  // Under a day heading the line needs only the time; under New, when its last run came in; under Paused, none.
+  const when = !dayShown
+    ? a.lastRunAt != null
+      ? formatStamp(a.lastRunAt, now)
+      : null
+    : paused || a.nextRunAt == null || a.nextRunAt < now
+      ? null
+      : formatTime(a.nextRunAt);
   const t = row.thread as PluginSidebarThread | null;
   const where = t ? t.displayTitle : "new thread";
   // Quiet unless its thread has something unread; then bb's own unread dot replaces the clock.
@@ -230,21 +236,21 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   // The schedule line is where its thread's work shows: bb's loader while a run or the thread's
   // agent works, ahead of the unread dot.
   const working = running || (!!row.news && !!t && WORKING.has(t.runtimeStatus));
-  // Calendar-like: the time on the left, where bb's loader or unread dot shows when the line has news;
-  // no automation icon. Pin and the rest are hover actions on the right.
+  // Calendar-like: the time on the left, no automation icon; bb's loader or unread dot after the name.
+  // Pin and the rest are hover actions on the right.
   const body = (
     <>
-      <span className="ph-auto-when">
-        {working ? (
-          <StatusGlyph indicator="runtime" />
-        ) : unread ? (
-          <StatusGlyph indicator={t!.indicator === "unread-error" ? "unread-error" : "unread-success"} />
-        ) : when ? (
-          when
-        ) : null}
-      </span>
+      <span className="ph-auto-when">{when}</span>
       <span className="ph-auto-text">
-        <span className="ph-auto-name">{a.name}</span>
+        <span className="ph-auto-name">
+          <span className="ph-auto-name-text">{a.name}</span>
+          {/* bb's loader or unread dot right after the name while the line carries news. */}
+          {working ? (
+            <span className="ph-auto-state"><StatusGlyph indicator="runtime" /></span>
+          ) : unread ? (
+            <span className="ph-auto-state"><StatusGlyph indicator={t!.indicator === "unread-error" ? "unread-error" : "unread-success"} /></span>
+          ) : null}
+        </span>
         {/* At home the project leads the second line, before the thread the run writes into. */}
         {project || where !== a.name ? (
           <span className="ph-auto-where">
