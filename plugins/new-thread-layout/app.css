@@ -889,7 +889,8 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-place-latest { display: flex; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
 .ph-place-latest-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ph-place-latest-at { flex: none; font-variant-numeric: tabular-nums; }
-.ph-place-next { font-size: 12px; color: var(--muted-foreground); opacity: 0.8; }
+.ph-place-next { font-variant-numeric: tabular-nums; }
+.ph-place-clock { width: 12px; height: 12px; }
 .ph-places .ph-place-more { display: block; margin: 0 auto; }
 
 /* In a project the left column is about it: back to Home, then widgets. */

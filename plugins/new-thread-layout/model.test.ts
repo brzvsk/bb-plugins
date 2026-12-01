@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildBoard, buildOverview, cronSetTime, cronShiftDays, dayDelta, moveProject, placeProject, scheduleDays, statusOf, type BoardThread } from "./model";
-import { formatAgo, formatDay, formatRunDay, formatNextRun, formatStamp, firstLine, readDraft } from "./format";
+import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
 const NOW = Date.parse("2026-10-30T12:00:00+03:00");
@@ -409,5 +409,14 @@ describe("placeProject", () => {
   });
   it("hides a project dropped on the folded show more, last among the hidden", () => {
     expect(placeProject(order, ["project:x", "project:y"], cards, "b", true, null).order).toEqual(["pinned", "project:a", "project:x", "project:y", "project:b", "threads"]);
+  });
+});
+
+describe("formatNextRunShort", () => {
+  const now = new Date(2026, 11, 1, 14, 0).getTime(); // Tue 1 Dec
+  it("is the time today, the weekday and time within the week, the date later", () => {
+    expect(formatNextRunShort(new Date(2026, 11, 1, 21, 0).getTime(), now)).toBe("21:00");
+    expect(formatNextRunShort(new Date(2026, 11, 3, 10, 0).getTime(), now)).toBe("Thu 10:00");
+    expect(formatNextRunShort(new Date(2026, 11, 14, 9, 0).getTime(), now)).toBe("14 Dec");
   });
 });

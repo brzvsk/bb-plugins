@@ -22,7 +22,7 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, threadListWriteContract, type Automation } from "./contracts";
-import { formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
+import { formatNextRun, formatNextRunShort, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
 import { buildBoard, buildOverview, cronShiftDays, dayDelta, placeProject, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
@@ -828,13 +828,19 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
         <span className="ph-place-head">
           {emoji ? <span className="ph-place-emoji">{emoji}</span> : null}
           <span className="ph-place-name">{text}</span>
+          {p.news ? <span className="ph-place-badge ph-place-news" title={`${p.news} with news`}>{p.news} new</span> : null}
+          {/* The corner: threads at work, else the next run. */}
           {p.running ? (
             <span className="ph-place-badge" title={`${p.running} at work`}>
               <StatusGlyph indicator="runtime" />
               {p.running}
             </span>
+          ) : p.nextRun ? (
+            <span className="ph-place-badge ph-place-next" title={`Next run ${formatNextRun(p.nextRun, now)}`}>
+              <Icon name="Clock" className="ph-place-clock" aria-hidden />
+              {formatNextRunShort(p.nextRun, now)}
+            </span>
           ) : null}
-          {p.news ? <span className="ph-place-badge ph-place-news" title={`${p.news} with news`}>{p.news} new</span> : null}
         </span>
         {p.latest ? (
           <span className="ph-place-latest">
@@ -844,7 +850,6 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
         ) : (
           <span className="ph-place-latest">No threads yet</span>
         )}
-        {p.nextRun ? <span className="ph-place-next">Next run {formatNextRun(p.nextRun, now)}</span> : null}
       </a>
     );
   };

@@ -15,6 +15,18 @@ export function formatNextRun(at: number | null | undefined, now: number): strin
   return `${date.getDate()} ${month}, ${time}`;
 }
 
+/** A next run in a corner: "21:00" today, "Thu 10:00" within the week, "14 Dec" later. */
+export function formatNextRunShort(at: number, now: number): string {
+  const date = new Date(at);
+  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const days = Math.floor((new Date(at).setHours(0, 0, 0, 0) - today.getTime()) / DAY_MS);
+  if (days <= 0) return time;
+  if (days < 7) return `${date.toLocaleString("en-GB", { weekday: "short" })} ${time}`;
+  return `${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })}`;
+}
+
 /** Messenger-style stamp for the last message: "10:42" today, "Mon" within the week, "28 Oct" before. */
 export function formatStamp(at: number, now: number): string {
   const date = new Date(at);
