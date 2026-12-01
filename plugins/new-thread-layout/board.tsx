@@ -1003,6 +1003,10 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
         action={
           <button type="button" className="ph-archived-link" onClick={() => openArchived(overview ? null : project?.name ?? null)}>
             Archived
+            {/* Lucide arrow-up-right: it leads to another page; shown on hover. */}
+            <svg className="ph-archived-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M7 7h10v10M7 17 17 7" />
+            </svg>
           </button>
         }
       >
