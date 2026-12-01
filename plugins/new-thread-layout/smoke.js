@@ -50,10 +50,11 @@ check("composer project picker found ([data-promptbox-project-control])", home.p
 check("heading menu lists the other places", home.chips.length > 0 && !home.chips.includes("Home"), home.chips.join(" | "));
 check("status line under the heading", !!home.status, home.status);
 check("Archived link in Idle's heading (opens /settings/archived)", home.archivedLink);
-// The card hides while bb's left sidebar is open (its ⌘\\ toggle's aria-expanded).
+// The Projects column hides while bb's left sidebar is open (its ⌘\\ toggle's aria-expanded).
 const sidebarOpen = await page.evaluate(() => [...document.querySelectorAll("button[aria-keyshortcuts]")].some(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? "") && b.getAttribute("aria-expanded") === "true"));
 // Shown as a column (its list may be folded by the author under its "Scheduled" title).
-check("schedule column on the left, hidden while the sidebar is open", sidebarOpen ? !(await q(".ph-schedule-card")) : await q(".ph-schedule-card .ph-side-title"), sidebarOpen ? "sidebar open: hidden" : "shown");
+check("schedule column on the right", await q(".ph-schedule-card .ph-side-title"));
+check("projects column on the left, hidden while the sidebar is open", sidebarOpen ? !(await q(".ph-places")) : true, sidebarOpen ? "sidebar open: hidden" : "no room check");
 
 // Into a project in place: the board stays mounted (no bb skeleton) and bb's own row returns.
 const switched = await page.evaluate(async () => {

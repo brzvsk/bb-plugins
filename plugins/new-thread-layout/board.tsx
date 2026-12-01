@@ -733,16 +733,15 @@ function usePanelBox(): PanelBox | null {
 const roomForSides = (box: PanelBox) => box.width >= CENTER_WIDTH + 2 * (SIDE_WIDTH + SIDE_GAP) + 16;
 
 /**
- * The left column: Scheduled, from the heading's line, where the sidebar would be (hidden while bb's
- * left sidebar is open). Its title folds it. On a narrow screen it starts below the composer, over
- * the lists.
+ * The right column: Scheduled, from the heading's line; its title folds it. On a narrow screen it
+ * starts below the composer, over the lists.
  */
 function ScheduleCard({ projectId, open, onToggle, news }: { projectId: string | null; open: boolean; onToggle: () => void; news: number }) {
   const box = usePanelBox();
-  if (!box || box.sidebarOpen) return null;
+  if (!box) return null;
   const top = roomForSides(box) || box.composerBottom === null ? box.top + CONTENT_TOP : box.composerBottom + 16;
   return createPortal(
-    <div className="ph-schedule-card ph-side" style={{ top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
+    <div className="ph-schedule-card ph-side" style={{ top, left: box.right - SIDE_GAP - SIDE_WIDTH, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
       <button type="button" className="ph-side-title" aria-expanded={open} onClick={onToggle}>
         Scheduled
         {news && !open ? <span className="ph-side-news">{news} new</span> : null}
@@ -764,14 +763,15 @@ interface PlaceItem {
 }
 
 /**
- * The right column: every place to work in, Home first, with what is going on in each (threads at
- * work, threads with news); the one in view is marked. A click switches in place. Shown when the
- * screen has room for it beside the centered column.
+ * The left column, where the sidebar would be: every place to work in, Home first, with what is
+ * going on in each (threads at work, threads with news); the one in view is marked. A click switches
+ * in place. Shown when the screen has room beside the centered column and bb's left sidebar (the
+ * other way to navigate) is closed.
  */
 function ProjectsColumn({ places, hidden, onPick }: { places: PlaceItem[]; hidden: PlaceItem[]; onPick: (id: string) => void }) {
   const box = usePanelBox();
   const [more, setMore] = useState(false);
-  if (!box || !roomForSides(box)) return null;
+  if (!box || box.sidebarOpen || !roomForSides(box)) return null;
   const top = box.top + CONTENT_TOP;
   const row = (p: PlaceItem) => (
     <a
@@ -791,7 +791,7 @@ function ProjectsColumn({ places, hidden, onPick }: { places: PlaceItem[]; hidde
     </a>
   );
   return createPortal(
-    <nav className="ph-side ph-places" aria-label="Projects" style={{ top, left: box.right - SIDE_GAP - SIDE_WIDTH, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
+    <nav className="ph-side ph-places" aria-label="Projects" style={{ top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
       <div className="ph-side-title ph-side-label">Projects</div>
       {places.map(row)}
       {hidden.length ? (
