@@ -1177,7 +1177,8 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       <Group
         label="Threads"
         count={recent.length}
-        drop="threads"
+        // At home Threads holds only some threads: an unpinned project thread would drop out of sight.
+        drop={overview ? undefined : "threads"}
         action={
           <button type="button" className="ph-archived-link" onClick={() => openArchived(overview ? null : project?.name ?? null)}>
             Archived
