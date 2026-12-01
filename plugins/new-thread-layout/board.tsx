@@ -760,7 +760,14 @@ interface PlaceItem {
   current: boolean;
   running: number;
   news: number;
+  /** The thread with the latest activity, and when. */
+  latest: { title: string; at: number } | null;
+  /** The place's next scheduled run. */
+  nextRun: number | null;
 }
+
+/** Whether the Projects column is folded, as the author left it. */
+const PROJECTS_FOLDED = "ph-projects-folded";
 
 /**
  * The left column, where the sidebar would be: every place to work in, Home first, with what is
@@ -768,43 +775,88 @@ interface PlaceItem {
  * in place. Shown when the screen has room beside the centered column and bb's left sidebar (the
  * other way to navigate) is closed.
  */
-function ProjectsColumn({ places, hidden, onPick }: { places: PlaceItem[]; hidden: PlaceItem[]; onPick: (id: string) => void }) {
+function ProjectsColumn({ places, hidden, onPick, now }: { places: PlaceItem[]; hidden: PlaceItem[]; onPick: (id: string) => void; now: number }) {
   const box = usePanelBox();
   const [more, setMore] = useState(false);
+  const [open, setOpen] = useState(() => !localStorage.getItem(PROJECTS_FOLDED));
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
   const top = box.top + CONTENT_TOP;
-  const row = (p: PlaceItem) => (
-    <a
-      key={p.id}
-      className="ph-place-row"
-      href={p.href}
-      aria-current={p.current ? "page" : undefined}
-      onClick={e => {
-        if (!plainClick(e)) return;
-        e.preventDefault();
-        onPick(p.id);
-      }}
-    >
-      <span className="ph-place-name">{p.name}</span>
-      {p.running ? <span className="ph-place-count" title={`${p.running} at work`}>{p.running} running</span> : null}
-      {p.news ? <span className="ph-place-count ph-place-news" title={`${p.news} with news`}>{p.news} new</span> : null}
-    </a>
-  );
+  const toggle = () =>
+    setOpen(o => {
+      if (o) localStorage.setItem(PROJECTS_FOLDED, "1");
+      else localStorage.removeItem(PROJECTS_FOLDED);
+      return !o;
+    });
+  const busy = places.filter(p => p.running || p.news).length;
+  // A card per place: its name with what is going on, the latest thread, the next run.
+  const card = (p: PlaceItem) => {
+    const { emoji, text } = splitPlaceName(p.name);
+    const quiet = !p.running && !p.news;
+    return (
+      <a
+        key={p.id}
+        className="ph-place-card"
+        href={p.href}
+        aria-current={p.current ? "page" : undefined}
+        data-ph-quiet={quiet || undefined}
+        onClick={e => {
+          if (!plainClick(e)) return;
+          e.preventDefault();
+          onPick(p.id);
+        }}
+      >
+        <span className="ph-place-head">
+          {emoji ? <span className="ph-place-emoji">{emoji}</span> : null}
+          <span className="ph-place-name">{text}</span>
+          {p.running ? (
+            <span className="ph-place-badge" title={`${p.running} at work`}>
+              <StatusGlyph indicator="runtime" />
+              {p.running}
+            </span>
+          ) : null}
+          {p.news ? <span className="ph-place-badge ph-place-news" title={`${p.news} with news`}>{p.news} new</span> : null}
+        </span>
+        {p.latest ? (
+          <span className="ph-place-latest">
+            <span className="ph-place-latest-title">{p.latest.title}</span>
+            <span className="ph-place-latest-at">{formatStamp(p.latest.at, now)}</span>
+          </span>
+        ) : (
+          <span className="ph-place-latest">No threads yet</span>
+        )}
+        {p.nextRun ? <span className="ph-place-next">Next run {formatNextRun(p.nextRun, now)}</span> : null}
+      </a>
+    );
+  };
   return createPortal(
     <nav className="ph-side ph-places" aria-label="Projects" style={{ top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
-      <div className="ph-side-title ph-side-label">Projects</div>
-      {places.map(row)}
-      {hidden.length ? (
-        <>
-          <button type="button" className="ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
-            {more ? "Less" : `${hidden.length} more`}
-          </button>
-          {more ? hidden.map(row) : null}
-        </>
+      <button type="button" className="ph-side-title" aria-expanded={open} onClick={toggle}>
+        Projects
+        {!open && busy ? <span className="ph-side-news">{busy} active</span> : null}
+        <Icon name="ChevronDown" className="ph-side-chevron" aria-hidden />
+      </button>
+      {open ? (
+        <div className="ph-place-cards">
+          {places.map(card)}
+          {hidden.length ? (
+            <>
+              <button type="button" className="ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
+                {more ? "Fewer projects" : `${hidden.length} more projects`}
+              </button>
+              {more ? hidden.map(card) : null}
+            </>
+          ) : null}
+        </div>
       ) : null}
     </nav>,
     document.body,
   );
+}
+
+/** "🎬 CREATORS" → emoji and the rest. */
+function splitPlaceName(name: string): { emoji: string | null; text: string } {
+  const m = /^(\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f]*\s*)/u.exec(name);
+  return m ? { emoji: m[1].trim(), text: name.slice(m[1].length) } : { emoji: null, text: name };
 }
 
 function useNow(): number {
@@ -1122,7 +1174,18 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     (id: string) => {
       const b = buildBoard(sidebar.threads, everyAutomationList.filter(a => a.projectId === id), id, now, authorTurns);
       const all = [...b.pinned, ...b.running, ...b.inProgress];
-      return { running: all.filter(r => r.working).length, news: all.filter(r => r.attention || (r.thread.isUnread && !r.background)).length };
+      const at = (r: BoardRow) => Math.max(r.thread.updatedAt, r.thread.latestAttentionAt ?? 0);
+      const latest = all.reduce<BoardRow | null>((best, r) => (!best || at(r) > at(best) ? r : best), null);
+      const nextRun = b.scheduled
+        .map(r => r.automation.nextRunAt)
+        .filter((x): x is number => x != null && x >= now)
+        .sort((x, y) => x - y)[0] ?? null;
+      return {
+        running: all.filter(r => r.working).length,
+        news: all.filter(r => r.attention || (r.thread.isUnread && !r.background)).length,
+        latest: latest ? { title: latest.thread.displayTitle, at: at(latest) } : null,
+        nextRun,
+      };
     },
     [sidebar.threads, everyAutomationList, now, authorTurns],
   );
@@ -1178,7 +1241,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       {crumb}
       {headingHolder ? createPortal(heading, headingHolder) : null}
       <ScheduleCard projectId={projectId} open={scheduleCard.shown} onToggle={scheduleCard.toggle} news={view.scheduled.filter(r => r.news).length} />
-      <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} />
+      <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} now={now} />
       <DragGhost />
       <PinDropLine />
       <DropToast />

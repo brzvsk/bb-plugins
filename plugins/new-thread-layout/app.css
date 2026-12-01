@@ -859,3 +859,34 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-place-more { margin-top: 4px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted-foreground); cursor: pointer; text-align: left; }
 .ph-place-more:hover { color: var(--foreground); }
 .ph-schedule-panel .ph-schedule-more { margin-left: 0; padding-left: 0; }
+
+/* Projects as cards: name with what is going on, the latest thread, the next run. */
+.ph-place-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ph-place-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  text-decoration: none;
+  transition: background-color 120ms, border-color 120ms;
+}
+.ph-place-card:hover { background: var(--state-hover, color-mix(in oklab, var(--foreground) 4%, transparent)); }
+.ph-place-card[aria-current="page"] {
+  border-color: color-mix(in oklab, var(--foreground) 35%, transparent);
+  background: var(--state-active, color-mix(in oklab, var(--foreground) 6%, transparent));
+}
+.ph-place-card[data-ph-quiet]:not([aria-current]) { opacity: 0.75; }
+.ph-place-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 500; }
+.ph-place-emoji { flex: none; font-size: 13px; }
+.ph-place-head .ph-place-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph-place-badge { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
+.ph-place-badge [data-icon-root] { width: 12px; height: 12px; }
+.ph-place-badge.ph-place-news { color: var(--primary); }
+.ph-place-latest { display: flex; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
+.ph-place-latest-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph-place-latest-at { flex: none; font-variant-numeric: tabular-nums; }
+.ph-place-next { font-size: 12px; color: var(--muted-foreground); opacity: 0.8; }
+.ph-places .ph-place-more { margin-top: 0; padding: 4px 0; }
