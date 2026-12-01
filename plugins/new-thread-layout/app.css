@@ -551,13 +551,13 @@ a.ph-row[data-ph-pinned] .ph-glyph:not([data-ph-status]) .ph-pin { display: inli
 .ph-count[data-ph-tone="warn"] { color: #f59e0b; opacity: 1; font-weight: 600; }
 .ph-count[data-ph-tone="bad"] { color: #ef4444; opacity: 1; font-weight: 600; }
 
-/* A thread whose work is not finished — the agent's turn, a child, or a background command left
-   after it: full-strength text with a dimming band sweeping across it. */
+/* A thread whose agent is at work — its turn or a child's: full-strength text with a dimming band
+   sweeping across it. A background command left after the turn does not shimmer; its glyph tells. */
 @keyframes ph-shimmer {
   from { background-position: 100% 0; }
   to { background-position: -100% 0; }
 }
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main {
+a.ph-row[data-ph-working] .ph-main {
   background: linear-gradient(
     90deg,
     var(--foreground) 0%,
@@ -571,19 +571,19 @@ a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main {
   background-clip: text;
   animation: ph-shimmer 2.4s linear infinite;
 }
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main,
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main * { color: transparent !important; }
+a.ph-row[data-ph-working] .ph-main,
+a.ph-row[data-ph-working] .ph-main * { color: transparent !important; }
 /* Marks that keep their own colour inside the shimmer. */
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-agent-mark,
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-agent-mark * { color: var(--foreground) !important; }
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-draft-label { color: var(--destructive, #e5484d) !important; }
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-stamp,
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-row-project,
-a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main .ph-meta { color: color-mix(in oklab, var(--muted-foreground) 50%, var(--background)) !important; }
+a.ph-row[data-ph-working] .ph-main .ph-agent-mark,
+a.ph-row[data-ph-working] .ph-main .ph-agent-mark * { color: var(--foreground) !important; }
+a.ph-row[data-ph-working] .ph-main .ph-draft-label { color: var(--destructive, #e5484d) !important; }
+a.ph-row[data-ph-working] .ph-main .ph-stamp,
+a.ph-row[data-ph-working] .ph-main .ph-row-project,
+a.ph-row[data-ph-working] .ph-main .ph-meta { color: color-mix(in oklab, var(--muted-foreground) 50%, var(--background)) !important; }
 @media (prefers-reduced-motion: reduce) {
-  a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main { animation: none; background: none; }
-  a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main,
-  a.ph-row:is([data-ph-working], [data-ph-background]) .ph-main * { color: inherit !important; }
+  a.ph-row[data-ph-working] .ph-main { animation: none; background: none; }
+  a.ph-row[data-ph-working] .ph-main,
+  a.ph-row[data-ph-working] .ph-main * { color: inherit !important; }
 }
 /* bb's child-thread icon in place of the loader while only a child works; bb's own shine animates it. */
 .ph-child-icon { width: 14px; height: 14px; }
