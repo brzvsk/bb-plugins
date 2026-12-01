@@ -236,9 +236,10 @@ const WINDOW_ROW_MAX_MID = 48;
  * toggle) near the window's top edge whose span reaches into the card's left half. With an
  * expanded sidebar they sit over the sidebar instead and do not count.
  */
-function windowRowControls(card: DOMRect, frame: Element): DOMRect[] {
+function windowRowControls(card: DOMRect, frame: Element, own: Element): DOMRect[] {
   return Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"]'))
-    .filter(b => !frame.contains(b))
+    // Not the bar's own buttons (the schedule button): placing the bar after them would chase itself.
+    .filter(b => !frame.contains(b) && !own.contains(b) && !b.closest(".ph-schedule-card"))
     .map(b => b.getBoundingClientRect())
     .filter(r => r.width > 0 && r.height > 0 && r.top >= 0 && r.top + r.height / 2 <= WINDOW_ROW_MAX_MID)
     .filter(r => r.right > card.left + 2 && r.left < card.left + card.width / 2);
@@ -280,7 +281,7 @@ export function useChromeRowPlacement(topBar: HTMLElement | null): void {
         return;
       }
       const card = frame.getBoundingClientRect();
-      const controls = windowRowControls(card, frame);
+      const controls = windowRowControls(card, frame, topBar);
       const after = controls.length ? Math.max(...controls.map(r => r.right)) + 12 : 0;
       topBar.style.position = "fixed";
       topBar.style.left = `${Math.max(after, card.left + 16)}px`;
