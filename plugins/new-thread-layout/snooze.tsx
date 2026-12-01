@@ -8,6 +8,7 @@ import {
   type PluginThreadActionRegistration,
 } from "@get-bb/plugin-sdk/app";
 import { automationsContract, snoozeContract } from "./contracts";
+import { AUTOMATIONS_CHANGED } from "./board";
 
 /**
  * Snooze: put a thread away until a chosen day and time. It becomes a one-off automation that
@@ -117,6 +118,7 @@ function SnoozeCard({ target, onClose }: { target: Target; onClose: () => void }
         origin: "app",
       });
       refresh();
+      window.dispatchEvent(new Event(AUTOMATIONS_CHANGED));
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

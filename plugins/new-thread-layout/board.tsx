@@ -45,6 +45,32 @@ function byRecency(rows: readonly BoardRow[]): BoardRow[] {
   return [...rows].sort((a, b) => at(b) - at(a));
 }
 
+/** Fired by this plugin after it changes automations (a snooze), so every list reads them again. */
+export const AUTOMATIONS_CHANGED = "ph:automations-changed";
+
+/**
+ * Read automations again: right after this plugin's own writes (a snooze), when the window regains
+ * focus and once a minute, for changes made elsewhere (agents, the CLI). The RPC queries do not poll,
+ * and the automations plugin's realtime channel does not reach other plugins.
+ */
+function useAutomationsRefresh(...refetches: (() => Promise<unknown>)[]) {
+  const ref = useRef(refetches);
+  ref.current = refetches;
+  const again = useCallback(() => {
+    for (const r of ref.current) void r();
+  }, []);
+  useEffect(() => {
+    window.addEventListener(AUTOMATIONS_CHANGED, again);
+    window.addEventListener("focus", again);
+    const minute = setInterval(again, 60_000);
+    return () => {
+      window.removeEventListener(AUTOMATIONS_CHANGED, again);
+      window.removeEventListener("focus", again);
+      clearInterval(minute);
+    };
+  }, [again]);
+}
+
 function plainClick(e: React.MouseEvent): boolean {
   return !(e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0);
 }
@@ -451,6 +477,7 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
   const navigate = useBbNavigate();
   const now = useNow();
   const overview = experimental_useRpcQuery({ pluginId: "automations", contract: automationsContract, method: "automations_overview", input: null });
+  useAutomationsRefresh(overview.refetch);
   const automations = useMemo(() => overview.data?.automations.map(e => e.automation) ?? [], [overview.data]);
   const actions = useAutomationActions(overview.refetch);
   const turns = useResidentAuthorTurns(sidebar.threads, automations);
@@ -779,6 +806,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     method: "automations_overview",
     input: null,
   });
+  useAutomationsRefresh(automations.refetch, allAutomations.refetch);
   // Until this project's own list arrives, its automations from the overview fill in, so the schedule
   // does not blink empty when switching projects; a list still held from the previous project is filtered out.
   const projectAutomations = useMemo(
