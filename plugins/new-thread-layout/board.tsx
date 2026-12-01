@@ -993,51 +993,60 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   }, [topBar, atHome]);
 
   const more = useMemo(() => hiddenProjects(sidebar.projects, arrangement.hidden), [sidebar.projects, arrangement.hidden]);
-  // Home and the projects as tabs in the top bar; the one in view is pressed.
+  // The top bar: where you are as a title, then the other places as quiet links, one click away.
+  const splitEmoji = (name: string) => {
+    // A leading emoji stays out of the shimmer, which would paint it as a grey box.
+    const m = /^(\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f]*\s*)/u.exec(name);
+    return m ? { emoji: m[1].trim(), text: name.slice(m[1].length) } : { emoji: null, text: name };
+  };
+  const placeName = (name: string) => {
+    const { emoji, text } = splitEmoji(name);
+    return (
+      <>
+        {emoji ? <span className="ph-project-emoji">{emoji}</span> : null}
+        <span className="ph-project-name">{text}</span>
+      </>
+    );
+  };
   const projectsNav = (
     <span className="ph-projects" role="navigation" aria-label="Projects">
+      <span className="ph-place" aria-current="page">
+        {atHome ? <span className="ph-project-name">Home</span> : placeName(project?.name ?? "")}
+      </span>
       <span className="ph-projects-scroll">
-        <a
-          className="ph-project-tab"
-          href={personal?.href ?? "/"}
-          aria-current={atHome ? "page" : undefined}
-          title="Home: every project at once, threads without a project"
-          onClick={e => {
-            if (!plainClick(e)) return;
-            e.preventDefault();
-            goHome();
-          }}
-        >
-          <Icon name="Home" className="ph-project-home" aria-hidden />
-          <span className="ph-project-name">Home</span>
-        </a>
-        {tabs.map(tab => (
+        {atHome ? null : (
           <a
-            key={tab.id}
             className="ph-project-tab"
-            href={tab.href}
-            aria-current={tab.id === projectId && !atHome ? "page" : undefined}
-            data-ph-unread={tab.unread || undefined}
-            data-ph-attention={tab.attention || undefined}
-            title={[tab.name, tab.attention ? "needs you" : null, tab.running ? "working" : null, tab.unread ? "unread" : null].filter(Boolean).join(" · ")}
+            href={personal?.href ?? "/"}
+            title="Home: every project at once, threads without a project"
             onClick={e => {
               if (!plainClick(e)) return;
               e.preventDefault();
-              goProject(tab.id);
+              goHome();
             }}
           >
-            {(() => {
-              // A leading emoji stays out of the shimmer, which would paint it as a grey box.
-              const m = /^(\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f]*\s*)/u.exec(tab.name);
-              return (
-                <>
-                  {m ? <span className="ph-project-emoji">{m[1].trim()}</span> : null}
-                  <span className="ph-project-name">{m ? tab.name.slice(m[1].length) : tab.name}</span>
-                </>
-              );
-            })()}
+            <span className="ph-project-name">Home</span>
           </a>
-        ))}
+        )}
+        {tabs
+          .filter(tab => atHome || tab.id !== projectId)
+          .map(tab => (
+            <a
+              key={tab.id}
+              className="ph-project-tab"
+              href={tab.href}
+              data-ph-unread={tab.unread || undefined}
+              data-ph-attention={tab.attention || undefined}
+              title={[tab.name, tab.attention ? "needs you" : null, tab.running ? "working" : null, tab.unread ? "unread" : null].filter(Boolean).join(" · ")}
+              onClick={e => {
+                if (!plainClick(e)) return;
+                e.preventDefault();
+                goProject(tab.id);
+              }}
+            >
+              {placeName(tab.name)}
+            </a>
+          ))}
       </span>
       <MoreProjects projects={more} onOpen={goProject} />
     </span>
