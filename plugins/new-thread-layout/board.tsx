@@ -448,7 +448,7 @@ function DropPreview({ day, item, now }: { day: string; item: Exclude<DragItem, 
   );
 }
 
-/** The schedule as all seven coming days (news first), each day a drop target, while dragging. */
+/** The schedule as all seven coming days from today, empty ones too (news first): the week stays in view, and each day is a drop target. */
 function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: number): (ScheduleDay & { date?: string })[] {
   const news = scheduled.filter(d => d.label === "New");
   const start = new Date(now);
@@ -491,13 +491,14 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
     navigate.toThread(t.id);
   };
   const scheduled = scheduleDays(rows, now, formatRunDay);
-  // While something is dragged over the card, it becomes the whole coming week: every day a drop
-  // target, empty ones too, then "Later…" for any other date.
+  // Always the whole coming week, empty days as a single quiet line, so the days keep their places.
+  // While something is dragged over the card, "Later…" stands in for the later runs as a target.
   const panelRef = useRef<HTMLDivElement>(null);
   const dragging = useDrag();
   const card = panelRef.current?.closest(".ph-schedule-card")?.getBoundingClientRect();
   const drag = dragging && dragging.item.kind !== "project" && card && dragging.x >= card.left && dragging.x <= card.right && dragging.y >= card.top && dragging.y <= card.bottom ? dragging : null;
-  const days = drag ? weekDays(scheduled, rows, now) : scheduled;
+  const week = weekDays(scheduled, rows, now);
+  const days = drag ? week : [...week, ...scheduled.filter(d => d.later)];
   // The coming week shows; later runs and paused automations wait behind "Show N more".
   const [more, setMore] = useState(false);
   const hidden = days.filter(d => d.later).reduce((n, d) => n + d.rows.length, 0);
@@ -505,9 +506,9 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
   if (!overview.data && !overview.error) return <div className="ph-schedule-panel"><p className="ph-empty">Loading…</p></div>;
   return (
     <div className="ph-schedule-panel" ref={panelRef}>
-      {days.length ? (
+      {rows.length ? (
         (shownDays as (ScheduleDay & { date?: string })[]).map(d => (
-          <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined}>
+          <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.rows.length || undefined}>
             <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>{d.label}</h3>
             <div className="ph-rows">
               {drag && d.date && drag.over === `day:${d.date}` && drag.item.kind !== "project" ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
