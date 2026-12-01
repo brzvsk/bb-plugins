@@ -174,9 +174,8 @@ function ActionButton({ icon, label, disabled, onClick }: { icon: string; label:
   );
 }
 
-/** The bound thread's read/unread and pin/unpin, as on thread rows: pinning brings it into attention. */
-// Pin lives in the left slot, as on thread rows.
-const SCHEDULE_THREAD_ACTIONS = ["bb--core/read"] as const;
+/** The bound thread's read/unread and pin/unpin, among the line's hover actions: pinning brings it into attention. */
+const SCHEDULE_THREAD_ACTIONS = ["bb--core/read", "bb--core/pin"] as const;
 function ScheduleThreadActions({ thread }: { thread: PluginSidebarThread }) {
   const entries = experimental_useThreadActions(actionTarget(thread), { keys: SCHEDULE_THREAD_ACTIONS });
   return (
@@ -218,9 +217,8 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   const a = row.automation;
   const paused = a.enabled === false;
   const running = a.lastRunStatus === "running";
-  // Under a day heading the line needs only the time; under Paused, nothing.
-  const next = dayShown ? (a.nextRunAt != null && a.nextRunAt >= now ? formatTime(a.nextRunAt) : null) : formatNextRun(a.nextRunAt, now);
-  const when = running ? "Running" : paused ? (dayShown ? null : "Paused") : next;
+  // Under a day heading the line needs only the time; under Paused and New, none (New lines show their state).
+  const when = !dayShown || paused || a.nextRunAt == null || a.nextRunAt < now ? null : formatTime(a.nextRunAt);
   const t = row.thread as PluginSidebarThread | null;
   const where = t ? t.displayTitle : "new thread";
   // Quiet unless its thread has something unread; then bb's own unread dot replaces the clock.
@@ -230,23 +228,18 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   // The schedule line is where its thread's work shows: bb's loader while a run or the thread's
   // agent works, ahead of the unread dot.
   const working = running || (!!row.news && !!t && WORKING.has(t.runtimeStatus));
+  // Calendar-like: the time on the left, where bb's loader or unread dot shows when the line has news;
+  // no automation icon. Pin and the rest are hover actions on the right.
   const body = (
     <>
-      <span className="ph-glyph">
-        <span className="ph-glyph-status">
+      <span className="ph-auto-when">
         {working ? (
           <StatusGlyph indicator="runtime" />
         ) : unread ? (
           <StatusGlyph indicator={t!.indicator === "unread-error" ? "unread-error" : "unread-success"} />
-        ) : t?.isPinned ? (
-          // A pinned thread shows its pin here too, over the clock.
-          <Icon name="Pin" className="ph-clock ph-clock-pinned" aria-hidden />
-        ) : (
-          <Icon name={paused ? "Pause" : "Clock"} className="ph-clock" aria-hidden />
-        )}
-        </span>
-        {/* Like thread rows: the pin takes the left slot on hover. */}
-        {t ? <PinToggle thread={t} /> : null}
+        ) : when ? (
+          when
+        ) : null}
       </span>
       <span className="ph-auto-text">
         <span className="ph-auto-name">
@@ -255,7 +248,6 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
         </span>
         {where !== a.name ? <span className="ph-auto-where">{where}</span> : null}
       </span>
-      {when ? <span className="ph-status ph-status-time">{when}</span> : null}
     </>
   );
   const title = `${a.name} · runs in ${t ? t.displayTitle : "a new thread"}`;

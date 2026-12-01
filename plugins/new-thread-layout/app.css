@@ -319,8 +319,16 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
 .ph-schedule-panel .ph-day { padding: 0.75rem 0.5rem 0.25rem; }
 .ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 0.125rem; }
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
-.ph-schedule-panel .ph-auto-row { grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: start; }
-.ph-schedule-panel .ph-auto-row .ph-glyph { margin-top: 0.05em; }
+.ph-schedule-panel .ph-auto-row { grid-template-columns: 2.5rem minmax(0, 1fr); align-items: start; }
+.ph-auto-when {
+  display: inline-flex;
+  align-items: center;
+  height: 1.35em;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.ph-auto-when [data-icon-root] { width: 14px; height: 14px; }
 .ph-schedule-panel .ph-auto-text { flex-direction: column; align-items: stretch; gap: 0.05rem; }
 .ph-schedule-panel .ph-auto-name { max-width: none; }
 .ph-schedule-panel .ph-auto-row .ph-status { padding-top: 0.1em; }
