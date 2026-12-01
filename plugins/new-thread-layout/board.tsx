@@ -242,11 +242,13 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
         ) : null}
       </span>
       <span className="ph-auto-text">
-        <span className="ph-auto-name">
-          {project ? <span className="ph-row-project">{project} · </span> : null}
-          {a.name}
-        </span>
-        {where !== a.name ? <span className="ph-auto-where">{where}</span> : null}
+        <span className="ph-auto-name">{a.name}</span>
+        {/* At home the project leads the second line, before the thread the run writes into. */}
+        {project || where !== a.name ? (
+          <span className="ph-auto-where">
+            {[project, where !== a.name ? where : null].filter(Boolean).join(" · ")}
+          </span>
+        ) : null}
       </span>
     </>
   );
