@@ -25,6 +25,7 @@
     "actions.tsx",
     "board.tsx",
     "snooze.tsx",
+    "dnd.tsx",
     "crumb.tsx",
     "swipe.ts",
     "contracts.ts",

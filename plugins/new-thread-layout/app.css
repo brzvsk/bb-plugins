@@ -634,3 +634,50 @@ section[data-ph-recent-empty] ul::after {
 .ph-snooze-cancel { border: 1px solid var(--border); background: none; color: var(--foreground); }
 .ph-snooze-ok { border: 0; background: var(--primary); color: var(--primary-foreground, #fff); }
 .ph-snooze-ok:disabled { opacity: 0.5; cursor: default; }
+
+/* Dragging: schedule lines between days, threads into the schedule, into Pinned and between pins. */
+html[data-ph-dragging] { cursor: grabbing; }
+html[data-ph-dragging] * { user-select: none; }
+html[data-ph-dragging] .ph-actions { display: none; }
+.ph-row-wrap[data-ph-movable] { cursor: grab; }
+.ph-drag-ghost {
+  position: fixed;
+  z-index: 2147483001;
+  max-width: 18rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--popover, var(--background));
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
+}
+/* Drop targets light up under the pointer; empty days are thin strips while dragging. */
+html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: background 80ms; }
+[data-ph-drop][data-ph-over] { background: var(--state-hover, color-mix(in oklab, var(--foreground) 8%, transparent)); outline: 1px dashed color-mix(in oklab, var(--foreground) 30%, transparent); }
+.ph-schedule-panel .ph-day-group { min-height: 1.75rem; }
+.ph-later { margin-top: 0.5rem; padding: 0.5rem; font-size: 12px; color: var(--muted-foreground); }
+.ph-auto-when-edit { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.ph-auto-when-edit:hover { color: var(--foreground); text-decoration: underline dotted; }
+.ph-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  z-index: 2147483001;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--popover, var(--background));
+  color: var(--foreground);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+}
+.ph-toast button { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--primary); cursor: pointer; }

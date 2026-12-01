@@ -14,6 +14,8 @@ export interface BoardThread {
   isUnread: boolean;
   isPinned: boolean;
   pinnedAt?: number | null;
+  /** bb's own order of pinned threads (the sidebar's, and what reordering pins changes). */
+  pinSortKey?: string | null;
   isArchived: boolean;
   archivedAt: number | null;
   isHidden: boolean;
@@ -254,10 +256,10 @@ export function buildBoard(
   const byId = new Map(mine.map(t => [t.id, t] as const));
 
   // A pinned child thread is pinned too: the author chose to keep an eye on it themselves.
-  // In pin order, the latest pin last (nearest the composer).
+  // In bb's pin order, as the sidebar shows them.
   const pinned = mine
     .filter(t => t.isPinned && !t.isArchived)
-    .sort((a, b) => (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0))
+    .sort(pinOrder)
     .map(row);
 
   // A recurring automation's own thread lives under Scheduled only, its running and unread state
@@ -308,7 +310,7 @@ export function buildOverview(
     .sort((a, b) => (a.nextRunAt ?? 0) - (b.nextRunAt ?? 0));
   const off = automations.filter(a => paused(a) && a.projectId === homeProjectId);
   return {
-    pinned: all(b => b.pinned).sort((a, b) => (a.thread.pinnedAt ?? 0) - (b.thread.pinnedAt ?? 0)),
+    pinned: all(b => b.pinned).sort((a, b) => pinOrder(a.thread, b.thread)),
     running: all(b => b.running).sort(open),
     inProgress: boards.flatMap((b, i) =>
       ids[i] === homeProjectId ? b.inProgress : b.inProgress.filter(r => r.attention || (r.thread.isUnread && !r.background)),
@@ -350,4 +352,66 @@ export function scheduleDays(rows: readonly ScheduledRow[], now: number, dayLabe
   for (const r of upcoming) push(dayLabel(r.automation.nextRunAt!, now), r, daysAhead(r.automation.nextRunAt!, now) >= 7);
   for (const r of rest.filter(r => !upcoming.includes(r))) push("Paused", r, true);
   return days;
+}
+
+/** bb's pin order: its sort key, else when the thread was pinned. */
+function pinOrder(a: BoardThread, b: BoardThread): number {
+  if (a.pinSortKey && b.pinSortKey) return a.pinSortKey < b.pinSortKey ? -1 : a.pinSortKey > b.pinSortKey ? 1 : 0;
+  return (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0);
+}
+
+/** Calendar days from one moment's day to another's, local time. */
+export function dayDelta(from: number, to: number): number {
+  const a = new Date(from).setHours(0, 0, 0, 0);
+  const b = new Date(to).setHours(0, 0, 0, 0);
+  return Math.round((b - a) / (24 * 60 * 60 * 1000));
+}
+
+const mod = (n: number, m: number) => ((n % m) + m) % m;
+
+/**
+ * A five-field cron moved by whole days, as a recurring automation dragged to another day: weekdays
+ * shift by the same delta ("1,3" → "2,4"), the nth weekday too ("0#4" → "1#4"), an every-N-days
+ * rule shifts its start, a fixed day of the month moves within the month. Null when the rule cannot
+ * move that way: daily rules (nothing to move), months, or forms this does not read.
+ */
+export function cronShiftDays(cron: string, delta: number): string | null {
+  const f = cron.trim().split(/\s+/);
+  if (f.length !== 5 || !delta) return delta ? null : cron;
+  const [m, h, dom, mon, dow] = f;
+  if (mon !== "*") return null;
+  if (dom === "*" && dow === "*") return null;
+  if (dom === "*") {
+    const out: string[] = [];
+    for (const token of dow.split(",")) {
+      const nth = /^([0-7])#([1-5])$/.exec(token);
+      const range = /^([0-7])-([0-7])$/.exec(token);
+      if (nth) out.push(`${mod(+nth[1] + delta, 7)}#${nth[2]}`);
+      else if (range) for (let d = +range[1]; d <= +range[2]; d++) out.push(String(mod(d + delta, 7)));
+      else if (/^[0-7]$/.test(token)) out.push(String(mod(+token + delta, 7)));
+      else return null;
+    }
+    const days = [...new Set(out)].sort((a, b) => parseInt(a) - parseInt(b));
+    return [m, h, "*", "*", days.join(",")].join(" ");
+  }
+  if (dow !== "*") return null;
+  const step = /^(\*|(\d+)(?:-31)?)\/(\d+)$/.exec(dom);
+  if (step) {
+    const n = +step[3];
+    const start = step[2] ? +step[2] : 1;
+    const next = mod(start - 1 + delta, n) + 1;
+    return [m, h, `${next}-31/${n}`, "*", "*"].join(" ");
+  }
+  if (/^\d+(,\d+)*$/.test(dom)) {
+    const days = dom.split(",").map(d => +d + delta);
+    return days.every(d => d >= 1 && d <= 28) ? [m, h, days.join(","), "*", "*"].join(" ") : null;
+  }
+  return null;
+}
+
+/** The cron at another time of day; null unless its minute and hour are single numbers. */
+export function cronSetTime(cron: string, hour: number, minute: number): string | null {
+  const f = cron.trim().split(/\s+/);
+  if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1])) return null;
+  return [String(minute), String(hour), f[2], f[3], f[4]].join(" ");
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, cronSetTime, cronShiftDays, dayDelta, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -354,5 +354,27 @@ describe("scheduleDays", () => {
       ["Saturday, 7 Nov", ["Next week"], true],
       ["Paused", ["Off"], true],
     ]);
+  });
+});
+
+describe("moving recurring schedules", () => {
+  it("shifts a cron by whole days where the rule can move", () => {
+    expect(cronShiftDays("0 9 * * 5", 3)).toBe("0 9 * * 1");
+    expect(cronShiftDays("0 9 * * 2,5", 1)).toBe("0 9 * * 3,6");
+    expect(cronShiftDays("0 9 * * 1-3", -1)).toBe("0 9 * * 0,1,2");
+    expect(cronShiftDays("0 11 * * 0#4", 1)).toBe("0 11 * * 1#4");
+    expect(cronShiftDays("0 10 */2 * *", 1)).toBe("0 10 2-31/2 * *");
+    expect(cronShiftDays("0 10 2-31/2 * *", 1)).toBe("0 10 1-31/2 * *");
+    expect(cronShiftDays("0 10 4 * *", 2)).toBe("0 10 6 * *");
+    expect(cronShiftDays("0 10 28 * *", 3)).toBeNull();
+    expect(cronShiftDays("0 2 * * *", 1)).toBeNull();
+    expect(cronShiftDays("0 10 4,18 * *", 1)).toBe("0 10 5,19 * *");
+    expect(cronShiftDays("0 9 * 1 *", 1)).toBeNull();
+  });
+  it("sets a cron's time and counts calendar days", () => {
+    expect(cronSetTime("0 9 * * 5", 14, 30)).toBe("30 14 * * 5");
+    expect(cronSetTime("*/5 * * * *", 14, 30)).toBeNull();
+    expect(dayDelta(NOW, NOW + 30 * H)).toBe(1);
+    expect(dayDelta(NOW, NOW - 13 * H)).toBe(-1);
   });
 });

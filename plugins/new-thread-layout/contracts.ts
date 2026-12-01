@@ -11,7 +11,7 @@ const automation = z.looseObject({
   /** The thread an agent automation re-prompts; per-run automations have none. "script" runs a script. */
   execution: z.looseObject({ targetThreadId: z.string().nullable().optional(), mode: z.string().optional() }).optional(),
   /** "once" for a one-off run, "schedule" for a recurring one. */
-  trigger: z.looseObject({ triggerType: z.string().optional() }).optional(),
+  trigger: z.looseObject({ triggerType: z.string().optional(), cron: z.string().optional(), timezone: z.string().optional(), runAt: z.number().optional() }).optional(),
   lastRunThreadId: z.string().nullable().optional(),
   lastRunAt: z.number().nullable().optional(),
   createdAt: z.number().nullable().optional(),
@@ -77,6 +77,21 @@ export const snoozeContract = {
         targetThreadId: z.string(),
       }),
       origin: z.literal("app"),
+    }),
+    output: z.looseObject({}),
+  },
+} as const;
+
+/** The bundled Automations plugin's update method, for moving a run to another day or time. */
+export const rescheduleContract = {
+  automations_update: {
+    input: z.object({
+      projectId: z.string(),
+      automationId: z.string(),
+      trigger: z.union([
+        z.object({ triggerType: z.literal("once"), runAt: z.number() }),
+        z.object({ triggerType: z.literal("schedule"), cron: z.string(), timezone: z.string() }),
+      ]),
     }),
     output: z.looseObject({}),
   },

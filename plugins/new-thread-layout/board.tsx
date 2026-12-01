@@ -22,8 +22,10 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
+import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop } from "./dnd";
+import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
 import { HomeLink, frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
 import { attachSwipeBack } from "./swipe";
 import { rememberOrigin } from "./origin";
@@ -44,9 +46,6 @@ function byRecency(rows: readonly BoardRow[]): BoardRow[] {
   const at = (r: BoardRow) => Math.max(r.thread.updatedAt, r.thread.latestAttentionAt ?? 0);
   return [...rows].sort((a, b) => at(b) - at(a));
 }
-
-/** Fired by this plugin after it changes automations (a snooze), so every list reads them again. */
-export const AUTOMATIONS_CHANGED = "ph:automations-changed";
 
 /**
  * Read automations again: right after this plugin's own writes (a snooze), when the window regains
@@ -97,6 +96,9 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
     <a
       className="ph-row"
       href={t.href}
+      draggable={false}
+      data-ph-thread-id={t.id}
+      onPointerDown={t.isArchived ? undefined : e => pressToDrag(e, { kind: "thread", threadId: t.id, projectId: t.projectId, pinned: t.isPinned, label: t.displayTitle })}
       data-ph-working={(row.working && !t.isArchived) || undefined}
       data-ph-pinned={(t.isPinned && !t.isArchived) || undefined}
       data-ph-background={row.background || undefined}
@@ -259,11 +261,28 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   // The schedule line is where its thread's work shows: bb's loader while a run or the thread's
   // agent works, ahead of the unread dot.
   const working = running || (!!row.news && !!t && WORKING.has(t.runtimeStatus));
+  // An upcoming run that is not running moves: dragged to another day, or its time clicked.
+  const movable = !paused && !running && a.nextRunAt != null && a.nextRunAt >= now;
   // Calendar-like: the time on the left, no automation icon; bb's loader or unread dot after the name.
   // Pin and the rest are hover actions on the right.
   const body = (
     <>
-      <span className="ph-auto-when">{when}</span>
+      {movable && when ? (
+        <button
+          type="button"
+          className="ph-auto-when ph-auto-when-edit"
+          title="Change the time"
+          onClick={e => {
+            e.preventDefault();
+            e.stopPropagation();
+            openReschedule(a);
+          }}
+        >
+          {when}
+        </button>
+      ) : (
+        <span className="ph-auto-when">{when}</span>
+      )}
       <span className="ph-auto-text">
         <span className="ph-auto-name">
           <span className="ph-auto-name-text">{a.name}</span>
@@ -286,10 +305,15 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   );
   const title = `${a.name} · runs in ${t ? t.displayTitle : "a new thread"}`;
   return (
-    <div className="ph-row-wrap">
+    <div
+      className="ph-row-wrap"
+      data-ph-movable={movable || undefined}
+      onPointerDown={movable ? e => pressToDrag(e, { kind: "line", automation: a, label: a.name }) : undefined}
+    >
       {t ? (
         <a
           className="ph-row ph-auto-row"
+          draggable={false}
           data-ph-unread={unread || working || undefined}
           href={t.href}
           title={title}
@@ -468,6 +492,21 @@ function useResidentAuthorTurns(threads: readonly BoardThread[], automations: re
   return useAuthorTurns(sdk.threads, targets);
 }
 
+/** The schedule as all seven coming days (news first), each day a drop target, while dragging. */
+function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: number): (ScheduleDay & { date?: string })[] {
+  const news = scheduled.filter(d => d.label === "New");
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    const date = isoDay(d);
+    const dayRows = rows.filter(r => !r.news && r.automation.enabled !== false && r.automation.nextRunAt != null && r.automation.nextRunAt >= now && isoDay(new Date(r.automation.nextRunAt)) === date);
+    return { label: formatRunDay(d.getTime() + 12 * 60 * 60 * 1000, now), rows: dayRows, date };
+  });
+  return [...news, ...week];
+}
+
 /**
  * Scheduled as a week: news first, then each day's runs, then paused automations. Follows the
  * composer's project; at home, every project's.
@@ -495,17 +534,21 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
     rememberOrigin(t.id, atHome ? "home" : "project");
     navigate.toThread(t.id);
   };
-  const days = scheduleDays(rows, now, formatRunDay);
+  const scheduled = scheduleDays(rows, now, formatRunDay);
+  // While something is dragged, the card is the whole coming week: every day a drop target, empty ones
+  // too, then "Later…" for any other date.
+  const drag = useDrag();
+  const days = drag ? weekDays(scheduled, rows, now) : scheduled;
   // The coming week shows; later runs and paused automations wait behind "Show N more".
   const [more, setMore] = useState(false);
   const hidden = days.filter(d => d.later).reduce((n, d) => n + d.rows.length, 0);
-  const shownDays = more ? days : days.filter(d => !d.later);
+  const shownDays = more || drag ? days : days.filter(d => !d.later);
   if (!overview.data && !overview.error) return <div className="ph-schedule-panel"><p className="ph-empty">Loading…</p></div>;
   return (
     <div className="ph-schedule-panel">
       {days.length ? (
-        shownDays.map(d => (
-          <section key={d.label} className="ph-group">
+        (shownDays as (ScheduleDay & { date?: string })[]).map(d => (
+          <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined}>
             <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>{d.label}</h3>
             <div className="ph-rows">
               {d.rows.map(r => (
@@ -525,7 +568,12 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
       ) : (
         <EmptyNote icon={SCHEDULE_ICON} text="Nothing is scheduled yet" />
       )}
-      {hidden ? (
+      {drag ? (
+        <div className="ph-day-group ph-later" data-ph-drop="later">
+          Later…
+        </div>
+      ) : null}
+      {hidden && !drag ? (
         <button type="button" className="ph-schedule-more" onClick={() => setMore(m => !m)}>
           {more ? "Show less" : `Show ${hidden} more`}
         </button>
@@ -610,10 +658,12 @@ function useComposerFooterHolder(frame: Element | null): HTMLElement | null {
 }
 
 
-function Group({ label, hint, count, countTone, action, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; action?: ReactNode; children: ReactNode }) {
-  if (!count && !action) return null;
+function Group({ label, hint, count, countTone, action, drop, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; action?: ReactNode; drop?: string; children: ReactNode }) {
+  // An empty group still shows while a thread is dragged, as somewhere to drop it.
+  const dragging = useDrag()?.item.kind === "thread";
+  if (!count && !action && !(drop && dragging)) return null;
   return (
-    <section className="ph-group">
+    <section className="ph-group" data-ph-drop={drop}>
       <h3 className="ph-group-title">
         {label}
         {hint ? <span className="ph-group-hint"> — {hint}</span> : null}
@@ -777,6 +827,65 @@ function CompactRecentFilter() {
   return null;
 }
 
+const dayName = (at: number) => new Date(at).toLocaleString("en-GB", { weekday: "short", hour: "numeric", minute: "2-digit" });
+
+interface DropDeps {
+  createSnooze: (threadId: string, projectId: string, runAt: number) => Promise<void>;
+  reschedule: ReturnType<typeof useReschedule>;
+  threads: { pin(a: { threadId: string }): Promise<unknown>; unpin(a: { threadId: string }): Promise<unknown>; reorderPinned(a: { threadId: string; previousThreadId: string | null; nextThreadId: string | null }): Promise<unknown> };
+}
+
+async function handleDrop({ item, target, element, y }: Drop, deps: DropDeps): Promise<void> {
+  const day = target.startsWith("day:") ? target.slice(4) : null;
+  if (item.kind === "line") {
+    const a = item.automation;
+    if (target === "later") return openReschedule(a);
+    if (!day || a.nextRunAt == null) return;
+    const delta = dayDelta(a.nextRunAt, atLocal(day, "12:00"));
+    if (!delta) return;
+    if (a.trigger?.triggerType === "schedule") {
+      // A recurring automation moves as a whole: its rule shifts by the same days.
+      const before = a.trigger.cron ?? "";
+      const cron = cronShiftDays(before, delta);
+      const timezone = a.trigger.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (!cron) return showToast({ text: `"${a.name}" repeats in a way that cannot move by days` });
+      await deps.reschedule(a, { triggerType: "schedule", cron, timezone });
+      return showToast({
+        text: `Every run of "${a.name}" moved by ${delta > 0 ? "+" : ""}${delta} day${Math.abs(delta) === 1 ? "" : "s"}`,
+        undo: () => void deps.reschedule(a, { triggerType: "schedule", cron: before, timezone }),
+      });
+    }
+    // A one-off keeps its time on the new day; a time already past asks for another.
+    const d = new Date(a.nextRunAt);
+    const runAt = atLocal(day, `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+    if (runAt <= Date.now()) return openReschedule(a, day);
+    const before = a.nextRunAt;
+    await deps.reschedule(a, { triggerType: "once", runAt });
+    return showToast({ text: `Moved to ${dayName(runAt)}`, undo: () => void deps.reschedule(a, { triggerType: "once", runAt: before }) });
+  }
+  // A thread.
+  if (day || target === "later") {
+    const runAt = day ? atLocal(day, "09:00") : 0;
+    if (!day || runAt <= Date.now()) return openSnooze(item.threadId, item.projectId, day ?? undefined);
+    await deps.createSnooze(item.threadId, item.projectId, runAt);
+    return showToast({ text: `Snoozed until ${dayName(runAt)}` });
+  }
+  if (target === "pinned") {
+    // The place among the pins: before the first pinned row below the pointer.
+    const rows = Array.from(element.querySelectorAll<HTMLElement>("a.ph-row[data-ph-thread-id]")).filter(r => r.dataset.phThreadId !== item.threadId);
+    const index = rows.findIndex(r => {
+      const box = r.getBoundingClientRect();
+      return y < box.top + box.height / 2;
+    });
+    const next = index < 0 ? null : rows[index].dataset.phThreadId ?? null;
+    const previous = (index < 0 ? rows[rows.length - 1] : rows[index - 1])?.dataset.phThreadId ?? null;
+    if (!item.pinned) await deps.threads.pin({ threadId: item.threadId });
+    await deps.threads.reorderPinned({ threadId: item.threadId, previousThreadId: previous, nextThreadId: next });
+    return;
+  }
+  if (target === "threads" && item.pinned) await deps.threads.unpin({ threadId: item.threadId });
+}
+
 function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionProps) {
   // The slot's projectId is null on the plain compose route; the composer's selected project is the one in view.
   const composer = useComposer();
@@ -798,6 +907,15 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const actionKeys = useRowActionKeys();
   const automationActions = useAutomationActions(automations.refetch);
   const scheduleCard = useScheduleCard();
+  // What a drop means (see dnd.tsx): schedule lines move to another day; threads go into the schedule
+  // (a snooze), into Pinned at a place, between pins, or out of Pinned.
+  const createSnooze = useCreateSnooze();
+  const reschedule = useReschedule();
+  const onDrop = useCallback(
+    (drop: Drop) => void handleDrop(drop, { createSnooze, reschedule, threads: sdk.threads }).catch(e => showToast({ text: e instanceof Error ? e.message : String(e) })),
+    [createSnooze, reschedule, sdk.threads],
+  );
+  useDropHandler(onDrop);
 
   // Every automation with its project: home's schedule and which threads automations drive.
   const allAutomations = experimental_useRpcQuery({
@@ -989,17 +1107,20 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
         onToggle={scheduleCard.toggle}
       />
       {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
+      <DragGhost />
+      <DropToast />
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
       {/* Under the composer: Pinned in pin order, then every other thread newest first, like a
           messenger; whether a thread runs, has news or waits shows in its row. */}
-      <Group label="Pinned" count={view.pinned.length} countTone={view.pinned.length > 4 ? "bad" : view.pinned.length >= 3 ? "warn" : undefined}>
+      <Group label="Pinned" count={view.pinned.length} countTone={view.pinned.length > 4 ? "bad" : view.pinned.length >= 3 ? "warn" : undefined} drop="pinned">
         {rows(view.pinned)}
       </Group>
       {/* The archive is bb's own page, filtered to this project. */}
       <Group
         label="Threads"
         count={recent.length}
+        drop="threads"
         action={
           <button type="button" className="ph-archived-link" onClick={() => openArchived(overview ? null : project?.name ?? null)}>
             Archived
