@@ -18,15 +18,27 @@ await wait(6000);
 
 // Home: bb's personal project selected through the Home tab in the top bar.
 check("heading over the composer (compact home's first child)", await q('[data-testid="root-compose-compact-home"] > .ph-heading-holder .ph-heading-title'));
-await page.evaluate(() => document.querySelector(".ph-heading-home")?.click());
+// Home through the heading's place menu (the right column hides when the screen is narrow).
+await page.evaluate(() => document.querySelector(".ph-heading-switch")?.click());
+await wait(300);
+await page.evaluate(() => [...document.querySelectorAll(".ph-heading .ph-more-item")].find(a => a.textContent.trim() === "Home")?.click());
+// Already at home the menu has no Home and stays open: close it.
+await page.keyboard.press("Escape");
 await wait(3000);
-const home = await page.evaluate(() => {
+const home = await page.evaluate(async () => {
   const picker = document.querySelector('[data-testid="root-compose-compact-composer"] [data-promptbox-project-control]');
   return {
     board: !!document.querySelector("[data-ph-board]"),
-    homeLabel: document.querySelector(".ph-heading-title")?.textContent?.trim() ?? "",
+    homeLabel: document.querySelector(".ph-heading-switch")?.textContent?.trim() ?? "",
     picker: !!picker,
-    chips: [...document.querySelectorAll(".ph-heading-project")].map(c => c.textContent.trim()),
+    chips: await (async () => {
+      document.querySelector(".ph-heading-switch")?.click();
+      await new Promise(r => setTimeout(r, 300));
+      const items = [...document.querySelectorAll(".ph-heading .ph-more-item")].map(c => c.textContent.trim());
+      document.querySelector(".ph-heading-switch")?.click();
+      return items;
+    })(),
+    status: document.querySelector(".ph-heading-status")?.textContent?.trim() ?? "",
     groups: [...document.querySelectorAll(".ph-board .ph-group-title")].map(g => g.textContent.trim()).slice(0, 8),
     archivedLink: !!document.querySelector(".ph-archived-link"),
     scheduleCard: !!document.querySelector(".ph-schedule-card"),
@@ -35,22 +47,19 @@ const home = await page.evaluate(() => {
 check("home board (homepageSection)", home.board);
 check("heading reads Home at home", home.homeLabel === "Home", home.homeLabel);
 check("composer project picker found ([data-promptbox-project-control])", home.picker);
-check("projects to go into under the heading", home.chips.length > 0, home.chips.join(" | "));
+check("heading menu lists the other places", home.chips.length > 0 && !home.chips.includes("Home"), home.chips.join(" | "));
+check("status line under the heading", !!home.status, home.status);
 check("Archived link in Idle's heading (opens /settings/archived)", home.archivedLink);
-check("schedule button left of Home", await q(".ph-crumb-row > .ph-schedule-button"));
-// The schedule card may have been hidden by the author; show it through the button, then restore.
-if (!home.scheduleCard) {
-  await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
-  await wait(800);
-}
 // The card hides while bb's left sidebar is open (its ⌘\\ toggle's aria-expanded).
 const sidebarOpen = await page.evaluate(() => [...document.querySelectorAll("button[aria-keyshortcuts]")].some(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? "") && b.getAttribute("aria-expanded") === "true"));
-check("schedule card on the left, hidden while the sidebar is open", sidebarOpen ? !(await q(".ph-schedule-card")) : await q(".ph-schedule-card .ph-schedule-panel"), sidebarOpen ? "sidebar open: hidden" : "shown");
-if (!home.scheduleCard) await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
+// Shown as a column (its list may be folded by the author under its "Scheduled" title).
+check("schedule column on the left, hidden while the sidebar is open", sidebarOpen ? !(await q(".ph-schedule-card")) : await q(".ph-schedule-card .ph-side-title"), sidebarOpen ? "sidebar open: hidden" : "shown");
 
 // Into a project in place: the board stays mounted (no bb skeleton) and bb's own row returns.
 const switched = await page.evaluate(async () => {
-  const chip = document.querySelector(".ph-heading-project");
+  document.querySelector(".ph-heading-switch")?.click();
+  await new Promise(r => setTimeout(r, 300));
+  const chip = document.querySelector(".ph-heading .ph-more-item");
   if (!chip) return { error: "no project chip" };
   const name = chip.textContent.trim();
   chip.click();
@@ -67,12 +76,13 @@ const switched = await page.evaluate(async () => {
     crumb: document.querySelector(".ph-heading-switch")?.textContent?.trim() ?? "",
     pickerShown: picker ? getComputedStyle(picker).display !== "none" : false,
     chips: document.querySelectorAll(".ph-heading-switch").length,
+    pickerHidden: picker ? getComputedStyle(picker).display === "none" : true,
     rows: document.querySelectorAll("a.ph-row").length,
   };
 });
 check("project switch in place (composer.setSelection)", !switched.error && !switched.lostBoard, JSON.stringify(switched));
-check("project name as the heading", !!switched.crumb && switched.crumb === switched.name, switched.crumb);
-check("bb's own project row under the composer", switched.pickerShown && switched.chips === 1);
+check("project name as the heading", !!switched.crumb && switched.crumb.replace(/\s/g, "") === switched.name.replace(/\s/g, ""), switched.crumb);
+check("bb's project picker hidden under the composer (the heading names the project)", switched.pickerHidden && switched.chips === 1);
 
 // A thread page: the overlay's header crumb (app-page-header-content-row) leads back without a skeleton.
 const threadHref = await page.evaluate(() => document.querySelector("a.ph-row")?.getAttribute("href") ?? null);

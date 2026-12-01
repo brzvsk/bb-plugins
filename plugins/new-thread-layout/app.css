@@ -767,3 +767,95 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
   white-space: nowrap;
 }
 .ph-heading-project:hover, .ph-heading-project[data-ph-attention] { color: var(--foreground); }
+
+/* ── Grid and hierarchy (2026-12-01) ──────────────────────────────────────────────────────────
+   Three columns from one top line: Scheduled on the left, the composer column in the center,
+   Projects on the right. One left edge in the center (heading, composer, section labels, thread
+   titles; row glyphs sit in the gutter), one label style for every section, spacing on 8/16/32. */
+[data-testid="root-compose-compact-home"]:has([data-ph-board]) { padding-top: 16px; }
+.ph-heading { margin: 0 0 16px; padding: 0; }
+.ph-heading-title { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 32px; }
+.ph-heading-switch { margin: 0; padding: 0; gap: 6px; }
+.ph-heading-switch:hover { background: none; }
+.ph-heading-switch:hover .ph-heading-chevron { color: var(--foreground); }
+.ph-heading-status { margin-top: 4px; font-size: 13px; color: var(--muted-foreground); }
+/* bb's own project picker under the composer: the heading names the project now. */
+[data-testid="root-compose-compact-home"]:has([data-ph-board]) [data-testid="root-compose-compact-composer"] [data-promptbox-project-control] { display: none; }
+
+/* Sections in the center. */
+.ph-board { gap: 32px; padding: 0; margin-top: 32px; }
+[data-testid="root-compose-compact-home"]:has([data-ph-board]) [data-testid="plugin-homepage-sections"] { margin-top: 0; }
+.ph-group { gap: 8px; }
+.ph-rows { gap: 0; }
+/* The row's glyph column sits in the gutter, so titles share the column's left edge. */
+.ph-board a.ph-row { margin: 0 -8px 0 calc(-16px - 8px - 8px); }
+
+/* One label style: section titles, schedule days, side column titles. */
+.ph-group-title,
+.ph-day,
+.ph-side-label,
+.ph-side-title {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+.ph-group-title .ph-count { margin-left: 4px; }
+
+/* Side columns. */
+.ph-side {
+  position: fixed;
+  z-index: 30;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  font-size: 13px;
+  line-height: 1.35;
+  background: var(--background);
+}
+.ph-schedule-card { width: auto; padding: 0; border-radius: 0; }
+.ph-side-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ph-side-label { display: flex; align-items: center; height: 32px; }
+.ph-side-title:hover { color: var(--foreground); }
+.ph-side-chevron { width: 14px; height: 14px; margin-left: auto; transition: transform 120ms; }
+.ph-side-title[aria-expanded="false"] .ph-side-chevron { transform: rotate(-90deg); }
+.ph-side-news { color: var(--primary); }
+/* Scheduled sits quieter than the center: muted days, lines a shade paler. */
+.ph-schedule-panel { padding: 0; }
+.ph-schedule-panel .ph-day { padding: 16px 0 4px; }
+.ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 8px; }
+.ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
+.ph-schedule-panel .ph-auto-row { padding-left: 0; padding-right: 0; }
+.ph-schedule-panel .ph-auto-row:not([data-ph-unread]) { opacity: 0.6; }
+
+/* Projects. */
+.ph-place-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+.ph-place-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foreground) 6%, transparent)); color: var(--foreground); }
+.ph-place-row[aria-current="page"] { background: var(--state-active, color-mix(in oklab, var(--foreground) 10%, transparent)); color: var(--foreground); font-weight: 500; }
+.ph-place-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph-place-count { flex: none; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
+.ph-place-news { color: var(--primary); }
+.ph-place-more { margin-top: 4px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted-foreground); cursor: pointer; text-align: left; }
+.ph-place-more:hover { color: var(--foreground); }
+.ph-schedule-panel .ph-schedule-more { margin-left: 0; padding-left: 0; }

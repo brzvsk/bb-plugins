@@ -411,16 +411,6 @@ function sidebarToggle(): Element | undefined {
   return Array.from(document.querySelectorAll("button[aria-keyshortcuts]")).find(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? ""));
 }
 
-/** The schedule's button, first in the top bar's crumb row (left of Home): shows or hides the card. */
-function ScheduleButton({ shown, news, onToggle }: { shown: boolean; news: number; onToggle: () => void }) {
-  const label = shown ? "Hide the schedule" : news ? `Show the schedule: ${news} new` : "Show the schedule";
-  return (
-    <button type="button" className="ph-schedule-button" aria-label={label} title={label} aria-pressed={shown} onClick={onToggle}>
-      <Icon name="Clock" className="ph-schedule-button-icon" aria-hidden />
-      {news && !shown ? <span className="ph-schedule-news" aria-hidden /> : null}
-    </button>
-  );
-}
 
 /** The author's own latest turn in each thread an automation writes into (see takenOver). */
 function useResidentAuthorTurns(threads: readonly BoardThread[], automations: readonly Automation[]) {
@@ -680,31 +670,46 @@ function useScheduleCard(): { shown: boolean; toggle: () => void } {
   return { shown, toggle };
 }
 
-/**
- * The schedule floating at the top right of the New thread screen's main area, like a thread's
- * context card but borderless, over the page (the lists and composer stay put); it scrolls on its own.
- */
-function ScheduleCard({ projectId }: { projectId: string | null }) {
-  const [box, setBox] = useState<{ top: number; left: number; bottom: number } | null>(null);
+/** The page's grid: side columns this wide, this far from the main area's edges, from this top line. */
+const SIDE_WIDTH = 260;
+const SIDE_GAP = 24;
+const CENTER_WIDTH = 760;
+/** The heading's top: the top bar's row plus the column's top padding. */
+const CONTENT_TOP = 64;
+
+interface PanelBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  sidebarOpen: boolean;
+  composerBottom: number | null;
+}
+
+/** The New thread screen's main area, measured while it moves (panels, sidebar, window). */
+function usePanelBox(): PanelBox | null {
+  const [box, setBox] = useState<PanelBox | null>(null);
   useEffect(() => {
     let frame = 0;
     let until = 0;
     const measure = () => {
       frame = 0;
-      const main = document.querySelector('[data-panel-id="root-compose-main-panel"]');
-      const r = main?.getBoundingClientRect();
-      // On the left, where the sidebar would be; hidden while bb's left sidebar is open.
-      const sidebarOpen = sidebarToggle()?.getAttribute("aria-expanded") === "true";
-      // Beside the composer when there is room; on a narrow screen it starts below it.
+      const r = document.querySelector('[data-panel-id="root-compose-main-panel"]')?.getBoundingClientRect();
       const composer = document.querySelector('[data-testid="root-compose-compact-composer"]')?.getBoundingClientRect();
-      const chrome = 48;
-      let top = r ? r.top + chrome + 12 : 0;
-      if (r && composer && composer.height && composer.left < r.left + 12 + 288 && composer.bottom > top) top = composer.bottom + 12;
-      const next =
-        r && r.width && !sidebarOpen
-          ? { top: Math.round(top), left: Math.round(r.left), bottom: Math.round(window.innerHeight - r.bottom) }
+      const next: PanelBox | null =
+        r && r.width
+          ? {
+              left: Math.round(r.left),
+              right: Math.round(r.right),
+              top: Math.round(r.top),
+              bottom: Math.round(window.innerHeight - r.bottom),
+              width: Math.round(r.width),
+              sidebarOpen: sidebarToggle()?.getAttribute("aria-expanded") === "true",
+              composerBottom: composer && composer.height ? Math.round(composer.bottom) : null,
+            }
           : null;
-      setBox(prev => (prev && next && prev.top === next.top && prev.left === next.left && prev.bottom === next.bottom ? prev : next));
+      setBox(prev => (prev && next && (Object.keys(next) as (keyof PanelBox)[]).every(k => prev[k] === next[k]) ? prev : next));
       if (performance.now() < until) frame = requestAnimationFrame(measure);
     };
     const follow = () => {
@@ -721,14 +726,83 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
       cancelAnimationFrame(frame);
     };
   }, []);
-  if (!box) return null;
+  return box;
+}
+
+/** Room for a side column on both sides of the centered column. */
+const roomForSides = (box: PanelBox) => box.width >= CENTER_WIDTH + 2 * (SIDE_WIDTH + SIDE_GAP) + 16;
+
+/**
+ * The left column: Scheduled, from the heading's line, where the sidebar would be (hidden while bb's
+ * left sidebar is open). Its title folds it. On a narrow screen it starts below the composer, over
+ * the lists.
+ */
+function ScheduleCard({ projectId, open, onToggle, news }: { projectId: string | null; open: boolean; onToggle: () => void; news: number }) {
+  const box = usePanelBox();
+  if (!box || box.sidebarOpen) return null;
+  const top = roomForSides(box) || box.composerBottom === null ? box.top + CONTENT_TOP : box.composerBottom + 16;
   return createPortal(
-    <div
-      className="ph-schedule-card"
-      style={{ top: box.top, left: box.left + 12, maxHeight: `calc(100vh - ${box.top + box.bottom + 12}px)` }}
-    >
-      <ScheduleList projectId={projectId} />
+    <div className="ph-schedule-card ph-side" style={{ top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
+      <button type="button" className="ph-side-title" aria-expanded={open} onClick={onToggle}>
+        Scheduled
+        {news && !open ? <span className="ph-side-news">{news} new</span> : null}
+        <Icon name="ChevronDown" className="ph-side-chevron" aria-hidden />
+      </button>
+      {open ? <ScheduleList projectId={projectId} /> : null}
     </div>,
+    document.body,
+  );
+}
+
+interface PlaceItem {
+  id: string;
+  name: string;
+  href: string;
+  current: boolean;
+  running: number;
+  news: number;
+}
+
+/**
+ * The right column: every place to work in, Home first, with what is going on in each (threads at
+ * work, threads with news); the one in view is marked. A click switches in place. Shown when the
+ * screen has room for it beside the centered column.
+ */
+function ProjectsColumn({ places, hidden, onPick }: { places: PlaceItem[]; hidden: PlaceItem[]; onPick: (id: string) => void }) {
+  const box = usePanelBox();
+  const [more, setMore] = useState(false);
+  if (!box || !roomForSides(box)) return null;
+  const top = box.top + CONTENT_TOP;
+  const row = (p: PlaceItem) => (
+    <a
+      key={p.id}
+      className="ph-place-row"
+      href={p.href}
+      aria-current={p.current ? "page" : undefined}
+      onClick={e => {
+        if (!plainClick(e)) return;
+        e.preventDefault();
+        onPick(p.id);
+      }}
+    >
+      <span className="ph-place-name">{p.name}</span>
+      {p.running ? <span className="ph-place-count" title={`${p.running} at work`}>{p.running} running</span> : null}
+      {p.news ? <span className="ph-place-count ph-place-news" title={`${p.news} with news`}>{p.news} new</span> : null}
+    </a>
+  );
+  return createPortal(
+    <nav className="ph-side ph-places" aria-label="Projects" style={{ top, left: box.right - SIDE_GAP - SIDE_WIDTH, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
+      <div className="ph-side-title ph-side-label">Projects</div>
+      {places.map(row)}
+      {hidden.length ? (
+        <>
+          <button type="button" className="ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
+            {more ? "Less" : `${hidden.length} more`}
+          </button>
+          {more ? hidden.map(row) : null}
+        </>
+      ) : null}
+    </nav>,
     document.body,
   );
 }
@@ -1042,62 +1116,54 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   };
   // The heading over the composer: where you are. At home, the projects to go into, one click each;
   // in a project, its name, which lists the other places to switch to.
-  const others = [
-    ...tabs.filter(t => t.id !== projectId).map(t => ({ id: t.id, name: t.name, href: t.href })),
-    ...more.filter(m => m.id !== projectId),
+  // Each place's live counts, for the right column and the heading's status line.
+  const everyAutomationList = useMemo(() => allAutomations.data?.automations.map(e => e.automation) ?? [], [allAutomations.data]);
+  const countsOf = useCallback(
+    (id: string) => {
+      const b = buildBoard(sidebar.threads, everyAutomationList.filter(a => a.projectId === id), id, now, authorTurns);
+      const all = [...b.pinned, ...b.running, ...b.inProgress];
+      return { running: all.filter(r => r.working).length, news: all.filter(r => r.attention || (r.thread.isUnread && !r.background)).length };
+    },
+    [sidebar.threads, everyAutomationList, now, authorTurns],
+  );
+  const placeItem = (id: string, name: string, href: string): PlaceItem => ({ id, name, href, current: atHome ? id === personal?.id : id === projectId, ...countsOf(id) });
+  const places: PlaceItem[] = [
+    ...(personal ? [placeItem(personal.id, "Home", personal.href)] : []),
+    ...tabs.map(t => placeItem(t.id, t.name, t.href)),
   ];
+  const hiddenPlaces: PlaceItem[] = more.filter(m => !tabs.some(t => t.id === m.id)).map(m => placeItem(m.id, m.name, m.href));
+  const pick = (id: string) => (id === personal?.id ? goHome() : goProject(id));
+
+  // The heading over the composer: the place in view (its name lists the other places to switch
+  // to), and one quiet line of what is going on in it.
+  const status = (() => {
+    if (!view) return "";
+    const working = [...view.pinned, ...view.running].filter(r => r.working).length;
+    const fresh = [...view.pinned, ...view.running, ...view.inProgress].filter(r => r.attention || (r.thread.isUnread && !r.background)).length;
+    const next = view.scheduled
+      .map(r => r.automation.nextRunAt)
+      .filter((at): at is number => at != null && at >= now)
+      .sort((a, b) => a - b)[0];
+    const parts = [working ? `${working} running` : null, fresh ? `${fresh} new` : null, next ? `next run ${formatNextRun(next, now)}` : null].filter(Boolean);
+    return parts.length ? parts.join(" · ") : "Nothing running";
+  })();
   const heading = (
     <div className="ph-heading">
-      {atHome ? (
-        <>
-          <h1 className="ph-heading-title">Home</h1>
-          <nav className="ph-heading-projects" aria-label="Projects">
-            {tabs.map(tab => (
-              <a
-                key={tab.id}
-                className="ph-heading-project"
-                href={tab.href}
-                data-ph-attention={tab.attention || undefined}
-                title={[tab.name, tab.attention ? "needs you" : null, tab.running ? "working" : null, tab.unread ? "unread" : null].filter(Boolean).join(" · ")}
-                onClick={e => {
-                  if (!plainClick(e)) return;
-                  e.preventDefault();
-                  goProject(tab.id);
-                }}
-              >
-                {placeName(tab.name)}
-              </a>
-            ))}
-            <MoreProjects projects={more} onOpen={goProject} />
-          </nav>
-        </>
-      ) : (
-        <h1 className="ph-heading-title">
-          <a
-            className="ph-heading-home"
-            href={personal?.href ?? "/"}
-            title="Home: every project at once"
-            onClick={e => {
-              if (!plainClick(e)) return;
-              e.preventDefault();
-              goHome();
-            }}
-          >
-            Home
-          </a>
-          <span className="ph-heading-sep">/</span>
-          <MoreProjects projects={[{ id: personal?.id ?? "", name: "Home", href: personal?.href ?? "/" }, ...others].filter(p => p.id)} onOpen={id => (id === personal?.id ? goHome() : goProject(id))} label={placeName(project?.name ?? "")} />
-        </h1>
-      )}
+      <h1 className="ph-heading-title">
+        <MoreProjects
+          projects={[...places, ...hiddenPlaces].filter(p => !p.current).map(p => ({ id: p.id, name: p.name, href: p.href }))}
+          onOpen={pick}
+          label={atHome ? <span className="ph-project-name">Home</span> : placeName(project?.name ?? "")}
+        />
+      </h1>
+      <div className="ph-heading-status">{status}</div>
     </div>
   );
   const headingHolder = useHeadingHolder(frameOf(topBar));
 
   const crumb = topBar
     ? createPortal(
-        <span className="ph-crumb-row">
-          <ScheduleButton shown={scheduleCard.shown} news={view?.scheduled.filter(r => r.news).length ?? 0} onToggle={scheduleCard.toggle} />
-        </span>,
+        <span className="ph-crumb-row" />,
         topBar,
       )
     : null;
@@ -1111,7 +1177,8 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     <div className="ph-board" data-ph-board="">
       {crumb}
       {headingHolder ? createPortal(heading, headingHolder) : null}
-      {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
+      <ScheduleCard projectId={projectId} open={scheduleCard.shown} onToggle={scheduleCard.toggle} news={view.scheduled.filter(r => r.news).length} />
+      <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} />
       <DragGhost />
       <PinDropLine />
       <DropToast />
