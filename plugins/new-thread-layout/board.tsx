@@ -554,7 +554,7 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
 }
 
 /** "+" at the end of home's project row: the projects hidden in the thread list, like its "More". */
-function MoreProjects({ projects, onOpen }: { projects: { id: string; name: string; href: string }[]; onOpen: (id: string) => void }) {
+function MoreProjects({ projects, onOpen, label }: { projects: { id: string; name: string; href: string }[]; onOpen: (id: string) => void; label?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -572,9 +572,17 @@ function MoreProjects({ projects, onOpen }: { projects: { id: string; name: stri
   if (!projects.length) return null;
   return (
     <span className="ph-more" ref={ref}>
-      <button type="button" className="ph-project-tab ph-more-button" aria-label="More projects" title="More projects" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <Icon name="Plus" className="ph-more-icon" aria-hidden />
-      </button>
+      {label ? (
+        // The heading's project name: a click lists the other places to switch to.
+        <button type="button" className="ph-heading-switch" aria-label="Switch project" title="Switch project" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          {label}
+          <Icon name="ChevronDown" className="ph-heading-chevron" aria-hidden />
+        </button>
+      ) : (
+        <button type="button" className="ph-project-tab ph-more-button" aria-label="More projects" title="More projects" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          <Icon name="Plus" className="ph-more-icon" aria-hidden />
+        </button>
+      )}
       {open ? (
         <span className="ph-more-menu" role="menu">
           {projects.map(p => (
@@ -606,6 +614,30 @@ function MoreProjects({ projects, onOpen }: { projects: { id: string; name: stri
  * row freely, so the holder is put back whenever it falls out.
  */
 
+
+/** A holder first in the New thread screen's column, above the composer, kept there as bb re-renders. */
+function useHeadingHolder(frame: Element | null): HTMLElement | null {
+  const [holder, setHolder] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!frame) return;
+    const el = document.createElement("div");
+    el.className = "ph-heading-holder";
+    const place = () => {
+      const home = frame.querySelector('[data-testid="root-compose-compact-home"]');
+      if (home && home.firstElementChild !== el) home.prepend(el);
+    };
+    place();
+    setHolder(el);
+    const observer = new MutationObserver(place);
+    observer.observe(frame, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      el.remove();
+      setHolder(null);
+    };
+  }, [frame]);
+  return holder;
+}
 
 function Group({ label, hint, count, countTone, action, drop, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; action?: ReactNode; drop?: string; children: ReactNode }) {
   // An empty group still shows while a thread is dragged, as somewhere to drop it.
@@ -1008,55 +1040,63 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       </>
     );
   };
-  const projectsNav = (
-    <span className="ph-projects" role="navigation" aria-label="Projects">
-      <span className="ph-place" aria-current="page">
-        {atHome ? <span className="ph-project-name">Home</span> : placeName(project?.name ?? "")}
-      </span>
-      <span className="ph-projects-scroll">
-        {atHome ? null : (
+  // The heading over the composer: where you are. At home, the projects to go into, one click each;
+  // in a project, its name, which lists the other places to switch to.
+  const others = [
+    ...tabs.filter(t => t.id !== projectId).map(t => ({ id: t.id, name: t.name, href: t.href })),
+    ...more.filter(m => m.id !== projectId),
+  ];
+  const heading = (
+    <div className="ph-heading">
+      {atHome ? (
+        <>
+          <h1 className="ph-heading-title">Home</h1>
+          <nav className="ph-heading-projects" aria-label="Projects">
+            {tabs.map(tab => (
+              <a
+                key={tab.id}
+                className="ph-heading-project"
+                href={tab.href}
+                data-ph-attention={tab.attention || undefined}
+                title={[tab.name, tab.attention ? "needs you" : null, tab.running ? "working" : null, tab.unread ? "unread" : null].filter(Boolean).join(" · ")}
+                onClick={e => {
+                  if (!plainClick(e)) return;
+                  e.preventDefault();
+                  goProject(tab.id);
+                }}
+              >
+                {placeName(tab.name)}
+              </a>
+            ))}
+            <MoreProjects projects={more} onOpen={goProject} />
+          </nav>
+        </>
+      ) : (
+        <h1 className="ph-heading-title">
           <a
-            className="ph-project-tab"
+            className="ph-heading-home"
             href={personal?.href ?? "/"}
-            title="Home: every project at once, threads without a project"
+            title="Home: every project at once"
             onClick={e => {
               if (!plainClick(e)) return;
               e.preventDefault();
               goHome();
             }}
           >
-            <span className="ph-project-name">Home</span>
+            Home
           </a>
-        )}
-        {tabs
-          .filter(tab => atHome || tab.id !== projectId)
-          .map(tab => (
-            <a
-              key={tab.id}
-              className="ph-project-tab"
-              href={tab.href}
-              data-ph-unread={tab.unread || undefined}
-              data-ph-attention={tab.attention || undefined}
-              title={[tab.name, tab.attention ? "needs you" : null, tab.running ? "working" : null, tab.unread ? "unread" : null].filter(Boolean).join(" · ")}
-              onClick={e => {
-                if (!plainClick(e)) return;
-                e.preventDefault();
-                goProject(tab.id);
-              }}
-            >
-              {placeName(tab.name)}
-            </a>
-          ))}
-      </span>
-      <MoreProjects projects={more} onOpen={goProject} />
-    </span>
+          <span className="ph-heading-sep">/</span>
+          <MoreProjects projects={[{ id: personal?.id ?? "", name: "Home", href: personal?.href ?? "/" }, ...others].filter(p => p.id)} onOpen={id => (id === personal?.id ? goHome() : goProject(id))} label={placeName(project?.name ?? "")} />
+        </h1>
+      )}
+    </div>
   );
+  const headingHolder = useHeadingHolder(frameOf(topBar));
 
   const crumb = topBar
     ? createPortal(
         <span className="ph-crumb-row">
           <ScheduleButton shown={scheduleCard.shown} news={view?.scheduled.filter(r => r.news).length ?? 0} onToggle={scheduleCard.toggle} />
-          {projectsNav}
         </span>,
         topBar,
       )
@@ -1070,6 +1110,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   return (
     <div className="ph-board" data-ph-board="">
       {crumb}
+      {headingHolder ? createPortal(heading, headingHolder) : null}
       {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
       <DragGhost />
       <PinDropLine />

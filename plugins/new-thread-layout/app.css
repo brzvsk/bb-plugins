@@ -720,3 +720,50 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 /* Where a thread lands among the pins. */
 .ph-pin-drop-line { position: fixed; z-index: 2147483000; height: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; }
 [data-ph-drop="pinned"][data-ph-over] { background: none; outline: none; }
+
+/* The heading over the composer: the place you are in. */
+[data-testid="root-compose-compact-home"]:has([data-ph-board]) .ph-heading-holder { order: 0; }
+.ph-heading { margin: 0.75rem 0 1rem; padding: 0 0.25rem; }
+.ph-heading-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+.ph-heading-home { font-size: 1rem; font-weight: 400; color: var(--muted-foreground); text-decoration: none; }
+.ph-heading-home:hover { color: var(--foreground); }
+.ph-heading-sep { font-size: 1rem; color: var(--muted-foreground); opacity: 0.6; }
+.ph-heading-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.25rem;
+  margin: 0 -0.25rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.ph-heading-switch:hover { background: var(--state-hover, color-mix(in oklab, var(--foreground) 6%, transparent)); }
+.ph-heading-chevron { width: 18px; height: 18px; color: var(--muted-foreground); }
+.ph-heading .ph-more-menu { top: calc(100% + 4px); bottom: auto; left: 0; right: auto; z-index: 40; max-height: 60vh; overflow-y: auto; font-size: 13px; font-weight: 400; letter-spacing: normal; }
+/* At home: the projects to go into, under "Home". */
+.ph-heading-projects { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: 0.5rem; }
+.ph-heading-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ph-heading-project:hover, .ph-heading-project[data-ph-attention] { color: var(--foreground); }

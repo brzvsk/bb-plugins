@@ -17,25 +17,25 @@ await page.goto(base + "/", { waitUntil: "domcontentloaded" });
 await wait(6000);
 
 // Home: bb's personal project selected through the Home tab in the top bar.
-check("place title and project links in the top bar (useComposeTopBar)", await q(".ph-topbar .ph-crumb-row .ph-projects .ph-place"));
-await page.evaluate(() => [...document.querySelectorAll(".ph-topbar .ph-project-tab")].find(t => t.textContent.trim() === "Home")?.click());
+check("heading over the composer (compact home's first child)", await q('[data-testid="root-compose-compact-home"] > .ph-heading-holder .ph-heading-title'));
+await page.evaluate(() => document.querySelector(".ph-heading-home")?.click());
 await wait(3000);
 const home = await page.evaluate(() => {
   const picker = document.querySelector('[data-testid="root-compose-compact-composer"] [data-promptbox-project-control]');
   return {
     board: !!document.querySelector("[data-ph-board]"),
-    homeLabel: document.querySelector(".ph-topbar .ph-place")?.textContent?.trim() ?? "",
+    homeLabel: document.querySelector(".ph-heading-title")?.textContent?.trim() ?? "",
     picker: !!picker,
-    chips: [...document.querySelectorAll(".ph-topbar .ph-project-tab")].map(c => c.textContent.trim()),
+    chips: [...document.querySelectorAll(".ph-heading-project")].map(c => c.textContent.trim()),
     groups: [...document.querySelectorAll(".ph-board .ph-group-title")].map(g => g.textContent.trim()).slice(0, 8),
     archivedLink: !!document.querySelector(".ph-archived-link"),
     scheduleCard: !!document.querySelector(".ph-schedule-card"),
   };
 });
 check("home board (homepageSection)", home.board);
-check("title reads Home at home", home.homeLabel === "Home", home.homeLabel);
+check("heading reads Home at home", home.homeLabel === "Home", home.homeLabel);
 check("composer project picker found ([data-promptbox-project-control])", home.picker);
-check("project links in the top bar", home.chips.length > 0 && !home.chips.includes("Home"), home.chips.join(" | "));
+check("projects to go into under the heading", home.chips.length > 0, home.chips.join(" | "));
 check("Archived link in Idle's heading (opens /settings/archived)", home.archivedLink);
 check("schedule button left of Home", await q(".ph-crumb-row > .ph-schedule-button"));
 // The schedule card may have been hidden by the author; show it through the button, then restore.
@@ -50,7 +50,7 @@ if (!home.scheduleCard) await page.evaluate(() => document.querySelector(".ph-sc
 
 // Into a project in place: the board stays mounted (no bb skeleton) and bb's own row returns.
 const switched = await page.evaluate(async () => {
-  const chip = [...document.querySelectorAll(".ph-topbar .ph-project-tab")].find(c => !c.hasAttribute("aria-current"));
+  const chip = document.querySelector(".ph-heading-project");
   if (!chip) return { error: "no project chip" };
   const name = chip.textContent.trim();
   chip.click();
@@ -64,15 +64,15 @@ const switched = await page.evaluate(async () => {
   return {
     name,
     lostBoard,
-    crumb: document.querySelector(".ph-topbar .ph-place")?.textContent?.trim() ?? "",
+    crumb: document.querySelector(".ph-heading-switch")?.textContent?.trim() ?? "",
     pickerShown: picker ? getComputedStyle(picker).display !== "none" : false,
-    chips: document.querySelectorAll(".ph-topbar .ph-project-tab").length,
+    chips: document.querySelectorAll(".ph-heading-switch").length,
     rows: document.querySelectorAll("a.ph-row").length,
   };
 });
 check("project switch in place (composer.setSelection)", !switched.error && !switched.lostBoard, JSON.stringify(switched));
-check("project title in top bar", !!switched.crumb && switched.crumb === switched.name, switched.crumb);
-check("bb's own project row under the composer", switched.pickerShown && switched.chips > 1);
+check("project name as the heading", !!switched.crumb && switched.crumb === switched.name, switched.crumb);
+check("bb's own project row under the composer", switched.pickerShown && switched.chips === 1);
 
 // A thread page: the overlay's header crumb (app-page-header-content-row) leads back without a skeleton.
 const threadHref = await page.evaluate(() => document.querySelector("a.ph-row")?.getAttribute("href") ?? null);
