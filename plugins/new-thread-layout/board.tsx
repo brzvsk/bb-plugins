@@ -660,6 +660,8 @@ function useCloseOldScheduleTab() {
 const SIDE_WIDTH = 260;
 const SIDE_GAP = 24;
 const CENTER_WIDTH = 760;
+/** "← Home" over a project's widgets (app.css .ph-back). */
+const BACK_HEIGHT = 32;
 /** The heading's top: the top bar's row plus 16 px. */
 const CONTENT_TOP = 64;
 
@@ -775,10 +777,10 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   const left = box.left + SIDE_GAP;
   const style = { top, left, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
   if (project) {
-    // Back to Home on the heading's line; the project's widgets from the composer's.
+    // The project's widgets from the composer's line, Back to Home just above them.
     return createPortal(
       <>
-        <button type="button" className="ph-side-title ph-back" style={{ top: box.top + CONTENT_TOP, left }} onClick={onHome}>
+        <button type="button" className="ph-side-title ph-back" style={{ top: top - BACK_HEIGHT - 8, left }} onClick={onHome}>
           <Icon name="ArrowLeft" className="ph-back-icon" aria-hidden />
           Home
         </button>
