@@ -665,11 +665,11 @@ function useScheduleCard(): { shown: boolean; toggle: () => void } {
 }
 
 /**
- * The schedule as a card floating at the top right of the New thread screen's main area, like a
- * thread's context card (bb's own card classes), over the page; it scrolls on its own.
+ * The schedule floating at the top right of the New thread screen's main area, like a thread's
+ * context card but borderless, over the page (the lists and composer stay put); it scrolls on its own.
  */
 function ScheduleCard({ projectId }: { projectId: string | null }) {
-  const [box, setBox] = useState<{ top: number; right: number; bottom: number } | null>(null);
+  const [box, setBox] = useState<{ top: number; right: number; bottom: number; composerTop: number | null } | null>(null);
   useEffect(() => {
     let frame = 0;
     let until = 0;
@@ -677,8 +677,20 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
       frame = 0;
       const main = document.querySelector('[data-panel-id="root-compose-main-panel"]');
       const r = main?.getBoundingClientRect();
-      const next = r && r.width ? { top: Math.round(r.top), right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.bottom) } : null;
-      setBox(prev => (prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom ? prev : next));
+      // It ends above the composer, which stays usable under the lists it covers.
+      const composer = document.querySelector('[data-testid="root-compose-compact-composer"]')?.getBoundingClientRect();
+      const next =
+        r && r.width
+          ? {
+              top: Math.round(r.top),
+              right: Math.round(window.innerWidth - r.right),
+              bottom: Math.round(window.innerHeight - r.bottom),
+              composerTop: composer && composer.height ? Math.round(composer.top) : null,
+            }
+          : null;
+      setBox(prev =>
+        prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom && prev.composerTop === next.composerTop ? prev : next,
+      );
       if (performance.now() < until) frame = requestAnimationFrame(measure);
     };
     const follow = () => {
@@ -689,20 +701,21 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
     const observer = new MutationObserver(follow);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
     window.addEventListener("resize", follow);
-    // The page keeps a column free on the right for the card (see app.css), so nothing hides under it.
-    document.documentElement.setAttribute("data-ph-schedule-card", "");
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", follow);
       cancelAnimationFrame(frame);
-      document.documentElement.removeAttribute("data-ph-schedule-card");
     };
   }, []);
   if (!box) return null;
   return createPortal(
     <div
-      className="ph-schedule-card rounded-md border border-border bg-popover p-2 text-popover-foreground"
-      style={{ top: `calc(${box.top}px + var(--bb-app-chrome-row-height, 2.5rem) + 0.75rem)`, right: box.right + 12, maxHeight: `calc(100vh - ${box.top + box.bottom}px - var(--bb-app-chrome-row-height, 2.5rem) - 1.5rem)` }}
+      className="ph-schedule-card"
+      style={{ top: `calc(${box.top}px + var(--bb-app-chrome-row-height, 2.5rem) + 0.75rem)`, right: box.right + 12, maxHeight:
+          box.composerTop !== null
+            ? `calc(${box.composerTop - box.top - 12}px - var(--bb-app-chrome-row-height, 2.5rem) - 0.75rem)`
+            : `calc(100vh - ${box.top + box.bottom}px - var(--bb-app-chrome-row-height, 2.5rem) - 1.5rem)`,
+      }}
     >
       <ScheduleList projectId={projectId} />
     </div>,
