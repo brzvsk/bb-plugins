@@ -114,12 +114,14 @@ export function residentThreadIds(automations: readonly Automation[]): string[] 
 export function takenOver(automations: readonly Automation[], authorTurns: ReadonlyMap<string, number | null> | undefined): Set<string> {
   const taken = new Set<string>();
   if (!authorTurns) return taken;
-  const lastRun = new Map<string, number>();
+  // The last time any automation wrote into the thread, finished one-offs included.
+  const ranAt = new Map<string, number>();
   for (const a of automations) {
-    const id = residentThreadId(a);
-    if (id) lastRun.set(id, Math.max(lastRun.get(id) ?? -Infinity, a.lastRunAt ?? -Infinity));
+    const id = a.execution?.targetThreadId ?? residentThreadId(a);
+    if (id && a.lastRunAt != null) ranAt.set(id, Math.max(ranAt.get(id) ?? -Infinity, a.lastRunAt));
   }
-  for (const [id, run] of lastRun) {
+  for (const id of residentThreadIds(automations)) {
+    const run = ranAt.get(id) ?? -Infinity;
     const turn = authorTurns.get(id);
     if (turn != null && turn > run) taken.add(id);
   }
