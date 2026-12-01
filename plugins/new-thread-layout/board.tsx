@@ -843,8 +843,8 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
         {places.map(p => card(p, true))}
         {hidden.length ? (
           <>
-            <button type="button" className="ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
-              {more ? "Fewer projects" : `${hidden.length} more projects`}
+            <button type="button" className="ph-schedule-more ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
+              {more ? "Show less" : `Show ${hidden.length} more`}
             </button>
             {more ? hidden.map(p => card(p, false)) : null}
           </>

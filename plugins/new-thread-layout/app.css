@@ -858,8 +858,6 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-place-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ph-place-count { flex: none; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
 .ph-place-news { color: var(--primary); }
-.ph-place-more { margin-top: 4px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted-foreground); cursor: pointer; text-align: left; }
-.ph-place-more:hover { color: var(--foreground); }
 .ph-schedule-panel .ph-schedule-more { margin-left: 0; padding-left: 0; }
 
 /* Projects as cards: name with what is going on, the latest thread, the next run. */
@@ -891,7 +889,8 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-place-latest-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ph-place-latest-at { flex: none; font-variant-numeric: tabular-nums; }
 .ph-place-next { font-size: 12px; color: var(--muted-foreground); opacity: 0.8; }
-.ph-places .ph-place-more { margin-top: 0; padding: 4px 0; }
+/* "Show N more" under the cards: the schedule's own button, on the same left edge. */
+.ph-places .ph-place-more { margin: 0; padding-left: 0; text-align: left; }
 
 /* In a project the left column is about it: back to Home, then widgets. */
 .ph-back { position: fixed; z-index: 30; height: 32px; gap: 6px; }
