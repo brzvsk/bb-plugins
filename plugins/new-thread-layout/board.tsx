@@ -675,8 +675,12 @@ function useScheduleCard(): { shown: boolean; toggle: () => void } {
 const SIDE_WIDTH = 260;
 const SIDE_GAP = 24;
 const CENTER_WIDTH = 760;
-/** The heading's top: the top bar's row plus the column's top padding. */
+/** The heading's top at the least: the top bar's row plus the column's top padding. */
 const CONTENT_TOP = 64;
+/** The heading and an empty composer, top to bottom; the composer ends a third of the way down. */
+const HEAD_AND_COMPOSER = 204;
+/** The line the three columns start from; app.css pads the center column to the same line. */
+const contentTop = (box: PanelBox) => Math.max(box.top + CONTENT_TOP, Math.round(window.innerHeight / 3) - HEAD_AND_COMPOSER);
 
 interface PanelBox {
   left: number;
@@ -740,7 +744,7 @@ const roomForSides = (box: PanelBox) => box.width >= CENTER_WIDTH + 2 * (SIDE_WI
 function ScheduleCard({ projectId, open, onToggle, news }: { projectId: string | null; open: boolean; onToggle: () => void; news: number }) {
   const box = usePanelBox();
   if (!box) return null;
-  const top = roomForSides(box) || box.composerBottom === null ? box.top + CONTENT_TOP : box.composerBottom + 16;
+  const top = roomForSides(box) || box.composerBottom === null ? contentTop(box) : box.composerBottom + 16;
   return createPortal(
     <div className="ph-schedule-card ph-side" style={{ top, left: box.right - SIDE_GAP - SIDE_WIDTH, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
       <button type="button" className="ph-side-title" aria-expanded={open} onClick={onToggle}>
@@ -789,7 +793,7 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState(() => !localStorage.getItem(PROJECTS_FOLDED));
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
-  const top = box.top + CONTENT_TOP;
+  const top = contentTop(box);
   const style = { top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
   if (project) {
     return createPortal(
