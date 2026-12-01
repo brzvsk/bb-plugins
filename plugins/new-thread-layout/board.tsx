@@ -24,7 +24,7 @@ import { automationActionsContract, automationsContract, type Automation } from 
 import { formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
 import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
-import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop } from "./dnd";
+import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
 import { HomeLink, frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
 import { attachSwipeBack } from "./swipe";
@@ -492,6 +492,33 @@ function useResidentAuthorTurns(threads: readonly BoardThread[], automations: re
   return useAuthorTurns(sdk.threads, targets);
 }
 
+/**
+ * Where a drop on this day lands, shown at the top of the day while the pointer is over it: a
+ * thread at 9:00 (a snooze), a one-off at its own time, a recurring line with its time "every …".
+ * A time already past there says the dialog will ask for one.
+ */
+function DropPreview({ day, item, now }: { day: string; item: DragItem; now: number }) {
+  let time: string;
+  let what: string;
+  if (item.kind === "thread") {
+    time = "09:00";
+    what = `Snooze · ${item.label}`;
+  } else {
+    const d = new Date(item.automation.nextRunAt ?? now);
+    time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    what = item.automation.trigger?.triggerType === "schedule" ? `Every run moves · ${item.label}` : item.label;
+  }
+  const past = item.kind !== "line" || item.automation.trigger?.triggerType !== "schedule" ? atLocal(day, time) <= now : false;
+  return (
+    <div className="ph-row ph-auto-row ph-drop-preview">
+      <span className="ph-auto-when">{past ? "—" : time.replace(/^0/, "")}</span>
+      <span className="ph-auto-text">
+        <span className="ph-auto-name"><span className="ph-auto-name-text">{past ? "Pick a time…" : what}</span></span>
+      </span>
+    </div>
+  );
+}
+
 /** The schedule as all seven coming days (news first), each day a drop target, while dragging. */
 function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: number): (ScheduleDay & { date?: string })[] {
   const news = scheduled.filter(d => d.label === "New");
@@ -554,6 +581,7 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
           <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined}>
             <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>{d.label}</h3>
             <div className="ph-rows">
+              {drag && d.date && drag.over === `day:${d.date}` ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
               {d.rows.map(r => (
                 <AutomationLine
                   key={r.automation.id}
