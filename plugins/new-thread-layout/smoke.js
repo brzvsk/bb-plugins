@@ -53,7 +53,7 @@ check("Archived link in Idle's heading (opens /settings/archived)", home.archive
 // The Projects column hides while bb's left sidebar is open (its ⌘\\ toggle's aria-expanded).
 const sidebarOpen = await page.evaluate(() => [...document.querySelectorAll("button[aria-keyshortcuts]")].some(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? "") && b.getAttribute("aria-expanded") === "true"));
 // Shown as a column (its list may be folded by the author under its "Scheduled" title).
-check("schedule column on the right", await q(".ph-schedule-card .ph-side-title"));
+check("schedule column on the right", await q(".ph-schedule-card .ph-schedule-panel"));
 check("projects column on the left, hidden while the sidebar is open", sidebarOpen ? !(await q(".ph-places")) : true, sidebarOpen ? "sidebar open: hidden" : "no room check");
 
 // Into a project in place: the board stays mounted (no bb skeleton) and bb's own row returns.

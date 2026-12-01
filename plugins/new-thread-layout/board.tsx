@@ -342,11 +342,9 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
   );
 }
 
-/** The schedule's earlier home, a side-panel tab: closed if bb restored one (see useScheduleCard). */
+/** The schedule's earlier home, a side-panel tab: closed if bb restored one (see useCloseOldScheduleTab). */
 const OLD_SCHEDULE_TAB_ID = "schedule";
 const PLUGIN_ID = "new-thread-layout";
-/** Whether the schedule card shows, as the author left it; shown by default. */
-const SCHEDULE_HIDDEN = "ph-schedule-card-hidden";
 
 // Lucide messages-square.
 const THREADS_ICON = (
@@ -647,13 +645,8 @@ function Group({ label, hint, count, countTone, action, drop, children }: { labe
   );
 }
 
-/**
- * The schedule's side-panel tab: whether it shows, a toggle, and opening it once for the author the
- * first time the home is shown. After that bb keeps the panel as they leave it.
- */
-function useScheduleCard(): { shown: boolean; toggle: () => void } {
-  const [shown, setShown] = useState(() => !localStorage.getItem(SCHEDULE_HIDDEN));
-  // The schedule used to be a side-panel tab; close one bb restored from then.
+/** The schedule used to be a side-panel tab; close one bb restored from then. */
+function useCloseOldScheduleTab() {
   const panel = experimental_useAppPanel();
   const tabs = experimental_usePanelTabs();
   useEffect(() => {
@@ -661,14 +654,6 @@ function useScheduleCard(): { shown: boolean; toggle: () => void } {
       if (t.detail.kind === "plugin" && t.detail.pluginId === PLUGIN_ID && t.detail.tab.id === OLD_SCHEDULE_TAB_ID) panel.closeTab(t.key);
     }
   }, [tabs, panel]);
-  const toggle = useCallback(() => {
-    setShown(prev => {
-      if (prev) localStorage.setItem(SCHEDULE_HIDDEN, "1");
-      else localStorage.removeItem(SCHEDULE_HIDDEN);
-      return !prev;
-    });
-  }, []);
-  return { shown, toggle };
 }
 
 /** The page's grid: side columns this wide, this far from the main area's edges, from this top line. */
@@ -734,21 +719,16 @@ function usePanelBox(): PanelBox | null {
 const roomForSides = (box: PanelBox) => box.width >= CENTER_WIDTH + 2 * (SIDE_WIDTH + SIDE_GAP) + 16;
 
 /**
- * The right column: Scheduled, from the heading's line; its title folds it. On a narrow screen it
- * starts below the composer, over the lists.
+ * The right column: Scheduled, from the heading's line, untitled (its days say what it is). On a
+ * narrow screen it starts below the composer, over the lists.
  */
-function ScheduleCard({ projectId, open, onToggle, news }: { projectId: string | null; open: boolean; onToggle: () => void; news: number }) {
+function ScheduleCard({ projectId }: { projectId: string | null }) {
   const box = usePanelBox();
   if (!box) return null;
   const top = roomForSides(box) || box.composerBottom === null ? box.top + CONTENT_TOP : box.composerBottom + 16;
   return createPortal(
     <div className="ph-schedule-card ph-side" style={{ top, left: box.right - SIDE_GAP - SIDE_WIDTH, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
-      <button type="button" className="ph-side-title" aria-expanded={open} onClick={onToggle}>
-        Scheduled
-        {news && !open ? <span className="ph-side-news">{news} new</span> : null}
-        <Icon name="ChevronDown" className="ph-side-chevron" aria-hidden />
-      </button>
-      {open ? <ScheduleList projectId={projectId} /> : null}
+      <ScheduleList projectId={projectId} />
     </div>,
     document.body,
   );
@@ -767,8 +747,6 @@ interface PlaceItem {
   nextRun: number | null;
 }
 
-/** Whether the Projects column is folded, as the author left it. */
-const PROJECTS_FOLDED = "ph-projects-folded";
 
 /**
  * The left column, where the sidebar would be: every place to work in, Home first, with what is
@@ -787,7 +765,6 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
 }) {
   const box = usePanelBox();
   const [more, setMore] = useState(false);
-  const [open, setOpen] = useState(() => !localStorage.getItem(PROJECTS_FOLDED));
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
   const top = box.top + CONTENT_TOP;
   const style = { top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
@@ -803,13 +780,6 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
       document.body,
     );
   }
-  const toggle = () =>
-    setOpen(o => {
-      if (o) localStorage.setItem(PROJECTS_FOLDED, "1");
-      else localStorage.removeItem(PROJECTS_FOLDED);
-      return !o;
-    });
-  const busy = places.filter(p => p.running || p.news).length;
   // A card per place: its name with what is going on, the latest thread, the next run.
   const card = (p: PlaceItem) => {
     const { emoji, text } = splitPlaceName(p.name);
@@ -852,24 +822,17 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   };
   return createPortal(
     <nav className="ph-side ph-places" aria-label="Projects" style={style}>
-      <button type="button" className="ph-side-title" aria-expanded={open} onClick={toggle}>
-        Projects
-        {!open && busy ? <span className="ph-side-news">{busy} active</span> : null}
-        <Icon name="ChevronDown" className="ph-side-chevron" aria-hidden />
-      </button>
-      {open ? (
-        <div className="ph-place-cards">
-          {places.map(card)}
-          {hidden.length ? (
-            <>
-              <button type="button" className="ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
-                {more ? "Fewer projects" : `${hidden.length} more projects`}
-              </button>
-              {more ? hidden.map(card) : null}
-            </>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="ph-place-cards">
+        {places.map(card)}
+        {hidden.length ? (
+          <>
+            <button type="button" className="ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
+              {more ? "Fewer projects" : `${hidden.length} more projects`}
+            </button>
+            {more ? hidden.map(card) : null}
+          </>
+        ) : null}
+      </div>
     </nav>,
     document.body,
   );
@@ -1147,7 +1110,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   useChromeRowPlacement(topBar);
   const actionKeys = useRowActionKeys();
   const automationActions = useAutomationActions(automations.refetch);
-  const scheduleCard = useScheduleCard();
+  useCloseOldScheduleTab();
   // What a drop means (see dnd.tsx): schedule lines move to another day; threads go into the schedule
   // (a snooze), into Pinned at a place, between pins, or out of Pinned.
   const createSnooze = useCreateSnooze();
@@ -1373,7 +1336,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     <div className="ph-board" data-ph-board="">
       {crumb}
       {headingHolder ? createPortal(heading, headingHolder) : null}
-      <ScheduleCard projectId={projectId} open={scheduleCard.shown} onToggle={scheduleCard.toggle} news={view.scheduled.filter(r => r.news).length} />
+      <ScheduleCard projectId={projectId} />
       <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} now={now} project={projectContext} onHome={goHome} />
       <DragGhost />
       <PinDropLine />

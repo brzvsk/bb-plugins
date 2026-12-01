@@ -835,7 +835,7 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 /* Scheduled sits quieter than the center: muted days, lines a shade paler. */
 .ph-schedule-panel { padding: 0; }
 .ph-schedule-panel .ph-day { padding: 16px 0 4px; }
-.ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 8px; }
+.ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 0; }
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
 .ph-schedule-panel .ph-auto-row { padding-left: 0; padding-right: 0; }
 .ph-schedule-panel .ph-auto-row:not([data-ph-unread]) { opacity: 0.6; }
@@ -861,7 +861,7 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-schedule-panel .ph-schedule-more { margin-left: 0; padding-left: 0; }
 
 /* Projects as cards: name with what is going on, the latest thread, the next run. */
-.ph-place-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ph-place-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 0; }
 .ph-place-card {
   display: flex;
   flex-direction: column;
