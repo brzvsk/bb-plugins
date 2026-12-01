@@ -7,7 +7,7 @@ import {
   type PluginSidebarThread,
   type PluginThreadActionTarget,
 } from "@get-bb/plugin-sdk/app";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { threadListContract } from "./contracts";
 
 function useThreadListPreferencesQuery() {
@@ -19,8 +19,12 @@ function useThreadListPreferences() {
 }
 
 /** The quick actions the author picked for thread-list rows (Customize actions). */
+const SNOOZE_KEY = "new-thread-layout/snooze";
+
+/** Plus Snooze, always offered on Project Home's rows (first, before the author's picks). */
 export function useRowActionKeys(): readonly string[] {
-  return useThreadListPreferences()?.rowActions ?? [];
+  const picked = useThreadListPreferences()?.rowActions;
+  return useMemo(() => [SNOOZE_KEY, ...(picked ?? []).filter(k => k !== SNOOZE_KEY)], [picked]);
 }
 
 /** The sidebar's project order and hidden projects, as the author arranged the thread list. */
