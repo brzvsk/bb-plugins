@@ -772,9 +772,7 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
    Three columns from one top line: Scheduled on the left, the composer column in the center,
    Projects on the right. One left edge in the center (heading, composer, section labels, thread
    titles; row glyphs sit in the gutter), one label style for every section, spacing on 8/16/32. */
-/* A fixed top for the center: the empty composer ends 40% of the way down (heading + composer 204 px,
-   plus bb's 48 px top bar), never closer to the top bar than 16 px. The side columns stay up top. */
-[data-testid="root-compose-compact-home"]:has([data-ph-board]) { padding-top: max(16px, calc(40vh - 252px)); }
+[data-testid="root-compose-compact-home"]:has([data-ph-board]) { padding-top: 16px; }
 .ph-heading { margin: 0 0 16px; padding: 0; }
 .ph-heading-title { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 32px; }
 .ph-heading-switch { margin: 0; padding: 0; gap: 6px; }
