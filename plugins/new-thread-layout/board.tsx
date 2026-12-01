@@ -347,6 +347,13 @@ const PLUGIN_ID = "new-thread-layout";
 /** Whether the schedule card shows, as the author left it; shown by default. */
 const SCHEDULE_HIDDEN = "ph-schedule-card-hidden";
 
+// Lucide messages-square.
+const THREADS_ICON = (
+  <>
+    <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
+    <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
+  </>
+);
 // Lucide calendar-clock.
 const SCHEDULE_ICON = (
   <>
@@ -1050,7 +1057,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const label = (r: BoardRow) => (overview ? projectLabel(r.thread.projectId) : undefined);
   const rows = (list: readonly BoardRow[]) =>
     list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
-  const empty = !view.pinned.length && !view.running.length && !view.inProgress.length && !view.scheduled.length;
   const recent = byRecency([...view.running, ...view.inProgress]);
   return (
     <div className="ph-board" data-ph-board="">
@@ -1060,7 +1066,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       <PinDropLine />
       <DropToast />
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
-      {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
       {/* Under the composer: Pinned in pin order, then every other thread newest first, like a
           messenger; whether a thread runs, has news or waits shows in its row. */}
       <Group label="Pinned" count={view.pinned.length} countTone={view.pinned.length > 4 ? "bad" : view.pinned.length >= 3 ? "warn" : undefined} drop="pinned">
@@ -1082,7 +1087,15 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
           </button>
         }
       >
-        {rows(recent)}
+        {recent.length ? (
+          rows(recent)
+        ) : (
+          // Pinned and scheduled threads live elsewhere on the screen, so "no other" rather than "none".
+          <EmptyNote
+            icon={THREADS_ICON}
+            text={overview ? "Nothing running or new" : view.pinned.length || view.scheduled.length ? "No other threads" : "No threads in this project yet"}
+          />
+        )}
       </Group>
     </div>
   );
