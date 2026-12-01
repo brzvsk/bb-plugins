@@ -866,6 +866,31 @@ interface DropDeps {
   threads: { pin(a: { threadId: string }): Promise<unknown>; unpin(a: { threadId: string }): Promise<unknown>; reorderPinned(a: { threadId: string; previousThreadId: string | null; nextThreadId: string | null }): Promise<unknown> };
 }
 
+/**
+ * Where a thread dropped in Pinned lands: before the first pin whose middle is below the pointer.
+ * Its neighbours, and the y of the gap, for the line drawn while dragging.
+ */
+function pinSlot(section: Element, y: number, draggedId: string): { previous: string | null; next: string | null; lineY: number } {
+  const rows = Array.from(section.querySelectorAll<HTMLElement>("a.ph-row[data-ph-thread-id]")).filter(r => r.dataset.phThreadId !== draggedId);
+  const boxes = rows.map(r => r.getBoundingClientRect());
+  const index = boxes.findIndex(b => y < b.top + b.height / 2);
+  const next = index < 0 ? null : rows[index].dataset.phThreadId ?? null;
+  const previous = (index < 0 ? rows[rows.length - 1] : rows[index - 1])?.dataset.phThreadId ?? null;
+  const lineY = index < 0 ? (boxes.length ? boxes[boxes.length - 1].bottom : section.getBoundingClientRect().bottom - 4) : boxes[index].top;
+  return { previous, next, lineY };
+}
+
+/** The gap a thread dragged over Pinned would land in, as a line. */
+function PinDropLine() {
+  const drag = useDrag();
+  if (!drag || drag.item.kind !== "thread" || drag.over !== "pinned") return null;
+  const section = document.querySelector("[data-ph-drop=pinned]");
+  if (!section) return null;
+  const { lineY } = pinSlot(section, drag.y, drag.item.threadId);
+  const box = section.getBoundingClientRect();
+  return createPortal(<div className="ph-pin-drop-line" style={{ top: lineY - 1, left: box.left + 4, width: box.width - 8 }} />, document.body);
+}
+
 async function handleDrop({ item, target, element, y }: Drop, deps: DropDeps): Promise<void> {
   const day = target.startsWith("day:") ? target.slice(4) : null;
   if (item.kind === "line") {
@@ -902,14 +927,7 @@ async function handleDrop({ item, target, element, y }: Drop, deps: DropDeps): P
     return showToast({ text: `Snoozed until ${dayName(runAt)}` });
   }
   if (target === "pinned") {
-    // The place among the pins: before the first pinned row below the pointer.
-    const rows = Array.from(element.querySelectorAll<HTMLElement>("a.ph-row[data-ph-thread-id]")).filter(r => r.dataset.phThreadId !== item.threadId);
-    const index = rows.findIndex(r => {
-      const box = r.getBoundingClientRect();
-      return y < box.top + box.height / 2;
-    });
-    const next = index < 0 ? null : rows[index].dataset.phThreadId ?? null;
-    const previous = (index < 0 ? rows[rows.length - 1] : rows[index - 1])?.dataset.phThreadId ?? null;
+    const { previous, next } = pinSlot(element, y, item.threadId);
     if (!item.pinned) await deps.threads.pin({ threadId: item.threadId });
     await deps.threads.reorderPinned({ threadId: item.threadId, previousThreadId: previous, nextThreadId: next });
     return;
@@ -1139,6 +1157,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       />
       {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
       <DragGhost />
+      <PinDropLine />
       <DropToast />
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
