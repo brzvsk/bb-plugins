@@ -14,6 +14,7 @@ const automation = z.looseObject({
   trigger: z.looseObject({ triggerType: z.string().optional() }).optional(),
   lastRunThreadId: z.string().nullable().optional(),
   lastRunAt: z.number().nullable().optional(),
+  createdAt: z.number().nullable().optional(),
   lastRunStatus: z.string().nullable().optional(),
   problem: z.string().optional(),
 });
@@ -55,4 +56,28 @@ const automationRef = z.object({ projectId: z.string(), automationId: z.string()
 export const automationActionsContract = {
   automations_pause: { input: automationRef, output: z.looseObject({}) },
   automations_resume: { input: automationRef, output: z.looseObject({}) },
+} as const;
+
+/** The bundled Automations plugin's create method, for snoozing a thread into a one-off run. */
+export const snoozeContract = {
+  automations_create: {
+    input: z.object({
+      projectId: z.string(),
+      name: z.string(),
+      enabled: z.boolean(),
+      trigger: z.object({ triggerType: z.literal("once"), runAt: z.number() }),
+      execution: z.object({
+        mode: z.literal("agent"),
+        prompt: z.string(),
+        providerId: z.string(),
+        model: z.string(),
+        reasoningLevel: z.string(),
+        permissionMode: z.string(),
+        environment: z.object({ type: z.literal("project-default") }),
+        targetThreadId: z.string(),
+      }),
+      origin: z.literal("app"),
+    }),
+    output: z.looseObject({}),
+  },
 } as const;

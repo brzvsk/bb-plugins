@@ -24,6 +24,7 @@
     "app.css",
     "actions.tsx",
     "board.tsx",
+    "snooze.tsx",
     "crumb.tsx",
     "swipe.ts",
     "contracts.ts",

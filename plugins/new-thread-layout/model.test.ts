@@ -87,6 +87,14 @@ describe("buildBoard", () => {
     ]);
   });
 
+  it("puts a snoozed thread away until its run, even though the author wrote there before", () => {
+    const threads = [thread({ id: "later" })];
+    const snooze = { id: "s", projectId: "p1", name: "later: snooze", enabled: true, nextRunAt: NOW + 20 * H, createdAt: NOW - 60_000, execution: { targetThreadId: "later" }, trigger: { triggerType: "once" } };
+    const b = buildBoard(threads, [snooze], "p1", NOW, new Map([["later", NOW - H]]));
+    expect(b.inProgress).toEqual([]);
+    expect(b.scheduled.map(r => r.thread?.id)).toEqual(["later"]);
+  });
+
   it("gives an automation's thread back to the lists when the author writes there after its last run", () => {
     const threads = [
       thread({ id: "mine", runtimeStatus: "active", isUnread: true }),

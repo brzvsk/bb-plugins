@@ -249,9 +249,10 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
           ) : null}
         </span>
         {/* At home the project leads the second line, before the thread the run writes into. */}
-        {project || where !== a.name ? (
+        {/* The thread is left out when the name already starts with it ("<thread>: snooze"). */}
+        {project || !a.name.startsWith(where) ? (
           <span className="ph-auto-where">
-            {[project, where !== a.name ? where : null].filter(Boolean).join(" · ")}
+            {[project, !a.name.startsWith(where) ? where : null].filter(Boolean).join(" · ")}
           </span>
         ) : null}
       </span>

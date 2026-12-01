@@ -127,11 +127,13 @@ export function takenOver(
   const taken = new Map<string, number | null>();
   if (!authorTurns) return taken;
   const byId = new Map(threads.map(t => [t.id, t] as const));
-  // The last time any automation wrote into the thread, finished one-offs included.
+  // The last time an automation wrote into the thread (finished one-offs included) or was set on it:
+  // a snooze, or a run scheduled just now, puts the thread away from that moment.
   const ranAt = new Map<string, number>();
   for (const a of automations) {
     const id = a.execution?.targetThreadId ?? residentThreadId(a);
-    if (id && a.lastRunAt != null) ranAt.set(id, Math.max(ranAt.get(id) ?? -Infinity, a.lastRunAt));
+    const at = Math.max(a.lastRunAt ?? -Infinity, a.createdAt ?? -Infinity);
+    if (id && at > -Infinity) ranAt.set(id, Math.max(ranAt.get(id) ?? -Infinity, at));
   }
   for (const id of residentThreadIds(automations)) {
     const run = ranAt.get(id) ?? -Infinity;
