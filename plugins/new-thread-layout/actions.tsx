@@ -28,7 +28,7 @@ export function useRowActionKeys(): readonly string[] {
 }
 
 /** The sidebar's project order and hidden projects, as the author arranged the thread list. */
-export function useProjectArrangement(view?: string | null): { order: readonly string[]; hidden: readonly string[] } {
+export function useProjectArrangement(view?: string | null): { order: readonly string[]; hidden: readonly string[]; refetch: () => void } {
   const query = useThreadListPreferencesQuery();
   // bb does not push preference changes to other readers, so a reorder in the sidebar would reach us
   // only after a reload: read again for every screen shown (`view`) and whenever the window regains focus.
@@ -41,7 +41,7 @@ export function useProjectArrangement(view?: string | null): { order: readonly s
     return () => window.removeEventListener("focus", onFocus);
   }, [view]);
   const prefs = query.data?.preferences;
-  return { order: prefs?.sectionOrder ?? [], hidden: prefs?.hiddenGroups ?? [] };
+  return { order: prefs?.sectionOrder ?? [], hidden: prefs?.hiddenGroups ?? [], refetch: () => void refetch.current() };
 }
 
 export function actionTarget(t: PluginSidebarThread): PluginThreadActionTarget {

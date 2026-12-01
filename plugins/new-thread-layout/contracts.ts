@@ -50,6 +50,11 @@ export const threadListContract = {
   },
 } as const;
 
+/** The thread list's preference write: Project Home reorders the projects through `sectionOrder`. */
+export const threadListWriteContract = {
+  setPreference: { input: z.object({ key: z.string(), value: z.unknown() }), output: z.looseObject({}) },
+} as const;
+
 const automationRef = z.object({ projectId: z.string(), automationId: z.string() });
 
 /** The bundled Automations plugin's write methods this plugin calls from schedule rows. */

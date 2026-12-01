@@ -4,14 +4,16 @@ import type { Automation } from "./contracts";
 
 /**
  * One drag mechanic for Project Home: schedule lines between days, threads into the schedule
- * (snooze), into and out of Pinned and between pins. Pointer events, not the browser's own drag and
- * drop: a short move turns a press into a drag, so a click still opens the thread. Drop targets are
+ * (snooze), into and out of Pinned and between pins, project cards among themselves. Pointer events,
+ * not the browser's own drag and drop: a short move turns a press into a drag, so a click still
+ * opens the thread. Drop targets are
  * elements marked `data-ph-drop`; what a drop means is decided by the one handler the board sets.
  */
 
 export type DragItem =
   | { kind: "line"; automation: Automation; label: string }
-  | { kind: "thread"; threadId: string; projectId: string; pinned: boolean; label: string };
+  | { kind: "thread"; threadId: string; projectId: string; pinned: boolean; label: string }
+  | { kind: "project"; projectId: string; label: string };
 
 export interface Drop {
   item: DragItem;

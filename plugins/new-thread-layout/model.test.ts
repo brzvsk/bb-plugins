@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, cronSetTime, cronShiftDays, dayDelta, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -376,5 +376,18 @@ describe("moving recurring schedules", () => {
     expect(cronSetTime("*/5 * * * *", 14, 30)).toBeNull();
     expect(dayDelta(NOW, NOW + 30 * H)).toBe(1);
     expect(dayDelta(NOW, NOW - 13 * H)).toBe(-1);
+  });
+});
+
+describe("moveProject", () => {
+  const order = ["pinned", "project:a", "project:h", "project:b", "project:c", "threads"];
+  it("moves a project before another, keeping pins, hidden projects and threads in place", () => {
+    expect(moveProject(order, ["a", "b", "c"], "c", "a")).toEqual(["pinned", "project:c", "project:a", "project:b", "project:h", "threads"]);
+  });
+  it("moves a project to the end", () => {
+    expect(moveProject(order, ["a", "b", "c"], "a", null)).toEqual(["pinned", "project:b", "project:c", "project:a", "project:h", "threads"]);
+  });
+  it("places projects the list never ordered before threads", () => {
+    expect(moveProject(["pinned", "threads"], ["a", "b"], "b", "a")).toEqual(["pinned", "project:b", "project:a", "threads"]);
   });
 });

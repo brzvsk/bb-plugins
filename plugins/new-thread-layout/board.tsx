@@ -21,9 +21,9 @@ import {
   type PluginHomepageSectionProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { automationActionsContract, automationsContract, type Automation } from "./contracts";
+import { automationActionsContract, automationsContract, threadListWriteContract, type Automation } from "./contracts";
 import { formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, cronShiftDays, dayDelta, moveProject as projectOrderAfterMove, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -426,7 +426,7 @@ function useResidentAuthorTurns(threads: readonly BoardThread[], automations: re
  * thread at 9:00 (a snooze), a one-off at its own time, a recurring line with its time "every …".
  * A time already past there says the dialog will ask for one.
  */
-function DropPreview({ day, item, now }: { day: string; item: DragItem; now: number }) {
+function DropPreview({ day, item, now }: { day: string; item: Exclude<DragItem, { kind: "project" }>; now: number }) {
   let time: string;
   let what: string;
   if (item.kind === "thread") {
@@ -496,7 +496,7 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const dragging = useDrag();
   const card = panelRef.current?.closest(".ph-schedule-card")?.getBoundingClientRect();
-  const drag = dragging && card && dragging.x >= card.left && dragging.x <= card.right && dragging.y >= card.top && dragging.y <= card.bottom ? dragging : null;
+  const drag = dragging && dragging.item.kind !== "project" && card && dragging.x >= card.left && dragging.x <= card.right && dragging.y >= card.top && dragging.y <= card.bottom ? dragging : null;
   const days = drag ? weekDays(scheduled, rows, now) : scheduled;
   // The coming week shows; later runs and paused automations wait behind "Show N more".
   const [more, setMore] = useState(false);
@@ -510,7 +510,7 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
           <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined}>
             <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>{d.label}</h3>
             <div className="ph-rows">
-              {drag && d.date && drag.over === `day:${d.date}` ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
+              {drag && d.date && drag.over === `day:${d.date}` && drag.item.kind !== "project" ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
               {d.rows.map(r => (
                 <AutomationLine
                   key={r.automation.id}
@@ -772,6 +772,8 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
 }) {
   const box = usePanelBox();
   const [more, setMore] = useState(false);
+  const drag = useDrag();
+  const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
   const top = box.composerTop;
   const left = box.left + SIDE_GAP;
@@ -792,7 +794,7 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
     );
   }
   // A card per place: its name with what is going on, the latest thread, the next run.
-  const card = (p: PlaceItem) => {
+  const card = (p: PlaceItem, draggable: boolean) => {
     const { emoji, text } = splitPlaceName(p.name);
     const quiet = !p.running && !p.news;
     return (
@@ -802,6 +804,10 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
         href={p.href}
         aria-current={p.current ? "page" : undefined}
         data-ph-quiet={quiet || undefined}
+        data-ph-place-id={draggable ? p.id : undefined}
+        data-ph-dragged={dragged === p.id || undefined}
+        draggable={false}
+        onPointerDown={draggable ? e => pressToDrag(e, { kind: "project", projectId: p.id, label: p.name }) : undefined}
         onClick={e => {
           if (!plainClick(e)) return;
           e.preventDefault();
@@ -833,14 +839,14 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   };
   return createPortal(
     <nav className="ph-side ph-places" aria-label="Projects" style={style}>
-      <div className="ph-place-cards">
-        {places.map(card)}
+      <div className="ph-place-cards" data-ph-drop="places">
+        {places.map(p => card(p, true))}
         {hidden.length ? (
           <>
             <button type="button" className="ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
               {more ? "Fewer projects" : `${hidden.length} more projects`}
             </button>
-            {more ? hidden.map(card) : null}
+            {more ? hidden.map(p => card(p, false)) : null}
           </>
         ) : null}
       </div>
@@ -1030,6 +1036,29 @@ interface DropDeps {
   createSnooze: (threadId: string, projectId: string, runAt: number) => Promise<void>;
   reschedule: ReturnType<typeof useReschedule>;
   threads: { pin(a: { threadId: string }): Promise<unknown>; unpin(a: { threadId: string }): Promise<unknown>; reorderPinned(a: { threadId: string; previousThreadId: string | null; nextThreadId: string | null }): Promise<unknown> };
+  /** Move a project card before another (null: last), in the thread list's own order. */
+  moveProject: (projectId: string, before: string | null) => Promise<void>;
+}
+
+/** Where a project card dropped among the cards lands: before the first card whose middle is below the pointer. */
+function placeSlot(list: Element, y: number, draggedId: string): { before: string | null; lineY: number } {
+  const cards = Array.from(list.querySelectorAll<HTMLElement>(".ph-place-card[data-ph-place-id]")).filter(c => c.dataset.phPlaceId !== draggedId);
+  const boxes = cards.map(c => c.getBoundingClientRect());
+  const index = boxes.findIndex(b => y < b.top + b.height / 2);
+  const before = index < 0 ? null : cards[index].dataset.phPlaceId ?? null;
+  const lineY = index < 0 ? (boxes.length ? boxes[boxes.length - 1].bottom + 4 : list.getBoundingClientRect().top) : boxes[index].top - 4;
+  return { before, lineY };
+}
+
+/** The gap a dragged project card would land in, as a line. */
+function PlaceDropLine() {
+  const drag = useDrag();
+  if (!drag || drag.item.kind !== "project" || drag.over !== "places") return null;
+  const list = document.querySelector("[data-ph-drop=places]");
+  if (!list) return null;
+  const { lineY } = placeSlot(list, drag.y, drag.item.projectId);
+  const box = list.getBoundingClientRect();
+  return createPortal(<div className="ph-pin-drop-line" style={{ top: lineY - 1, left: box.left, width: box.width }} />, document.body);
 }
 
 /**
@@ -1058,6 +1087,10 @@ function PinDropLine() {
 }
 
 async function handleDrop({ item, target, element, y }: Drop, deps: DropDeps): Promise<void> {
+  if (item.kind === "project") {
+    if (target !== "places") return;
+    return deps.moveProject(item.projectId, placeSlot(element, y, item.projectId).before);
+  }
   const day = target.startsWith("day:") ? target.slice(4) : null;
   if (item.kind === "line") {
     const a = item.automation;
@@ -1126,9 +1159,13 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   // (a snooze), into Pinned at a place, between pins, or out of Pinned.
   const createSnooze = useCreateSnooze();
   const reschedule = useReschedule();
+  // Set once the project cards are known (below).
+  const moveProjectRef = useRef<DropDeps["moveProject"]>(async () => {});
+  const moveProject = useCallback<DropDeps["moveProject"]>((id, before) => moveProjectRef.current(id, before), []);
   const onDrop = useCallback(
-    (drop: Drop) => void handleDrop(drop, { createSnooze, reschedule, threads: sdk.threads }).catch(e => showToast({ text: e instanceof Error ? e.message : String(e) })),
-    [createSnooze, reschedule, sdk.threads],
+    (drop: Drop) =>
+      void handleDrop(drop, { createSnooze, reschedule, threads: sdk.threads, moveProject }).catch(e => showToast({ text: e instanceof Error ? e.message : String(e) })),
+    [createSnooze, reschedule, sdk.threads, moveProject],
   );
   useDropHandler(onDrop);
 
@@ -1284,6 +1321,15 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const homeItem: PlaceItem | null = personal ? placeItem(personal.id, "Home", personal.href) : null;
   const hiddenPlaces: PlaceItem[] = more.filter(m => !tabs.some(t => t.id === m.id)).map(m => placeItem(m.id, m.name, m.href));
   const pick = (id: string) => (id === personal?.id ? goHome() : goProject(id));
+  // A card dragged among the others moves the project in the thread list's own order (the sidebar's too).
+  const setPreference = experimental_useRpcMutation({ pluginId: "thread-list", contract: threadListWriteContract, method: "setPreference" });
+  moveProjectRef.current = async (id, before) => {
+    const shown = places.map(p => p.id);
+    const value = projectOrderAfterMove(arrangement.order, shown, id, before);
+    if (value.join() === arrangement.order.join()) return;
+    await setPreference.mutate({ key: "sectionOrder", value });
+    arrangement.refetch();
+  };
   // In a project, the left column describes it: its checkout from the project's own threads.
   const projectContext: ProjectContextData | null = (() => {
     if (atHome || !project) return null;
@@ -1351,6 +1397,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} now={now} project={projectContext} onHome={goHome} />
       <DragGhost />
       <PinDropLine />
+      <PlaceDropLine />
       <DropToast />
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {/* Under the composer: Pinned in pin order, then every other thread newest first, like a

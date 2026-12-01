@@ -415,3 +415,20 @@ export function cronSetTime(cron: string, hour: number, minute: number): string 
   if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1])) return null;
   return [String(minute), String(hour), f[2], f[3], f[4]].join(" ");
 }
+
+/**
+ * The thread list's section order after moving one project among those shown: `shown` is their
+ * order on screen, `before` the project it now goes before (null: last). The other entries (pins,
+ * hidden projects, threads) keep their places; the shown projects take the first slot one held.
+ */
+export function moveProject(order: readonly string[], shown: readonly string[], moved: string, before: string | null): string[] {
+  const next = shown.filter(id => id !== moved);
+  const at = before === null ? next.length : next.indexOf(before);
+  next.splice(at < 0 ? next.length : at, 0, moved);
+  const keys = next.map(id => `project:${id}`);
+  const mine = new Set(keys);
+  const first = order.findIndex(k => mine.has(k));
+  const rest = order.filter(k => !mine.has(k));
+  const slot = first >= 0 ? order.slice(0, first).filter(k => !mine.has(k)).length : rest.includes("threads") ? rest.indexOf("threads") : rest.length;
+  return [...rest.slice(0, slot), ...keys, ...rest.slice(slot)];
+}
