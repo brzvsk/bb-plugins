@@ -215,52 +215,6 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
   app-region: no-drag;
 }
 
-/* Automations: a list fixed under the top bar, outside the scrolling list, aligned with the thread column. */
-.ph-autos-holder {
-  flex: none;
-  position: relative;
-  z-index: 1;
-  /* Only the list takes clicks; the rest of this full-width strip must not cover the name. */
-  pointer-events: none;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-/* On a wide screen the tabs share the top bar's row (the crumb sits at the far left, the column is centered).
-   When the name moved up into the desktop window's own row, the card has no top bar row left to share. */
-@media (min-width: 1100px) {
-  :not([data-ph-chrome]) > .ph-autos-holder { margin-top: calc(-1 * var(--bb-app-chrome-row-height, 2.5rem)); }
-  /* Tabs centered on the crumb's line, the list right under them rather than under the whole chrome row. */
-  .ph-autos-holder .ph-tabs {
-    height: 18px;
-    margin-top: calc((var(--bb-app-chrome-row-height, 2.5rem) - 18px) / 2);
-    margin-bottom: 0.125rem;
-    align-items: center;
-  }
-  .ph-autos-holder .ph-autos { padding-top: 0; }
-}
-.ph-autos-holder:empty { display: none; }
-.ph-autos {
-  pointer-events: auto;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 0.25rem 1.25rem 0.75rem;
-  font-size: 13px;
-  line-height: 1.35;
-}
-.ph-autos .ph-rows { max-height: 11rem; overflow-y: auto; scrollbar-width: thin; }
-/* Last week opened on purpose: a tall list over the lists below, so the archive reads as one column.
-   No card: the page's own background only hides what is underneath, rows stay in the column. */
-.ph-autos[data-ph-overlay] { position: relative; }
-.ph-autos[data-ph-overlay] .ph-rows {
-  position: absolute;
-  top: 100%;
-  left: 1.25rem;
-  right: 1.25rem;
-  z-index: 30;
-  max-height: calc(100vh - 16rem);
-  padding-bottom: 0.75rem;
-  background: var(--background);
-}
 .ph-tab-empty {
   display: flex;
   flex-direction: column;
@@ -273,8 +227,9 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
   font-size: 12px;
 }
 .ph-tab-empty svg { width: 20px; height: 20px; }
-.ph-autos[data-ph-overlay] .ph-tab-empty { padding-top: 2.5rem; }
 .ph-tabs { display: flex; align-items: baseline; gap: 0.25rem; margin-bottom: 0.125rem; }
+/* Idle / Last week stay reachable at the top while a long archive scrolls under them. */
+.ph-rest > .ph-tabs { position: sticky; top: 0; z-index: 1; padding: 0.25rem 0; background: var(--background); }
 .ph-tab {
   margin: 0;
   border: 0;

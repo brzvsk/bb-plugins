@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadTitle,
   experimental_Icon as Icon,
@@ -38,6 +38,20 @@ function previewText(p: Preview | null | undefined): string {
 }
 
 type Open = (thread: PluginSidebarThread) => void;
+
+/** A group's rows read up from the composer: its first (newest, most urgent) row goes to the bottom. */
+function up<T>(rows: readonly T[]): T[] {
+  return [...rows].reverse();
+}
+
+/** The scrolling page around the board (bb's `@container/page`). */
+function scrollerOf(el: HTMLElement | null): HTMLElement | null {
+  for (let s = el?.parentElement ?? null; s; s = s.parentElement) {
+    const overflow = getComputedStyle(s).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return s;
+  }
+  return null;
+}
 
 function plainClick(e: React.MouseEvent): boolean {
   return !(e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0);
@@ -189,10 +203,10 @@ function ScheduleThreadActions({ thread }: { thread: PluginSidebarThread }) {
   );
 }
 
-/** Archived rows grouped under day headings, newest day first. */
+/** Archived rows grouped under day headings, oldest first: the list reads up from the composer. */
 function byDay(rows: readonly BoardRow[], now: number): [string, BoardRow[]][] {
   const groups = new Map<string, BoardRow[]>();
-  for (const r of rows) {
+  for (const r of [...rows].reverse()) {
     const day = formatArchivedDay(r.thread.archivedAt ?? r.thread.updatedAt, now);
     const list = groups.get(day) ?? [];
     list.push(r);
@@ -320,48 +334,35 @@ function EmptyNote({ icon, text }: { icon: ReactNode; text: string }) {
 }
 
 /**
- * The zone under the top bar: Last week, opened over the lists for scanning the archive. Escape or
- * Last week again folds it.
+ * The top of the column: the threads above Pinned (Idle, or home's other groups) and Last week, as
+ * two tabs on one line; Last week takes their place. Escape or the first tab goes back.
  */
-function TopPanel({ open, onOpen, done }: { open: boolean; onOpen: (open: boolean) => void; done: ReactNode[] }) {
+function RestTabs({ label, count, lastWeek, onLastWeek, done, doneCount, children }: {
+  label: string;
+  count: number;
+  lastWeek: boolean;
+  onLastWeek: (open: boolean) => void;
+  done: ReactNode[];
+  doneCount: number;
+  children: ReactNode;
+}) {
   useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && onOpen(false);
+    if (!lastWeek) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && onLastWeek(false);
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
-  }, [open, onOpen]);
-  const tabsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const tabsEl = tabsRef.current;
-    if (!tabsEl) return;
-    // On wide screens the tabs share the top bar's row; a long project name would run into them.
-    const fit = () => {
-      tabsEl.style.marginLeft = "";
-      const crumb = document.querySelector<HTMLElement>(".ph-topbar .ph-crumb-row");
-      if (!crumb) return;
-      const a = crumb.getBoundingClientRect();
-      const t = tabsEl.getBoundingClientRect();
-      if (a.bottom <= t.top || t.bottom <= a.top) return;
-      const shift = a.right + 16 - t.left;
-      if (shift > 0) tabsEl.style.marginLeft = `${shift}px`;
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(document.body);
-    const crumb = document.querySelector(".ph-topbar .ph-crumb-row");
-    if (crumb) observer.observe(crumb);
-    return () => observer.disconnect();
-  });
+  }, [lastWeek, onLastWeek]);
   return (
-    <section className="ph-autos ph-group" data-ph-overlay={open || undefined}>
-      <div className="ph-tabs" ref={tabsRef}>
-        <button type="button" aria-pressed={open} className="ph-group-title ph-tab" onClick={() => onOpen(!open)}>
-          Last week{done.length ? <> <span className="ph-count">{done.length}</span></> : null}
+    <section className="ph-group ph-rest">
+      <div className="ph-tabs">
+        <button type="button" aria-pressed={!lastWeek} className="ph-group-title ph-tab" onClick={() => onLastWeek(false)}>
+          {label}{count ? <> <span className="ph-count">{count}</span></> : null}
+        </button>
+        <button type="button" aria-pressed={lastWeek} className="ph-group-title ph-tab" onClick={() => onLastWeek(!lastWeek)}>
+          Last week{doneCount ? <> <span className="ph-count">{doneCount}</span></> : null}
         </button>
       </div>
-      {open ? (
-        <div className="ph-rows">{done.length ? done : <EmptyNote icon={ARCHIVE_ICON} text="Nothing archived this week" />}</div>
-      ) : null}
+      {lastWeek ? <div className="ph-rows">{doneCount ? done : <EmptyNote icon={ARCHIVE_ICON} text="Nothing archived this week" />}</div> : children}
     </section>
   );
 }
@@ -599,25 +600,6 @@ function useComposerFooterHolder(frame: Element | null): HTMLElement | null {
   return holder;
 }
 
-/** A holder right under the New thread screen's top bar, outside the scrolling list. */
-function useStripHolder(topBar: HTMLElement | null): HTMLElement | null {
-  const [holder, setHolder] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!topBar) return;
-    const el = document.createElement("div");
-    el.className = "ph-autos-holder";
-    // Right after the bar inside the frame; while the bar sits in <body> (window row), first in the frame.
-    const frame = frameOf(topBar);
-    if (topBar.parentElement === frame) topBar.after(el);
-    else frame?.prepend(el);
-    setHolder(el);
-    return () => {
-      el.remove();
-      setHolder(null);
-    };
-  }, [topBar]);
-  return holder;
-}
 
 function Group({ label, hint, count, countTone, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; children: ReactNode }) {
   if (!count) return null;
@@ -821,11 +803,26 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const project = sidebar.projects.find(p => p.id === projectId) ?? null;
   const topBar = useComposeTopBar();
   useChromeRowPlacement(topBar);
-  const stripHolder = useStripHolder(topBar);
   const actionKeys = useRowActionKeys();
   const automationActions = useAutomationActions(automations.refetch);
   const [lastWeek, setLastWeek] = useLastWeek();
   const scheduleCard = useScheduleCard();
+  // The list reads up from the composer, so a screen opens scrolled to the bottom: on arrival, on
+  // another project, and when Last week opens or closes; older rows are a scroll up.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const loaded = sidebar.status === "ready";
+  useLayoutEffect(() => {
+    const scroller = scrollerOf(boardRef.current);
+    if (!scroller) return;
+    scroller.scrollTop = scroller.scrollHeight;
+    // Second lines arrive a moment later and grow the rows.
+    const frame = requestAnimationFrame(() => (scroller.scrollTop = scroller.scrollHeight));
+    const late = setTimeout(() => (scroller.scrollTop = scroller.scrollHeight), 400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(late);
+    };
+  }, [projectId, lastWeek, loaded]);
 
   // Page archived threads back until the Recently done window is covered.
   const archived = sidebar.experimental_archived;
@@ -1027,11 +1024,18 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     : null;
 
   if (!projectId || !board) return crumb;
+  const doneCount = (overview ? overview.done : board.done).length;
+  const done = byDay(overview ? overview.done : board.done, now).flatMap(([day, rows]) => [
+    <div key={`day-${day}`} className="ph-day">{day}</div>,
+    ...rows.map(r => (
+      <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={overview ? projectLabel(r.thread.projectId) : undefined} />
+    )),
+  ]);
   const empty =
     !board.pinned.length && !board.running.length && !board.inProgress.length && !board.scheduled.length && !board.done.length &&
     !(overview && (overview.pinned.length || overview.needsYou.length || overview.running.length || overview.recent.length || overview.scheduled.length));
   return (
-    <div className="ph-board" data-ph-board="">
+    <div className="ph-board" data-ph-board="" ref={boardRef}>
       {crumb}
       {projectTabsRow}
       <ScheduleButton
@@ -1040,28 +1044,29 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
         onToggle={scheduleCard.toggle}
       />
       {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
-      {stripHolder
-        ? createPortal(
-            <TopPanel
-              open={lastWeek}
-              onOpen={setLastWeek}
-              done={byDay(overview ? overview.done : board.done, now).flatMap(([day, rows]) => [
-                <div key={`day-${day}`} className="ph-day">{day}</div>,
-                ...rows.map(r => (
-                  <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={overview ? projectLabel(r.thread.projectId) : undefined} />
-                )),
-              ])}
-            />,
-            stripHolder,
-          )
-        : null}
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
+      {/* Read from the composer up: Running nearest, Pinned above it, the rest on top; newest at the bottom of each group. */}
       {overview ? (
         <>
-          <Group label="Running now" count={overview.running.length}>
-            {overview.running.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-          </Group>
+          <RestTabs
+            label="Recent"
+            count={overview.needsYou.length + overview.recent.length + board.running.length + board.inProgress.length}
+            lastWeek={lastWeek}
+            onLastWeek={setLastWeek}
+            done={done}
+            doneCount={doneCount}
+          >
+            <Group label="Without a project" count={board.running.length + board.inProgress.length}>
+              {up([...board.running, ...board.inProgress]).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
+            </Group>
+            <Group label="Continue where you left off" count={overview.recent.length}>
+              {up(overview.recent).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
+            </Group>
+            <Group label="Waiting for you" count={overview.needsYou.length}>
+              {up(overview.needsYou).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
+            </Group>
+          </RestTabs>
           {/* Pins are what you work on right now: a few is focus, many is a warning. */}
           <Group
             label="Pinned"
@@ -1071,26 +1076,24 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
           >
             {overview.pinned.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
           </Group>
-          <Group label="Waiting for you" count={overview.needsYou.length}>
-            {overview.needsYou.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-          </Group>
-          <Group label="Continue where you left off" count={overview.recent.length}>
-            {overview.recent.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-          </Group>
-          <Group label="Without a project" count={board.running.length + board.inProgress.length}>
-            {[...board.running, ...board.inProgress].map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
+          <Group label="Running now" count={overview.running.length}>
+            {up(overview.running).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
           </Group>
         </>
       ) : (
         <>
-          <Group label="Running" count={board.running.length}>
-            {board.running.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
-          </Group>
+          <RestTabs label="Idle" count={board.inProgress.length} lastWeek={lastWeek} onLastWeek={setLastWeek} done={done} doneCount={doneCount}>
+            {board.inProgress.length ? (
+              <div className="ph-rows">
+                {up(board.inProgress).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
+              </div>
+            ) : null}
+          </RestTabs>
           <Group label="Pinned" count={board.pinned.length}>
             {board.pinned.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
           </Group>
-          <Group label="Idle" count={board.inProgress.length}>
-            {board.inProgress.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
+          <Group label="Running" count={board.running.length}>
+            {up(board.running).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
           </Group>
         </>
       )}

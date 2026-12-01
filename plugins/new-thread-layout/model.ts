@@ -235,7 +235,11 @@ export function buildBoard(
   const byId = new Map(mine.map(t => [t.id, t] as const));
 
   // A pinned child thread is pinned too: the author chose to keep an eye on it themselves.
-  const pinned = mine.filter(t => t.isPinned && !t.isArchived).map(row);
+  // In pin order, the latest pin last (nearest the composer).
+  const pinned = mine
+    .filter(t => t.isPinned && !t.isArchived)
+    .sort((a, b) => (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0))
+    .map(row);
 
   // A recurring automation's own thread lives under Scheduled only, its running and unread state
   // shown on that line; pinning it, or writing in it after its last run, brings it back into the
