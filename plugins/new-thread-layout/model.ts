@@ -269,28 +269,10 @@ export function buildBoard(
   return { pinned, running, inProgress, scheduled, done };
 }
 
-export interface Overview {
-  /** Pinned threads across the projects and home, in pin order: the author's own focus. */
-  pinned: BoardRow[];
-  /** Threads from the projects that wait for the author: unread, or an agent asking. */
-  needsYou: BoardRow[];
-  /** Threads from the projects where an agent works (in the thread or below it). */
-  running: BoardRow[];
-  /** Other unarchived threads from the projects with activity in the last two hours: where to pick up. */
-  recent: BoardRow[];
-  /** Upcoming runs across every project, soonest first; paused ones only from home's own project. */
-  scheduled: ScheduledRow[];
-  /** Threads archived within the last week across the projects and home, newest first. */
-  done: BoardRow[];
-}
-
 /**
- * The home screen's overview: what is going on across the given projects right now, plus every
- * project's next runs. Quiet idle threads stay in their projects.
+ * The home screen: the same board as a project's, across the given projects plus home's own (bb's
+ * personal project), with every shown project's next runs and home's paused automations.
  */
-/** How far back "Continue" on the home screen reaches. */
-export const CONTINUE_WINDOW_MS = 2 * 60 * 60 * 1000;
-
 export function buildOverview(
   threads: readonly BoardThread[],
   automations: readonly Automation[],
@@ -298,45 +280,25 @@ export function buildOverview(
   homeProjectId: string | null,
   now: number,
   authorTurns?: ReadonlyMap<string, number | null>,
-): Overview {
-  const needsYou: BoardRow[] = [];
-  const running: BoardRow[] = [];
-  const recentRows: BoardRow[] = [];
-  const lastActive = (r: BoardRow) => r.thread.latestAttentionAt || r.thread.updatedAt;
-  const pinned: BoardRow[] = [];
-  for (const id of [...projectIds, ...(homeProjectId ? [homeProjectId] : [])]) {
-    // With the project's automations, so rows know their next run (the clock in the left slot).
-    const b = buildBoard(threads, automations.filter(a => a.projectId === id), id, now, authorTurns);
-    pinned.push(...b.pinned);
-    // Pinned threads have their own group and show their state in their row; home's own threads
-    // have theirs below.
-    if (id === homeProjectId) continue;
-    for (const r of [...b.running, ...b.inProgress]) {
-      if (r.working) running.push(r);
-      // Waiting on a background command: not yours yet, even if the last reply is unread.
-      else if (r.background) recentRows.push(r);
-      else if (r.attention || r.thread.isUnread) needsYou.push(r);
-      else if (lastActive(r) >= now - CONTINUE_WINDOW_MS) recentRows.push(r);
-    }
-  }
-  const recent = (a: BoardRow, b: BoardRow) => lastActive(b) - lastActive(a);
-  needsYou.sort((a, b) => Number(b.attention) - Number(a.attention) || recent(a, b));
-  running.sort(recent);
-  recentRows.sort(recent);
+): Board {
+  const ids = [...projectIds, ...(homeProjectId ? [homeProjectId] : [])];
+  const boards = ids.map(id => buildBoard(threads, automations.filter(a => a.projectId === id), id, now, authorTurns));
+  const all = (pick: (b: Board) => BoardRow[]) => boards.flatMap(pick);
+  const open = (a: BoardRow, b: BoardRow) => Number(b.attention) - Number(a.attention) || b.thread.updatedAt - a.thread.updatedAt;
   const byId = new Map(threads.map(t => [t.id, t] as const));
-  // The given projects plus home's own.
-  const shown = new Set([...projectIds, ...(homeProjectId ? [homeProjectId] : [])]);
+  const shown = new Set(ids);
   const upcoming = automations
     .filter(a => shown.has(a.projectId))
     .filter(a => a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now)
     .sort((a, b) => (a.nextRunAt ?? 0) - (b.nextRunAt ?? 0));
   const off = automations.filter(a => paused(a) && a.projectId === homeProjectId);
-  const scheduled = newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns));
-  const done = [...projectIds, ...(homeProjectId ? [homeProjectId] : [])]
-    .flatMap(id => buildBoard(threads, automations.filter(a => a.projectId === id), id, now, authorTurns).done)
-    .sort((a, b) => (b.thread.archivedAt ?? 0) - (a.thread.archivedAt ?? 0));
-  pinned.sort((a, b) => (a.thread.pinnedAt ?? 0) - (b.thread.pinnedAt ?? 0));
-  return { pinned, needsYou, running, recent: recentRows, scheduled, done };
+  return {
+    pinned: all(b => b.pinned).sort((a, b) => (a.thread.pinnedAt ?? 0) - (b.thread.pinnedAt ?? 0)),
+    running: all(b => b.running).sort(open),
+    inProgress: all(b => b.inProgress).sort(open),
+    scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns)),
+    done: all(b => b.done).sort((a, b) => (b.thread.archivedAt ?? 0) - (a.thread.archivedAt ?? 0)),
+  };
 }
 
 export interface ScheduleDay {

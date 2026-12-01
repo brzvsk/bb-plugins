@@ -915,18 +915,18 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     const names = new Map(sidebar.projects.map(p => [p.id, p.name] as const));
     return (projectId: string) => (projectId === personal?.id ? undefined : names.get(projectId));
   }, [sidebar.projects, personal?.id]);
+  // Home shows the same board as a project, across every project.
+  const view = overview ?? board;
   const previewTargets = useMemo(
     () =>
-      board
-        ? [
-            ...(overview ? [...overview.pinned, ...overview.needsYou, ...overview.running, ...overview.recent] : []),
-            ...board.pinned,
-            ...board.running,
-            ...board.inProgress,
-            ...(lastWeek ? (overview ? overview.done : board.done) : []),
-          ].map(r => ({ id: r.thread.id, updatedAt: r.thread.updatedAt, live: r.working }))
+      view
+        ? [...view.pinned, ...view.running, ...view.inProgress, ...(lastWeek ? view.done : [])].map(r => ({
+            id: r.thread.id,
+            updatedAt: r.thread.updatedAt,
+            live: r.working,
+          }))
         : [],
-    [board, lastWeek, overview],
+    [view, lastWeek],
   );
   const previews = usePreviews(sdk.threads, previewTargets);
 
@@ -937,11 +937,11 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   openRef.current = open;
   useEffect(() => {
     const back = lastWeek ? sidebar.threads.find(t => archivedShown.current.has(t.id) && !t.isArchived) : undefined;
-    archivedShown.current = lastWeek ? new Set((overview ? overview.done : board?.done ?? []).map(r => r.thread.id)) : new Set();
+    archivedShown.current = lastWeek ? new Set((view?.done ?? []).map(r => r.thread.id)) : new Set();
     if (!back) return;
     setLastWeek(false);
     openRef.current(back as PluginSidebarThread);
-  }, [sidebar.threads, lastWeek, overview, board, setLastWeek]);
+  }, [sidebar.threads, lastWeek, view, setLastWeek]);
 
   useEffect(() => {
     const frame = frameOf(topBar);
@@ -1023,81 +1023,35 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       )
     : null;
 
-  if (!projectId || !board) return crumb;
-  const doneCount = (overview ? overview.done : board.done).length;
-  const done = byDay(overview ? overview.done : board.done, now).flatMap(([day, rows]) => [
-    <div key={`day-${day}`} className="ph-day">{day}</div>,
-    ...rows.map(r => (
-      <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={overview ? projectLabel(r.thread.projectId) : undefined} />
-    )),
-  ]);
-  const empty =
-    !board.pinned.length && !board.running.length && !board.inProgress.length && !board.scheduled.length && !board.done.length &&
-    !(overview && (overview.pinned.length || overview.needsYou.length || overview.running.length || overview.recent.length || overview.scheduled.length));
+  if (!projectId || !view) return crumb;
+  const label = (r: BoardRow) => (overview ? projectLabel(r.thread.projectId) : undefined);
+  const rows = (list: readonly BoardRow[]) =>
+    list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
+  const done = byDay(view.done, now).flatMap(([day, dayRows]) => [<div key={`day-${day}`} className="ph-day">{day}</div>, ...rows(dayRows)]);
+  const empty = !view.pinned.length && !view.running.length && !view.inProgress.length && !view.scheduled.length && !view.done.length;
   return (
     <div className="ph-board" data-ph-board="" ref={boardRef}>
       {crumb}
       {projectTabsRow}
       <ScheduleButton
         shown={scheduleCard.shown}
-        news={(overview ? overview.scheduled : board.scheduled).filter(r => r.news).length}
+        news={view.scheduled.filter(r => r.news).length}
         onToggle={scheduleCard.toggle}
       />
       {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
-      {/* Read from the composer up: Running nearest, Pinned above it, the rest on top; newest at the bottom of each group. */}
-      {overview ? (
-        <>
-          <RestTabs
-            label="Recent"
-            count={overview.recent.length + board.running.length + board.inProgress.length}
-            lastWeek={lastWeek}
-            onLastWeek={setLastWeek}
-            done={done}
-            doneCount={doneCount}
-          >
-            <Group label="Without a project" count={board.running.length + board.inProgress.length}>
-              {up([...board.running, ...board.inProgress]).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
-            </Group>
-            <Group label="Continue where you left off" count={overview.recent.length}>
-              {up(overview.recent).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-            </Group>
-          </RestTabs>
-          {/* Pins are what you work on right now: a few is focus, many is a warning. */}
-          <Group
-            label="Pinned"
-            hint="focused on now"
-            count={overview.pinned.length}
-            countTone={overview.pinned.length > 4 ? "bad" : overview.pinned.length >= 3 ? "warn" : undefined}
-          >
-            {overview.pinned.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-          </Group>
-          {/* Threads asking for the author stay in view whatever the top shows, right above the running work. */}
-          <Group label="Waiting for you" count={overview.needsYou.length}>
-            {up(overview.needsYou).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-          </Group>
-          <Group label="Running now" count={overview.running.length}>
-            {up(overview.running).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-          </Group>
-        </>
-      ) : (
-        <>
-          <RestTabs label="Idle" count={board.inProgress.length} lastWeek={lastWeek} onLastWeek={setLastWeek} done={done} doneCount={doneCount}>
-            {board.inProgress.length ? (
-              <div className="ph-rows">
-                {up(board.inProgress).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
-              </div>
-            ) : null}
-          </RestTabs>
-          <Group label="Pinned" count={board.pinned.length}>
-            {board.pinned.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
-          </Group>
-          <Group label="Running" count={board.running.length}>
-            {up(board.running).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} />)}
-          </Group>
-        </>
-      )}
+      {/* Read from the composer up: Running nearest, Pinned above it, Idle on top; newest at the bottom of each group. */}
+      <RestTabs label="Idle" count={view.inProgress.length} lastWeek={lastWeek} onLastWeek={setLastWeek} done={done} doneCount={view.done.length}>
+        {view.inProgress.length ? <div className="ph-rows">{rows(up(view.inProgress))}</div> : null}
+      </RestTabs>
+      {/* Pins are what you work on right now: a few is focus, many is a warning. */}
+      <Group label="Pinned" count={view.pinned.length} countTone={view.pinned.length > 4 ? "bad" : view.pinned.length >= 3 ? "warn" : undefined}>
+        {rows(view.pinned)}
+      </Group>
+      <Group label="Running" count={view.running.length}>
+        {rows(up(view.running))}
+      </Group>
     </div>
   );
 }

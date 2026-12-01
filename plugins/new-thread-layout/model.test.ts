@@ -277,18 +277,16 @@ describe("schedule news", () => {
 });
 
 describe("buildOverview", () => {
-  it("collects live and waiting threads from the projects, and every project's next runs", () => {
+  it("is a project board across the projects and home, with every project's next runs", () => {
     const threads = [
-      thread({ id: "run", projectId: "a", runtimeStatus: "active" }),
-      thread({ id: "kidrun", projectId: "b" }),
+      thread({ id: "run", projectId: "a", runtimeStatus: "active", updatedAt: NOW - H }),
+      thread({ id: "kidrun", projectId: "b", updatedAt: NOW - 2 * H }),
       thread({ id: "kid", projectId: "b", parentThreadId: "kidrun", runtimeStatus: "active" }),
-      thread({ id: "unread", projectId: "a", isUnread: true, latestAttentionAt: NOW - H }),
-      thread({ id: "asks", projectId: "b", hasPendingInteraction: true, latestAttentionAt: NOW - 5 * H }),
-      thread({ id: "quiet", projectId: "a", latestAttentionAt: NOW - 5 * H }),
-      thread({ id: "fresh", projectId: "b", latestAttentionAt: NOW - H / 2 }),
-      thread({ id: "fresher", projectId: "a", latestAttentionAt: NOW - 600_000 }),
-      thread({ id: "gone", projectId: "a", latestAttentionAt: NOW - 600_000, isArchived: true, archivedAt: NOW }),
-      thread({ id: "mine", projectId: "home", isUnread: true }),
+      thread({ id: "unread", projectId: "a", isUnread: true, updatedAt: NOW - H }),
+      thread({ id: "asks", projectId: "b", hasPendingInteraction: true, updatedAt: NOW - 5 * H }),
+      thread({ id: "quiet", projectId: "a", updatedAt: NOW - 5 * H }),
+      thread({ id: "gone", projectId: "a", isArchived: true, archivedAt: NOW }),
+      thread({ id: "mine", projectId: "home", updatedAt: NOW - 2 * H }),
       thread({ id: "hiddenproj", projectId: "c", isUnread: true }),
     ];
     const automations = [
@@ -299,9 +297,9 @@ describe("buildOverview", () => {
       { id: "v", projectId: "c", name: "Hidden project", enabled: true, nextRunAt: NOW + 2 * H },
     ];
     const o = buildOverview(threads, automations, ["a", "b"], "home", NOW);
-    expect(o.needsYou.map(r => r.thread.id)).toEqual(["asks", "unread"]);
-    expect(o.running.map(r => r.thread.id).sort()).toEqual(["kidrun", "run"]);
-    expect(o.recent.map(r => r.thread.id)).toEqual(["fresher", "fresh"]);
+    expect(o.running.map(r => r.thread.id)).toEqual(["run", "kidrun"]);
+    // Asking threads first, then by recency; home's own threads among them.
+    expect(o.inProgress.map(r => r.thread.id)).toEqual(["asks", "unread", "mine", "quiet"]);
     expect(o.scheduled.map(r => r.automation.name)).toEqual(["Soon", "Later", "Paused at home"]);
     expect(o.done.map(r => r.thread.id)).toEqual(["gone"]);
     const withPins = buildOverview([
@@ -310,35 +308,19 @@ describe("buildOverview", () => {
       thread({ id: "p3", projectId: "c", isPinned: true, pinnedAt: 3 }),
     ], [], ["a"], "home", NOW);
     expect(withPins.pinned.map(r => r.thread.id)).toEqual(["p1", "p2"]);
-    const childPin = buildOverview([
-      thread({ id: "lead", projectId: "a" }),
-      thread({ id: "kid", projectId: "a", parentThreadId: "lead", isPinned: true, pinnedAt: 1 }),
-    ], [], ["a"], null, NOW);
-    expect(childPin.pinned.map(r => r.thread.id)).toEqual(["kid"]);
     expect(withPins.running).toEqual([]);
-    // An automation thread's unread reply is reported on its schedule line, not in Waiting for you,
-    // pending one-off runs included; after a one-off run the thread is back in the lists.
-    const bound = [
-      thread({ id: "bound", projectId: "a", isUnread: true }),
-      thread({ id: "once", projectId: "a", isUnread: true }),
-      thread({ id: "ran", projectId: "a", isUnread: true }),
-    ];
-    const runs = [
-      { id: "q", projectId: "a", name: "Daily", enabled: true, nextRunAt: NOW + H, execution: { targetThreadId: "bound" } },
-      { id: "r", projectId: "a", name: "Once", enabled: true, nextRunAt: NOW + 2 * H, execution: { targetThreadId: "once" }, trigger: { triggerType: "once" } },
-      { id: "s", projectId: "a", name: "Ran", enabled: false, nextRunAt: null, lastRunAt: NOW - H, execution: { targetThreadId: "ran" }, trigger: { triggerType: "once" } },
-    ];
-    const ov = buildOverview(bound, runs, ["a"], null, NOW);
-    expect(ov.needsYou.map(r => r.thread.id)).toEqual(["ran"]);
-  });
-});
-
-describe("background commands at home", () => {
-  it("keep an unread thread whose turn is over out of Waiting for you while CI still runs", () => {
-    const o = buildOverview([thread({ id: "ci", projectId: "a", isUnread: true, latestAttentionAt: NOW - H, activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 1 } })], [], ["a"], null, NOW);
-    expect(o.needsYou).toEqual([]);
-    expect(o.running).toEqual([]);
-    expect(o.recent.map(r => r.thread.id)).toEqual(["ci"]);
+    // An automation's own thread stays under Scheduled; after a one-off run it is back in Idle.
+    const ov = buildOverview(
+      [thread({ id: "bound", projectId: "a", isUnread: true }), thread({ id: "ran", projectId: "a", isUnread: true })],
+      [
+        { id: "q", projectId: "a", name: "Daily", enabled: true, nextRunAt: NOW + H, execution: { targetThreadId: "bound" } },
+        { id: "s", projectId: "a", name: "Ran", enabled: false, nextRunAt: null, lastRunAt: NOW - H, execution: { targetThreadId: "ran" }, trigger: { triggerType: "once" } },
+      ],
+      ["a"],
+      null,
+      NOW,
+    );
+    expect(ov.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
   });
 });
 
