@@ -432,3 +432,27 @@ export function moveProject(order: readonly string[], shown: readonly string[], 
   const slot = first >= 0 ? order.slice(0, first).filter(k => !mine.has(k)).length : rest.includes("threads") ? rest.indexOf("threads") : rest.length;
   return [...rest.slice(0, slot), ...keys, ...rest.slice(slot)];
 }
+
+/**
+ * The project cards are one list: the shown projects, then those hidden in the thread list (behind
+ * "show N more"). Moving a card writes both the thread list's order and its hidden set: `toHidden`
+ * says which side of "show N more" it landed on, `before` the card it now goes before (null: last
+ * on that side).
+ */
+export function placeProject(
+  order: readonly string[],
+  hidden: readonly string[],
+  cards: readonly { id: string; hidden: boolean }[],
+  moved: string,
+  toHidden: boolean,
+  before: string | null,
+): { order: string[]; hidden: string[] } {
+  const others = cards.filter(c => c.id !== moved);
+  const firstHidden = others.find(c => c.hidden)?.id ?? null;
+  const target = before ?? (toHidden ? null : firstHidden);
+  const key = `project:${moved}`;
+  return {
+    order: moveProject(order, cards.map(c => c.id), moved, target),
+    hidden: toHidden ? (hidden.includes(key) ? [...hidden] : [...hidden, key]) : hidden.filter(k => k !== key),
+  };
+}

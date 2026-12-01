@@ -23,7 +23,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, threadListWriteContract, type Automation } from "./contracts";
 import { formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, cronShiftDays, dayDelta, moveProject as projectOrderAfterMove, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, cronShiftDays, dayDelta, placeProject, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -774,6 +774,16 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   const [more, setMore] = useState(false);
   const drag = useDrag();
   const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
+  // A card held over the folded "show N more" opens it, so it can land among the hidden ones.
+  const overFold = !!dragged && !more && drag?.over === "places" && (() => {
+    const fold = document.querySelector(".ph-place-more")?.getBoundingClientRect();
+    return !!fold && drag.y >= fold.top && drag.y <= fold.bottom;
+  })();
+  useEffect(() => {
+    if (!overFold) return;
+    const timer = setTimeout(() => setMore(true), 500);
+    return () => clearTimeout(timer);
+  }, [overFold]);
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
   const top = box.composerTop;
   const left = box.left + SIDE_GAP;
@@ -794,7 +804,7 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
     );
   }
   // A card per place: its name with what is going on, the latest thread, the next run.
-  const card = (p: PlaceItem, draggable: boolean) => {
+  const card = (p: PlaceItem, hiddenCard: boolean) => {
     const { emoji, text } = splitPlaceName(p.name);
     const quiet = !p.running && !p.news;
     return (
@@ -804,10 +814,11 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
         href={p.href}
         aria-current={p.current ? "page" : undefined}
         data-ph-quiet={quiet || undefined}
-        data-ph-place-id={draggable ? p.id : undefined}
+        data-ph-place-id={p.id}
+        data-ph-hidden={hiddenCard || undefined}
         data-ph-dragged={dragged === p.id || undefined}
         draggable={false}
-        onPointerDown={draggable ? e => pressToDrag(e, { kind: "project", projectId: p.id, label: p.name }) : undefined}
+        onPointerDown={e => pressToDrag(e, { kind: "project", projectId: p.id, label: p.name })}
         onClick={e => {
           if (!plainClick(e)) return;
           e.preventDefault();
@@ -840,13 +851,13 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   return createPortal(
     <nav className="ph-side ph-places" aria-label="Projects" style={style}>
       <div className="ph-place-cards" data-ph-drop="places">
-        {places.map(p => card(p, true))}
+        {places.map(p => card(p, false))}
         {hidden.length ? (
           <>
             <button type="button" className="ph-schedule-more ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
               {more ? "show less" : `show ${hidden.length} more`}
             </button>
-            {more ? hidden.map(p => card(p, false)) : null}
+            {more ? hidden.map(p => card(p, true)) : null}
           </>
         ) : null}
       </div>
@@ -1015,18 +1026,27 @@ interface DropDeps {
   createSnooze: (threadId: string, projectId: string, runAt: number) => Promise<void>;
   reschedule: ReturnType<typeof useReschedule>;
   threads: { pin(a: { threadId: string }): Promise<unknown>; unpin(a: { threadId: string }): Promise<unknown>; reorderPinned(a: { threadId: string; previousThreadId: string | null; nextThreadId: string | null }): Promise<unknown> };
-  /** Move a project card before another (null: last), in the thread list's own order. */
-  moveProject: (projectId: string, before: string | null) => Promise<void>;
+  /** Move a project card before another (null: last on its side of "show N more"), in the thread list's own order and hidden set. */
+  moveProject: (projectId: string, toHidden: boolean, before: string | null) => Promise<void>;
 }
 
-/** Where a project card dropped among the cards lands: before the first card whose middle is below the pointer. */
-function placeSlot(list: Element, y: number, draggedId: string): { before: string | null; lineY: number } {
-  const cards = Array.from(list.querySelectorAll<HTMLElement>(".ph-place-card[data-ph-place-id]")).filter(c => c.dataset.phPlaceId !== draggedId);
+/**
+ * Where a project card dropped among the cards lands. "show N more" splits the one list: above it the
+ * shown projects, below it (or on it, folded) the hidden ones. Within a side, before the first card
+ * whose middle is below the pointer.
+ */
+function placeSlot(list: Element, y: number, draggedId: string): { hidden: boolean; before: string | null; lineY: number } {
+  const fold = list.querySelector(".ph-place-more")?.getBoundingClientRect();
+  const hidden = !!fold && y >= fold.top;
+  const cards = Array.from(list.querySelectorAll<HTMLElement>(".ph-place-card[data-ph-place-id]")).filter(
+    c => c.dataset.phPlaceId !== draggedId && c.hasAttribute("data-ph-hidden") === hidden,
+  );
   const boxes = cards.map(c => c.getBoundingClientRect());
   const index = boxes.findIndex(b => y < b.top + b.height / 2);
   const before = index < 0 ? null : cards[index].dataset.phPlaceId ?? null;
-  const lineY = index < 0 ? (boxes.length ? boxes[boxes.length - 1].bottom + 4 : list.getBoundingClientRect().top) : boxes[index].top - 4;
-  return { before, lineY };
+  const end = boxes.length ? boxes[boxes.length - 1].bottom + 4 : hidden && fold ? fold.bottom + 2 : list.getBoundingClientRect().top;
+  const lineY = index < 0 ? (!hidden && fold && !boxes.length ? fold.top - 4 : end) : boxes[index].top - 4;
+  return { hidden, before, lineY };
 }
 
 /** The gap a dragged project card would land in, as a line. */
@@ -1068,7 +1088,8 @@ function PinDropLine() {
 async function handleDrop({ item, target, element, y }: Drop, deps: DropDeps): Promise<void> {
   if (item.kind === "project") {
     if (target !== "places") return;
-    return deps.moveProject(item.projectId, placeSlot(element, y, item.projectId).before);
+    const slot = placeSlot(element, y, item.projectId);
+    return deps.moveProject(item.projectId, slot.hidden, slot.before);
   }
   const day = target.startsWith("day:") ? target.slice(4) : null;
   if (item.kind === "line") {
@@ -1140,7 +1161,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const reschedule = useReschedule();
   // Set once the project cards are known (below).
   const moveProjectRef = useRef<DropDeps["moveProject"]>(async () => {});
-  const moveProject = useCallback<DropDeps["moveProject"]>((id, before) => moveProjectRef.current(id, before), []);
+  const moveProject = useCallback<DropDeps["moveProject"]>((id, toHidden, before) => moveProjectRef.current(id, toHidden, before), []);
   const onDrop = useCallback(
     (drop: Drop) =>
       void handleDrop(drop, { createSnooze, reschedule, threads: sdk.threads, moveProject }).catch(e => showToast({ text: e instanceof Error ? e.message : String(e) })),
@@ -1298,15 +1319,21 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   // menu still offers Home from inside a project.
   const places: PlaceItem[] = tabs.map(t => placeItem(t.id, t.name, t.href));
   const homeItem: PlaceItem | null = personal ? placeItem(personal.id, "Home", personal.href) : null;
-  const hiddenPlaces: PlaceItem[] = more.filter(m => !tabs.some(t => t.id === m.id)).map(m => placeItem(m.id, m.name, m.href));
+  // Behind "show N more": the projects hidden in the thread list, in its order like the shown ones.
+  const rank = new Map(arrangement.order.map((k, i) => [k, i] as const));
+  const hiddenPlaces: PlaceItem[] = more
+    .filter(m => !tabs.some(t => t.id === m.id))
+    .sort((a, b) => (rank.get(`project:${a.id}`) ?? Infinity) - (rank.get(`project:${b.id}`) ?? Infinity))
+    .map(m => placeItem(m.id, m.name, m.href));
   const pick = (id: string) => (id === personal?.id ? goHome() : goProject(id));
   // A card dragged among the others moves the project in the thread list's own order (the sidebar's too).
   const setPreference = experimental_useRpcMutation({ pluginId: "thread-list", contract: threadListWriteContract, method: "setPreference" });
-  moveProjectRef.current = async (id, before) => {
-    const shown = places.map(p => p.id);
-    const value = projectOrderAfterMove(arrangement.order, shown, id, before);
-    if (value.join() === arrangement.order.join()) return;
-    await setPreference.mutate({ key: "sectionOrder", value });
+  // Across "show N more" it also hides or shows the project in the thread list.
+  moveProjectRef.current = async (id, toHidden, before) => {
+    const cards = [...places.map(p => ({ id: p.id, hidden: false })), ...hiddenPlaces.map(p => ({ id: p.id, hidden: true }))];
+    const next = placeProject(arrangement.order, arrangement.hidden, cards, id, toHidden, before);
+    if (next.order.join() !== arrangement.order.join()) await setPreference.mutate({ key: "sectionOrder", value: next.order });
+    if (next.hidden.join() !== arrangement.hidden.join()) await setPreference.mutate({ key: "hiddenGroups", value: next.hidden });
     arrangement.refetch();
   };
   // In a project, the left column describes it: its checkout from the project's own threads.
