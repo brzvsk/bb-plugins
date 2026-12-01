@@ -105,7 +105,11 @@ describe("buildBoard", () => {
     ]);
     const b = buildBoard(threads, automations, "p1", NOW, turns);
     expect(b.running.map(r => r.thread.id)).toEqual(["mine"]);
-    expect(b.inProgress.map(r => r.thread.id)).toEqual(["never-ran"]);
+    // "never-ran": written to 5 h ago and quiet since, so it is back in the schedule.
+    expect(b.inProgress.map(r => r.thread.id)).toEqual([]);
+    // Quiet and read, a taken thread stays for an hour after the author's message, then goes back.
+    const quiet = buildBoard([thread({ id: "its" })], [automations[1]], "p1", NOW, new Map([["its", NOW - 10 * 60_000]]));
+    expect(quiet.inProgress.map(r => [r.thread.id, r.returnsAt])).toEqual([["its", NOW + 50 * 60_000]]);
     // Its news shows in the lists; the schedule line stays quiet.
     expect(b.scheduled.map(r => [r.automation.name, !!r.news])).toEqual([
       ["Taken", false],

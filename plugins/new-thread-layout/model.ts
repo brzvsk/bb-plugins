@@ -41,6 +41,8 @@ export interface BoardRow {
   children: number;
   /** Descendant threads where an agent is working right now. */
   childrenRunning: number;
+  /** An automation's thread the author took back, now quiet: when it returns to the schedule. */
+  returnsAt?: number;
   /** Working only through descendants: the thread's own agent is idle. */
   childOnly: boolean;
   /** Next run of an automation bound to this thread, epoch ms. */
@@ -106,14 +108,25 @@ export function residentThreadIds(automations: readonly Automation[]): string[] 
   return [...new Set(automations.map(residentThreadId).filter((id): id is string => !!id))];
 }
 
+/** How long a thread the author took back stays in the lists after their last message once it is quiet. */
+export const TAKEN_HOLD_MS = 60 * 60 * 1000;
+
 /**
  * Resident threads the author has taken back: they wrote there after the automation's last run, so
- * the thread is theirs again and stays in the ordinary lists until the next run writes into it.
- * `authorTurns` holds the author's latest own turn per thread.
+ * the thread is theirs again and stays in the ordinary lists while an agent works there, while its
+ * reply is unread or it asks for them, and for an hour after their last message. Then it returns to
+ * the schedule (as it does when the next run writes into it). `authorTurns` holds the author's
+ * latest own turn per thread. The value is when a quiet thread goes back, null while it is live.
  */
-export function takenOver(automations: readonly Automation[], authorTurns: ReadonlyMap<string, number | null> | undefined): Set<string> {
-  const taken = new Set<string>();
+export function takenOver(
+  automations: readonly Automation[],
+  authorTurns: ReadonlyMap<string, number | null> | undefined,
+  threads: readonly BoardThread[],
+  now: number,
+): Map<string, number | null> {
+  const taken = new Map<string, number | null>();
   if (!authorTurns) return taken;
+  const byId = new Map(threads.map(t => [t.id, t] as const));
   // The last time any automation wrote into the thread, finished one-offs included.
   const ranAt = new Map<string, number>();
   for (const a of automations) {
@@ -123,7 +136,11 @@ export function takenOver(automations: readonly Automation[], authorTurns: Reado
   for (const id of residentThreadIds(automations)) {
     const run = ranAt.get(id) ?? -Infinity;
     const turn = authorTurns.get(id);
-    if (turn != null && turn > run) taken.add(id);
+    if (turn == null || turn <= run) continue;
+    const t = byId.get(id);
+    const live = !!t && (selfWorking(t) || t.isUnread || statusOf(t).attention);
+    if (live) taken.set(id, null);
+    else if (now < turn + TAKEN_HOLD_MS) taken.set(id, turn + TAKEN_HOLD_MS);
   }
   return taken;
 }
@@ -134,7 +151,7 @@ export function takenOver(automations: readonly Automation[], authorTurns: Reado
  * rest keep their order: upcoming runs by time, then paused ones. A thread the author has taken
  * back shows its news in the lists, not here.
  */
-function newsFirst(input: ScheduledRow[], taken: ReadonlySet<string>): ScheduledRow[] {
+function newsFirst(input: ScheduledRow[], taken: ReadonlyMap<string, unknown>): ScheduledRow[] {
   const hasNews = (r: ScheduledRow) => !!r.thread && !r.thread.isArchived && !taken.has(r.thread.id) && (r.thread.isUnread || selfWorking(r.thread));
   // One line per thread carries the news: a running run first, else the latest run, else the soonest next run.
   const carrier = new Map<string, ScheduledRow>();
@@ -213,6 +230,7 @@ export function buildBoard(
     seen.add(t.id);
     return (kids.get(t.id) ?? []).reduce((n, k) => n + (selfWorking(k) ? 1 : 0) + runningBelow(k, seen), 0);
   };
+  const taken = takenOver(automations, authorTurns, threads, now);
   const row = (thread: BoardThread): BoardRow => {
     const b = bound.get(thread.id);
     const status = statusOf(thread);
@@ -227,6 +245,7 @@ export function buildBoard(
       childOnly: working && !status.working && !selfWorking(thread),
       nextRunAt: b?.nextRunAt ?? null,
       automationNames: b?.names ?? [],
+      ...(taken.get(thread.id) ? { returnsAt: taken.get(thread.id)! } : {}),
     };
   };
   const roots = mine.filter(t => t.parentThreadId === null);
@@ -243,7 +262,6 @@ export function buildBoard(
   // shown on that line; pinning it, or writing in it after its last run, brings it back into the
   // lists. Other bound threads (a one-off run) are listed like any thread, with the next run as the
   // clock in the left slot.
-  const taken = takenOver(automations, authorTurns);
   const resident = new Set(residentThreadIds(automations).filter(id => !taken.has(id)));
   const open = roots
     .filter(t => !t.isArchived && !t.isPinned && !resident.has(t.id))
@@ -293,7 +311,7 @@ export function buildOverview(
     inProgress: boards.flatMap((b, i) =>
       ids[i] === homeProjectId ? b.inProgress : b.inProgress.filter(r => r.attention || (r.thread.isUnread && !r.background)),
     ),
-    scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns)),
+    scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns, threads, now)),
   };
 }
 

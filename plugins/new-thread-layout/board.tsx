@@ -60,7 +60,12 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
   const draft = hasUnsubmittedDraft && !t.isArchived ? readDraft(t.projectId, t.id) : null;
   const second = previewText(preview);
   // Only live children are worth a word; idle ones are a click away in the thread.
-  const meta = row.childrenRunning ? `${row.childrenRunning} child thread${row.childrenRunning === 1 ? "" : "s"} running` : "";
+  // An automation's thread the author wrote in, now quiet: when it goes back to the schedule.
+  const meta = row.childrenRunning
+    ? `${row.childrenRunning} child thread${row.childrenRunning === 1 ? "" : "s"} running`
+    : row.returnsAt
+      ? `Back to Scheduled at ${formatTime(row.returnsAt)}`
+      : "";
   return (
     <ThreadRowActions thread={t} keys={actionKeys}>
     <a
