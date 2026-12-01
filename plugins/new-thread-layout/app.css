@@ -892,9 +892,9 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-places .ph-place-more { margin-top: 0; padding: 4px 0; }
 
 /* In a project the left column is about it: back to Home, then widgets. */
-.ph-back { gap: 6px; }
+.ph-back { position: fixed; z-index: 30; height: 32px; gap: 6px; }
 .ph-back-icon { width: 14px; height: 14px; }
-.ph-widgets { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ph-widgets { display: flex; flex-direction: column; gap: 8px; }
 .ph-widget { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .ph-widget-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--foreground); }
 .ph-widget-label { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }

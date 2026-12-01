@@ -660,7 +660,7 @@ function useCloseOldScheduleTab() {
 const SIDE_WIDTH = 260;
 const SIDE_GAP = 24;
 const CENTER_WIDTH = 760;
-/** The side columns' top: the top bar's row plus 16 px. */
+/** The heading's top: the top bar's row plus 16 px. */
 const CONTENT_TOP = 64;
 
 interface PanelBox {
@@ -671,6 +671,8 @@ interface PanelBox {
   width: number;
   sidebarOpen: boolean;
   composerBottom: number | null;
+  /** The composer's top when the page is not scrolled: where the side columns start. */
+  composerTop: number;
 }
 
 /** The New thread screen's main area, measured while it moves (panels, sidebar, window). */
@@ -683,6 +685,7 @@ function usePanelBox(): PanelBox | null {
       frame = 0;
       const r = document.querySelector('[data-panel-id="root-compose-main-panel"]')?.getBoundingClientRect();
       const composer = document.querySelector('[data-testid="root-compose-compact-composer"]')?.getBoundingClientRect();
+      const heading = document.querySelector(".ph-heading-holder")?.getBoundingClientRect();
       const next: PanelBox | null =
         r && r.width
           ? {
@@ -693,6 +696,8 @@ function usePanelBox(): PanelBox | null {
               width: Math.round(r.width),
               sidebarOpen: sidebarToggle()?.getAttribute("aria-expanded") === "true",
               composerBottom: composer && composer.height ? Math.round(composer.bottom) : null,
+              // Measured from the heading, so scrolling the center does not move the sides.
+              composerTop: Math.round(r.top) + CONTENT_TOP + (composer && heading?.height ? Math.round(composer.top - heading.top) : 0),
             }
           : null;
       setBox(prev => (prev && next && (Object.keys(next) as (keyof PanelBox)[]).every(k => prev[k] === next[k]) ? prev : next));
@@ -725,7 +730,7 @@ const roomForSides = (box: PanelBox) => box.width >= CENTER_WIDTH + 2 * (SIDE_WI
 function ScheduleCard({ projectId }: { projectId: string | null }) {
   const box = usePanelBox();
   if (!box) return null;
-  const top = roomForSides(box) || box.composerBottom === null ? box.top + CONTENT_TOP : box.composerBottom + 16;
+  const top = roomForSides(box) || box.composerBottom === null ? box.composerTop : box.composerBottom + 16;
   return createPortal(
     <div className="ph-schedule-card ph-side" style={{ top, left: box.right - SIDE_GAP - SIDE_WIDTH, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
       <ScheduleList projectId={projectId} />
@@ -766,17 +771,21 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   const box = usePanelBox();
   const [more, setMore] = useState(false);
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
-  const top = box.top + CONTENT_TOP;
-  const style = { top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
+  const top = box.composerTop;
+  const left = box.left + SIDE_GAP;
+  const style = { top, left, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
   if (project) {
+    // Back to Home on the heading's line; the project's widgets from the composer's.
     return createPortal(
-      <aside className="ph-side ph-places ph-project-context" aria-label="Project" style={style}>
-        <button type="button" className="ph-side-title ph-back" onClick={onHome}>
+      <>
+        <button type="button" className="ph-side-title ph-back" style={{ top: box.top + CONTENT_TOP, left }} onClick={onHome}>
           <Icon name="ArrowLeft" className="ph-back-icon" aria-hidden />
           Home
         </button>
-        <ProjectContext data={project} now={now} />
-      </aside>,
+        <aside className="ph-side ph-places ph-project-context" aria-label="Project" style={style}>
+          <ProjectContext data={project} now={now} />
+        </aside>
+      </>,
       document.body,
     );
   }
