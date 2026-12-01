@@ -535,7 +535,7 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
       ) : null}
       {hidden && !drag ? (
         <button type="button" className="ph-schedule-more" onClick={() => setMore(m => !m)}>
-          {more ? "Show less" : `Show ${hidden} more`}
+          {more ? "show less" : `show ${hidden} more`}
         </button>
       ) : null}
     </div>
@@ -844,7 +844,7 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
         {hidden.length ? (
           <>
             <button type="button" className="ph-schedule-more ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
-              {more ? "Show less" : `Show ${hidden.length} more`}
+              {more ? "show less" : `show ${hidden.length} more`}
             </button>
             {more ? hidden.map(p => card(p, false)) : null}
           </>
