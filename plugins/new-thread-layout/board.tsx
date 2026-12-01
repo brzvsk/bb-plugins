@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadTitle,
   experimental_Icon as Icon,
@@ -39,18 +39,10 @@ function previewText(p: Preview | null | undefined): string {
 
 type Open = (thread: PluginSidebarThread) => void;
 
-/** A group's rows read up from the composer: its first (newest, most urgent) row goes to the bottom. */
-function up<T>(rows: readonly T[]): T[] {
-  return [...rows].reverse();
-}
-
-/** The scrolling page around the board (bb's `@container/page`). */
-function scrollerOf(el: HTMLElement | null): HTMLElement | null {
-  for (let s = el?.parentElement ?? null; s; s = s.parentElement) {
-    const overflow = getComputedStyle(s).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return s;
-  }
-  return null;
+/** Newest activity first: a working thread keeps itself near the top, a finished one stays there until read and newer work comes in. */
+function byRecency(rows: readonly BoardRow[]): BoardRow[] {
+  const at = (r: BoardRow) => Math.max(r.thread.updatedAt, r.thread.latestAttentionAt ?? 0);
+  return [...rows].sort((a, b) => at(b) - at(a));
 }
 
 function plainClick(e: React.MouseEvent): boolean {
@@ -629,7 +621,7 @@ function useScheduleCard(): { shown: boolean; toggle: () => void } {
  * context card but borderless, over the page (the lists and composer stay put); it scrolls on its own.
  */
 function ScheduleCard({ projectId }: { projectId: string | null }) {
-  const [box, setBox] = useState<{ top: number; right: number; bottom: number; composerTop: number | null } | null>(null);
+  const [box, setBox] = useState<{ top: number; right: number; bottom: number } | null>(null);
   useEffect(() => {
     let frame = 0;
     let until = 0;
@@ -637,20 +629,16 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
       frame = 0;
       const main = document.querySelector('[data-panel-id="root-compose-main-panel"]');
       const r = main?.getBoundingClientRect();
-      // It ends above the composer, which stays usable under the lists it covers.
+      // Beside the composer when there is room; on a narrow screen it starts below it.
       const composer = document.querySelector('[data-testid="root-compose-compact-composer"]')?.getBoundingClientRect();
+      const chrome = 48;
+      let top = r ? r.top + chrome + 12 : 0;
+      if (r && composer && composer.height && composer.right > r.right - 12 - 288 && composer.bottom > top) top = composer.bottom + 12;
       const next =
         r && r.width
-          ? {
-              top: Math.round(r.top),
-              right: Math.round(window.innerWidth - r.right),
-              bottom: Math.round(window.innerHeight - r.bottom),
-              composerTop: composer && composer.height ? Math.round(composer.top) : null,
-            }
+          ? { top: Math.round(top), right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.bottom) }
           : null;
-      setBox(prev =>
-        prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom && prev.composerTop === next.composerTop ? prev : next,
-      );
+      setBox(prev => (prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom ? prev : next));
       if (performance.now() < until) frame = requestAnimationFrame(measure);
     };
     const follow = () => {
@@ -671,11 +659,7 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
   return createPortal(
     <div
       className="ph-schedule-card"
-      style={{ top: `calc(${box.top}px + var(--bb-app-chrome-row-height, 2.5rem) + 0.75rem)`, right: box.right + 12, maxHeight:
-          box.composerTop !== null
-            ? `calc(${box.composerTop - box.top - 12}px - var(--bb-app-chrome-row-height, 2.5rem) - 0.75rem)`
-            : `calc(100vh - ${box.top + box.bottom}px - var(--bb-app-chrome-row-height, 2.5rem) - 1.5rem)`,
-      }}
+      style={{ top: box.top, right: box.right + 12, maxHeight: `calc(100vh - ${box.top + box.bottom + 12}px)` }}
     >
       <ScheduleList projectId={projectId} />
     </div>,
@@ -781,22 +765,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const actionKeys = useRowActionKeys();
   const automationActions = useAutomationActions(automations.refetch);
   const scheduleCard = useScheduleCard();
-  // The list reads up from the composer, so a screen opens scrolled to the bottom: on arrival, on
-  // another project, and when Last week opens or closes; older rows are a scroll up.
-  const boardRef = useRef<HTMLDivElement>(null);
-  const loaded = sidebar.status === "ready";
-  useLayoutEffect(() => {
-    const scroller = scrollerOf(boardRef.current);
-    if (!scroller) return;
-    scroller.scrollTop = scroller.scrollHeight;
-    // Second lines arrive a moment later and grow the rows.
-    const frame = requestAnimationFrame(() => (scroller.scrollTop = scroller.scrollHeight));
-    const late = setTimeout(() => (scroller.scrollTop = scroller.scrollHeight), 400);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(late);
-    };
-  }, [projectId, loaded]);
 
   // Every automation with its project: home's schedule and which threads automations drive.
   const allAutomations = experimental_useRpcQuery({
@@ -976,8 +944,9 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const rows = (list: readonly BoardRow[]) =>
     list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
   const empty = !view.pinned.length && !view.running.length && !view.inProgress.length && !view.scheduled.length;
+  const recent = byRecency([...view.running, ...view.inProgress]);
   return (
-    <div className="ph-board" data-ph-board="" ref={boardRef}>
+    <div className="ph-board" data-ph-board="">
       {crumb}
       {projectTabsRow}
       <ScheduleButton
@@ -988,25 +957,22 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
-      {/* Read from the composer up: Running nearest, Pinned above it, Idle on top; newest at the bottom of each group. */}
+      {/* Under the composer: Pinned in pin order, then every other thread newest first, like a
+          messenger; whether a thread runs, has news or waits shows in its row. */}
+      <Group label="Pinned" count={view.pinned.length} countTone={view.pinned.length > 4 ? "bad" : view.pinned.length >= 3 ? "warn" : undefined}>
+        {rows(view.pinned)}
+      </Group>
       {/* The archive is bb's own page, filtered to this project. */}
       <Group
-        label="Idle"
-        count={view.inProgress.length}
+        label="Threads"
+        count={recent.length}
         action={
           <button type="button" className="ph-archived-link" onClick={() => openArchived(overview ? null : project?.name ?? null)}>
             Archived
           </button>
         }
       >
-        {rows(up(view.inProgress))}
-      </Group>
-      {/* Pins are what you work on right now: a few is focus, many is a warning. */}
-      <Group label="Pinned" count={view.pinned.length} countTone={view.pinned.length > 4 ? "bad" : view.pinned.length >= 3 ? "warn" : undefined}>
-        {rows(view.pinned)}
-      </Group>
-      <Group label="Running" count={view.running.length}>
-        {rows(up(view.running))}
+        {rows(recent)}
       </Group>
     </div>
   );

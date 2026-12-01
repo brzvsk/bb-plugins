@@ -8,40 +8,16 @@
   letter-spacing: -0.02em;
   color: var(--foreground);
 }
-/* Project home: the list fills the screen from the bottom up, the composer stays at the bottom
-   like a thread's, and the list scrolls away under it. The heading gives way to the top-bar crumb. */
-/* bb 0.50 wraps the home in an auto-height `@container/page` div, where min-height: 100% resolves
-   to nothing; that wrapper becomes a full-height column and the home grows inside it. */
-:has(> [data-testid="root-compose-compact-home"] [data-ph-board]) {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-}
+/* Project home: the composer at the top and the threads under it, read top down. The heading gives
+   way to the top-bar crumb. */
 [data-testid="root-compose-compact-home"]:has([data-ph-board]) {
-  min-height: 100%;
-  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  padding-top: 0.5rem;
-  padding-bottom: 0;
+  padding-top: 1rem;
 }
 [data-testid="root-compose-compact-home"]:has([data-ph-board]) .ntl-heading { display: none; }
-[data-testid="root-compose-compact-home"]:has([data-ph-board]) [data-testid="plugin-homepage-sections"] {
-  order: 1;
-  flex: 1 0 auto;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  margin-top: 0;
-}
-[data-testid="root-compose-compact-home"]:has([data-ph-board]) [data-testid="root-compose-compact-composer"] {
-  order: 2;
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  padding: 0.75rem 0 1rem;
-  background: var(--background);
-}
+[data-testid="root-compose-compact-home"]:has([data-ph-board]) [data-testid="root-compose-compact-composer"] { order: 1; }
+[data-testid="root-compose-compact-home"]:has([data-ph-board]) [data-testid="plugin-homepage-sections"] { order: 2; margin-top: 1.25rem; }
 .ntl-line { margin: 0; font: inherit; overflow-wrap: anywhere; }
 .ntl-sub { color: var(--muted-foreground); }
 .ntl-project {

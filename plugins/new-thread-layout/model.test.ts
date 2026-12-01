@@ -293,8 +293,8 @@ describe("buildOverview", () => {
     ];
     const o = buildOverview(threads, automations, ["a", "b"], "home", NOW);
     expect(o.running.map(r => r.thread.id)).toEqual(["run", "kidrun"]);
-    // Idle at home is home's own threads only; the projects' idle threads stay in the projects.
-    expect(o.inProgress.map(r => r.thread.id)).toEqual(["mine"]);
+    // Of the projects' quiet threads, home shows only those with news; home's own all.
+    expect(o.inProgress.map(r => r.thread.id).sort()).toEqual(["asks", "mine", "unread"]);
     expect(o.scheduled.map(r => r.automation.name)).toEqual(["Soon", "Later", "Paused at home"]);
     const withPins = buildOverview([
       thread({ id: "p2", projectId: "a", isPinned: true, pinnedAt: 2, runtimeStatus: "active" }),

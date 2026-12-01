@@ -262,9 +262,9 @@ export function buildBoard(
 
 /**
  * The home screen: the same board as a project's. Running and Pinned come from every given project
- * plus home's own (bb's personal project); Idle is home's own threads only, since every project's
- * idle threads together are too many to read. Every shown project's next runs and home's paused
- * automations.
+ * plus home's own (bb's personal project); of the other threads, home shows its own and the
+ * projects' ones with news (unread, or asking), since every project's quiet threads together are
+ * too many to read. Every shown project's next runs and home's paused automations.
  */
 export function buildOverview(
   threads: readonly BoardThread[],
@@ -288,7 +288,9 @@ export function buildOverview(
   return {
     pinned: all(b => b.pinned).sort((a, b) => (a.thread.pinnedAt ?? 0) - (b.thread.pinnedAt ?? 0)),
     running: all(b => b.running).sort(open),
-    inProgress: homeProjectId ? boards[boards.length - 1].inProgress : [],
+    inProgress: boards.flatMap((b, i) =>
+      ids[i] === homeProjectId ? b.inProgress : b.inProgress.filter(r => r.attention || (r.thread.isUnread && !r.background)),
+    ),
     scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns)),
   };
 }
