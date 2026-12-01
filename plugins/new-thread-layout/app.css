@@ -909,5 +909,3 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-widget-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 12px; color: var(--muted-foreground); }
 .ph-widget-stats b { font-weight: 600; color: var(--foreground); }
 .ph-widget-stats [data-ph-news] b { color: var(--primary); }
-.ph-widget-settings { padding: 4px 0; font-size: 12px; color: var(--muted-foreground); text-decoration: none; }
-.ph-widget-settings:hover { color: var(--foreground); }

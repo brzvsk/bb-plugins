@@ -858,7 +858,6 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
 interface ProjectContextData {
   id: string;
   name: string;
-  settingsHref: string;
   /** The project checkout's folder and the machine it is on, from the project's threads. */
   path: string | null;
   hostId: string | null;
@@ -942,7 +941,6 @@ function ProjectContext({ data, now }: { data: ProjectContextData; now: number }
           </div>
         ) : null}
       </section>
-      <a className="ph-widget-settings" href={data.settingsHref}>Project settings</a>
     </div>
   );
 }
@@ -1339,7 +1337,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     return {
       id: project.id,
       name: project.name,
-      settingsHref: project.settingsHref,
       path: local?.environment?.isWorktree === false ? local.environment.path : null,
       hostId: local?.host?.id ?? null,
       hostName: local?.host?.name ?? null,
