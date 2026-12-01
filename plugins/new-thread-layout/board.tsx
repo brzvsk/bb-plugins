@@ -1304,10 +1304,10 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     [sidebar.threads, everyAutomationList, now, authorTurns],
   );
   const placeItem = (id: string, name: string, href: string): PlaceItem => ({ id, name, href, current: atHome ? id === personal?.id : id === projectId, ...countsOf(id) });
-  const places: PlaceItem[] = [
-    ...(personal ? [placeItem(personal.id, "Home", personal.href)] : []),
-    ...tabs.map(t => placeItem(t.id, t.name, t.href)),
-  ];
+  // The project cards at home; Home itself is the page they are on, so it has no card. The heading's
+  // menu still offers Home from inside a project.
+  const places: PlaceItem[] = tabs.map(t => placeItem(t.id, t.name, t.href));
+  const homeItem: PlaceItem | null = personal ? placeItem(personal.id, "Home", personal.href) : null;
   const hiddenPlaces: PlaceItem[] = more.filter(m => !tabs.some(t => t.id === m.id)).map(m => placeItem(m.id, m.name, m.href));
   const pick = (id: string) => (id === personal?.id ? goHome() : goProject(id));
   // In a project, the left column describes it: its checkout from the project's own threads.
@@ -1347,7 +1347,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     <div className="ph-heading">
       <h1 className="ph-heading-title">
         <MoreProjects
-          projects={[...places, ...hiddenPlaces].filter(p => !p.current).map(p => ({ id: p.id, name: p.name, href: p.href }))}
+          projects={[...(homeItem ? [homeItem] : []), ...places, ...hiddenPlaces].filter(p => !p.current).map(p => ({ id: p.id, name: p.name, href: p.href }))}
           onOpen={pick}
           label={atHome ? <span className="ph-project-name">Home</span> : placeName(project?.name ?? "")}
         />
