@@ -484,11 +484,15 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
     navigate.toThread(t.id);
   };
   const days = scheduleDays(rows, now, formatRunDay);
+  // The coming week shows; later runs and paused automations wait behind "Show N more".
+  const [more, setMore] = useState(false);
+  const hidden = days.filter(d => d.later).reduce((n, d) => n + d.rows.length, 0);
+  const shownDays = more ? days : days.filter(d => !d.later);
   if (!overview.data && !overview.error) return <div className="ph-schedule-panel"><p className="ph-empty">Loading…</p></div>;
   return (
     <div className="ph-schedule-panel">
       {days.length ? (
-        days.map(d => (
+        shownDays.map(d => (
           <section key={d.label} className="ph-group">
             <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>{d.label}</h3>
             <div className="ph-rows">
@@ -509,6 +513,11 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
       ) : (
         <EmptyNote icon={SCHEDULE_ICON} text="Nothing is scheduled yet" />
       )}
+      {hidden ? (
+        <button type="button" className="ph-schedule-more" onClick={() => setMore(m => !m)}>
+          {more ? "Show less" : `Show ${hidden} more`}
+        </button>
+      ) : null}
     </div>
   );
 }

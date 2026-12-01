@@ -360,12 +360,12 @@ describe("scheduleDays", () => {
       NOW,
       formatRunDay,
     );
-    expect(days.map(d => [d.label, d.rows.map(r => r.automation.name)])).toEqual([
-      ["New", ["Report"]],
-      ["Today", ["Soon"]],
-      ["Tomorrow", ["Night", "Tomorrow"]],
-      ["Saturday, 7 Nov", ["Next week"]],
-      ["Paused", ["Off"]],
+    expect(days.map(d => [d.label, d.rows.map(r => r.automation.name), !!d.later])).toEqual([
+      ["New", ["Report"], false],
+      ["Today", ["Soon"], false],
+      ["Tomorrow", ["Night", "Tomorrow"], false],
+      ["Saturday, 7 Nov", ["Next week"], true],
+      ["Paused", ["Off"], true],
     ]);
   });
 });

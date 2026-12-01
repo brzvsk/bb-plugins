@@ -339,6 +339,15 @@ export interface ScheduleDay {
   /** "New", "Today", "Tomorrow", a weekday, "Monday, 14 Dec", or "Paused". */
   label: string;
   rows: ScheduledRow[];
+  /** Past the coming week (runs 7+ days ahead) or paused: behind "Show N more". */
+  later?: boolean;
+}
+
+/** Calendar days from today to `at`: 0 today, 1 tomorrow. */
+function daysAhead(at: number, now: number): number {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(at).setHours(0, 0, 0, 0) - today.getTime()) / (24 * 60 * 60 * 1000));
 }
 
 /**
@@ -347,16 +356,16 @@ export interface ScheduleDay {
  */
 export function scheduleDays(rows: readonly ScheduledRow[], now: number, dayLabel: (at: number, now: number) => string): ScheduleDay[] {
   const days: ScheduleDay[] = [];
-  const push = (label: string, row: ScheduledRow) => {
+  const push = (label: string, row: ScheduledRow, later = false) => {
     const last = days[days.length - 1];
     if (last?.label === label) last.rows.push(row);
-    else days.push({ label, rows: [row] });
+    else days.push({ label, rows: [row], ...(later ? { later } : {}) });
   };
   for (const r of rows.filter(r => r.news)) push("New", r);
   const rest = rows.filter(r => !r.news);
   const upcoming = rest.filter(r => r.automation.enabled !== false && r.automation.nextRunAt != null && r.automation.nextRunAt >= now);
   upcoming.sort((a, b) => (a.automation.nextRunAt ?? 0) - (b.automation.nextRunAt ?? 0));
-  for (const r of upcoming) push(dayLabel(r.automation.nextRunAt!, now), r);
-  for (const r of rest.filter(r => !upcoming.includes(r))) push("Paused", r);
+  for (const r of upcoming) push(dayLabel(r.automation.nextRunAt!, now), r, daysAhead(r.automation.nextRunAt!, now) >= 7);
+  for (const r of rest.filter(r => !upcoming.includes(r))) push("Paused", r, true);
   return days;
 }
