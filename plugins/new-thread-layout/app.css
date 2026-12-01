@@ -844,6 +844,8 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-schedule-panel .ph-day-group[data-ph-empty] .ph-day { padding-top: 8px; opacity: 0.5; }
 .ph-schedule-panel > .ph-day-group[data-ph-empty]:first-child .ph-day { padding-top: 0; }
 .ph-schedule-panel .ph-day-group[data-ph-empty] .ph-rows:empty { display: none; }
+.ph-day-date { margin-left: 6px; font-weight: 400; color: var(--muted-foreground); }
+.ph-day-nothing { margin-left: 8px; font-weight: 400; color: var(--muted-foreground); }
 .ph-schedule-panel .ph-auto-row { padding-left: 0; padding-right: 0; }
 .ph-schedule-panel .ph-auto-row:not([data-ph-unread]) { opacity: 0.6; }
 

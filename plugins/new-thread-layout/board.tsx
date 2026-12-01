@@ -449,7 +449,7 @@ function DropPreview({ day, item, now }: { day: string; item: Exclude<DragItem, 
 }
 
 /** The schedule as all seven coming days from today, empty ones too (news first): the week stays in view, and each day is a drop target. */
-function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: number): (ScheduleDay & { date?: string })[] {
+function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: number): (ScheduleDay & { date?: string; dayOfMonth?: string })[] {
   const news = scheduled.filter(d => d.label === "New");
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
@@ -458,7 +458,9 @@ function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: 
     d.setDate(start.getDate() + i);
     const date = isoDay(d);
     const dayRows = rows.filter(r => !r.news && r.automation.enabled !== false && r.automation.nextRunAt != null && r.automation.nextRunAt >= now && isoDay(new Date(r.automation.nextRunAt)) === date);
-    return { label: formatRunDay(d.getTime() + 12 * 60 * 60 * 1000, now), rows: dayRows, date };
+    // The day of the month after the weekday; the month on the first day and where a new one starts.
+    const month = i === 0 || d.getDate() === 1 ? ` ${d.toLocaleString("en-GB", { month: "short" })}` : "";
+    return { label: formatRunDay(d.getTime() + 12 * 60 * 60 * 1000, now), rows: dayRows, date, dayOfMonth: `${d.getDate()}${month}` };
   });
   return [...news, ...week];
 }
@@ -507,9 +509,13 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
   return (
     <div className="ph-schedule-panel" ref={panelRef}>
       {rows.length ? (
-        (shownDays as (ScheduleDay & { date?: string })[]).map(d => (
+        (shownDays as (ScheduleDay & { date?: string; dayOfMonth?: string })[]).map(d => (
           <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.rows.length || undefined}>
-            <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>{d.label}</h3>
+            <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>
+              {d.label}
+              {d.dayOfMonth ? <span className="ph-day-date">{d.dayOfMonth}</span> : null}
+              {d.date && !d.rows.length ? <span className="ph-day-nothing">nothing left</span> : null}
+            </h3>
             <div className="ph-rows">
               {drag && d.date && drag.over === `day:${d.date}` && drag.item.kind !== "project" ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
               {d.rows.map(r => (
