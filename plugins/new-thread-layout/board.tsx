@@ -1051,7 +1051,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
         <>
           <RestTabs
             label="Recent"
-            count={overview.needsYou.length + overview.recent.length + board.running.length + board.inProgress.length}
+            count={overview.recent.length + board.running.length + board.inProgress.length}
             lastWeek={lastWeek}
             onLastWeek={setLastWeek}
             done={done}
@@ -1063,9 +1063,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
             <Group label="Continue where you left off" count={overview.recent.length}>
               {up(overview.recent).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
             </Group>
-            <Group label="Waiting for you" count={overview.needsYou.length}>
-              {up(overview.needsYou).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
-            </Group>
           </RestTabs>
           {/* Pins are what you work on right now: a few is focus, many is a warning. */}
           <Group
@@ -1075,6 +1072,10 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
             countTone={overview.pinned.length > 4 ? "bad" : overview.pinned.length >= 3 ? "warn" : undefined}
           >
             {overview.pinned.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
+          </Group>
+          {/* Threads asking for the author stay in view whatever the top shows, right above the running work. */}
+          <Group label="Waiting for you" count={overview.needsYou.length}>
+            {up(overview.needsYou).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
           </Group>
           <Group label="Running now" count={overview.running.length}>
             {up(overview.running).map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={projectLabel(r.thread.projectId)} />)}
