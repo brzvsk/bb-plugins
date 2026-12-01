@@ -16,41 +16,41 @@ const q = (sel) => page.evaluate(s => !!document.querySelector(s), sel);
 await page.goto(base + "/", { waitUntil: "domcontentloaded" });
 await wait(6000);
 
-// Home: bb's personal project selected through the plugin's own Home link.
-check("top bar crumb (useComposeTopBar)", await q(".ph-topbar .ph-crumb-row .ph-home"));
-await page.evaluate(() => document.querySelector(".ph-topbar .ph-home")?.click());
+// Home: bb's personal project selected through the Home tab in the top bar.
+check("project tabs in the top bar (useComposeTopBar)", await q(".ph-topbar .ph-crumb-row .ph-projects .ph-project-tab"));
+await page.evaluate(() => document.querySelector(".ph-topbar .ph-project-tab")?.click());
 await wait(3000);
 const home = await page.evaluate(() => {
   const picker = document.querySelector('[data-testid="root-compose-compact-composer"] [data-promptbox-project-control]');
   return {
     board: !!document.querySelector("[data-ph-board]"),
-    homeLabel: document.querySelector(".ph-topbar .ph-home")?.textContent?.trim() ?? "",
+    homeLabel: document.querySelector(".ph-topbar .ph-project-tab[aria-current]")?.textContent?.trim() ?? "",
     picker: !!picker,
-    pickerHidden: picker ? getComputedStyle(picker).display === "none" : false,
-    chips: [...document.querySelectorAll(".ph-projects .ph-project-tab")].map(c => c.textContent.trim()),
+    chips: [...document.querySelectorAll(".ph-topbar .ph-project-tab")].map(c => c.textContent.trim()),
     groups: [...document.querySelectorAll(".ph-board .ph-group-title")].map(g => g.textContent.trim()).slice(0, 8),
     archivedLink: !!document.querySelector(".ph-archived-link"),
     scheduleCard: !!document.querySelector(".ph-schedule-card"),
   };
 });
 check("home board (homepageSection)", home.board);
-check("home label reads Home", home.homeLabel.startsWith("Home"), home.homeLabel);
+check("Home tab pressed at home", home.homeLabel.startsWith("Home"), home.homeLabel);
 check("composer project picker found ([data-promptbox-project-control])", home.picker);
-check("picker hidden at home (:has rule)", home.pickerHidden);
-check("Home + project chips under the composer", home.chips[0] === "Home" && home.chips.length > 1, home.chips.join(" | "));
+check("Home + project tabs in the top bar", home.chips[0] === "Home" && home.chips.length > 1, home.chips.join(" | "));
 check("Archived link in Idle's heading (opens /settings/archived)", home.archivedLink);
-check("schedule button beside the right-panel toggle (aria-keyshortcuts Meta+J)", await q(".ph-schedule-button"));
+check("schedule button left of Home", await q(".ph-crumb-row > .ph-schedule-button"));
 // The schedule card may have been hidden by the author; show it through the button, then restore.
 if (!home.scheduleCard) {
   await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
   await wait(800);
 }
-check("schedule card beside the column ([data-panel-id=root-compose-main-panel])", await q(".ph-schedule-card .ph-schedule-panel"));
+// The card hides while bb's left sidebar is open (its ⌘\\ toggle's aria-expanded).
+const sidebarOpen = await page.evaluate(() => [...document.querySelectorAll("button[aria-keyshortcuts]")].some(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? "") && b.getAttribute("aria-expanded") === "true"));
+check("schedule card on the left, hidden while the sidebar is open", sidebarOpen ? !(await q(".ph-schedule-card")) : await q(".ph-schedule-card .ph-schedule-panel"), sidebarOpen ? "sidebar open: hidden" : "shown");
 if (!home.scheduleCard) await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
 
 // Into a project in place: the board stays mounted (no bb skeleton) and bb's own row returns.
 const switched = await page.evaluate(async () => {
-  const chip = [...document.querySelectorAll(".ph-projects .ph-project-tab")].find(c => !c.hasAttribute("aria-current"));
+  const chip = [...document.querySelectorAll(".ph-topbar .ph-project-tab")].find(c => !c.hasAttribute("aria-current"));
   if (!chip) return { error: "no project chip" };
   const name = chip.textContent.trim();
   chip.click();
@@ -64,15 +64,15 @@ const switched = await page.evaluate(async () => {
   return {
     name,
     lostBoard,
-    crumb: document.querySelector(".ph-topbar .ph-crumb-name")?.textContent?.trim() ?? "",
+    crumb: document.querySelector(".ph-topbar .ph-project-tab[aria-current]")?.textContent?.trim() ?? "",
     pickerShown: picker ? getComputedStyle(picker).display !== "none" : false,
-    chips: document.querySelectorAll(".ph-projects .ph-project-tab").length,
+    chips: document.querySelectorAll(".ph-topbar .ph-project-tab").length,
     rows: document.querySelectorAll("a.ph-row").length,
   };
 });
 check("project switch in place (composer.setSelection)", !switched.error && !switched.lostBoard, JSON.stringify(switched));
-check("project crumb in top bar", !!switched.crumb, switched.crumb);
-check("bb's own project row back in a project", switched.pickerShown && switched.chips === 0);
+check("project tab pressed in top bar", !!switched.crumb && switched.crumb === switched.name, switched.crumb);
+check("bb's own project row under the composer", switched.pickerShown && switched.chips > 1);
 
 // A thread page: the overlay's header crumb (app-page-header-content-row) leads back without a skeleton.
 const threadHref = await page.evaluate(() => document.querySelector("a.ph-row")?.getAttribute("href") ?? null);

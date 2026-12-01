@@ -424,9 +424,7 @@ a.ph-row[data-ph-loud],
 
 /* Home: the projects as tabs after the home icon, in the thread list's order. Quiet unless
    something unread or waiting is in them. */
-/* At home: Home and the projects in the row under the composer, in place of bb's "No project" picker. */
-:has(> .ph-projects-holder) > [data-promptbox-project-control] { display: none; }
-.ph-projects-holder { display: flex; min-width: 0; flex: 1; }
+/* Home and the projects as tabs in the top bar, after the schedule button. */
 .ph-projects {
   display: flex;
   align-items: center;
@@ -451,10 +449,10 @@ a.ph-row[data-ph-loud],
   align-items: center;
   gap: 4px;
   flex: none;
-  height: 32px;
-  padding: 0 4px;
+  height: 24px;
+  padding: 0 6px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   /* Regular weight, like the row in a started thread: the projects' capitals already speak loud. */
   font-weight: 400;
   line-height: 1.25;
@@ -469,7 +467,8 @@ a.ph-row[data-ph-loud],
   color: var(--foreground);
   background: var(--state-active, color-mix(in oklab, var(--foreground) 10%, transparent));
 }
-.ph-project-home { width: 16px; height: 16px; }
+.ph-project-home { width: 15px; height: 15px; }
+.ph-crumb-row .ph-projects { min-width: 0; flex: 1; }
 
 /* Home overview: the thread's project, muted, before its title. */
 .ph-row-project { color: var(--muted-foreground); font-weight: 400; }

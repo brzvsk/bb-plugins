@@ -26,7 +26,7 @@ import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, 
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
-import { HomeLink, frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
+import { frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
 import { attachSwipeBack } from "./swipe";
 import { rememberOrigin } from "./origin";
 import { PinToggle, ThreadRowActions, actionTarget, useProjectArrangement, useRowActionKeys } from "./actions";
@@ -598,28 +598,6 @@ function MoreProjects({ projects, onOpen }: { projects: { id: string; name: stri
  * a holder right after that picker, which CSS hides while the holder is there. bb re-renders the
  * row freely, so the holder is put back whenever it falls out.
  */
-function useComposerFooterHolder(frame: Element | null): HTMLElement | null {
-  const [holder, setHolder] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!frame) return;
-    const el = document.createElement("div");
-    el.className = "ph-projects-holder";
-    const place = () => {
-      const picker = frame.querySelector('[data-testid="root-compose-compact-composer"] [data-promptbox-project-control]');
-      if (picker && picker.nextElementSibling !== el) picker.after(el);
-    };
-    place();
-    setHolder(el);
-    const observer = new MutationObserver(place);
-    observer.observe(frame, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      el.remove();
-      setHolder(null);
-    };
-  }, [frame]);
-  return holder;
-}
 
 
 function Group({ label, hint, count, countTone, action, drop, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; action?: ReactNode; drop?: string; children: ReactNode }) {
@@ -956,10 +934,14 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
 
   // At home the top bar lists the projects, like tabs, in the thread list's order.
   const arrangement = useProjectArrangement(projectId);
-  const tabs = useMemo(
-    () => (atHome ? projectTabs(sidebar.projects, sidebar.threads, arrangement.order, arrangement.hidden) : []),
-    [atHome, sidebar.projects, sidebar.threads, arrangement.order, arrangement.hidden],
-  );
+  // The top bar lists the projects as tabs, in the thread list's order, at home and in every project;
+  // a project hidden in the thread list still gets its tab while it is the one in view.
+  const tabs = useMemo(() => {
+    const listed = projectTabs(sidebar.projects, sidebar.threads, arrangement.order, arrangement.hidden);
+    if (atHome || !projectId || listed.some(t => t.id === projectId)) return listed;
+    const current = projectTabs(sidebar.projects, sidebar.threads, [`project:${projectId}`], []).find(t => t.id === projectId);
+    return current ? [...listed, current] : listed;
+  }, [atHome, projectId, sidebar.projects, sidebar.threads, arrangement.order, arrangement.hidden]);
   // Home overview: what is live across every project, those hidden in the thread list included
   // (hiding a project there only takes it off the chips), and every project's schedule.
   const overview = useMemo(
@@ -1003,74 +985,62 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     return () => frame.removeAttribute("data-ph-home");
   }, [topBar, atHome]);
 
-  // At home the projects sit right above the composer, within thumb's reach of a new message.
-  const tabsHolder = useComposerFooterHolder(atHome ? frameOf(topBar) : null);
-  const more = useMemo(
-    () => (atHome ? hiddenProjects(sidebar.projects, arrangement.hidden) : []),
-    [atHome, sidebar.projects, arrangement.hidden],
+  const more = useMemo(() => hiddenProjects(sidebar.projects, arrangement.hidden), [sidebar.projects, arrangement.hidden]);
+  // Home and the projects as tabs in the top bar; the one in view is pressed.
+  const projectsNav = (
+    <span className="ph-projects" role="navigation" aria-label="Projects">
+      <span className="ph-projects-scroll">
+        <a
+          className="ph-project-tab"
+          href={personal?.href ?? "/"}
+          aria-current={atHome ? "page" : undefined}
+          title="Home: every project at once, threads without a project"
+          onClick={e => {
+            if (!plainClick(e)) return;
+            e.preventDefault();
+            goHome();
+          }}
+        >
+          <Icon name="Home" className="ph-project-home" aria-hidden />
+          <span className="ph-project-name">Home</span>
+        </a>
+        {tabs.map(tab => (
+          <a
+            key={tab.id}
+            className="ph-project-tab"
+            href={tab.href}
+            aria-current={tab.id === projectId && !atHome ? "page" : undefined}
+            data-ph-unread={tab.unread || undefined}
+            data-ph-attention={tab.attention || undefined}
+            title={[tab.name, tab.attention ? "needs you" : null, tab.running ? "working" : null, tab.unread ? "unread" : null].filter(Boolean).join(" · ")}
+            onClick={e => {
+              if (!plainClick(e)) return;
+              e.preventDefault();
+              goProject(tab.id);
+            }}
+          >
+            {(() => {
+              // A leading emoji stays out of the shimmer, which would paint it as a grey box.
+              const m = /^(\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f]*\s*)/u.exec(tab.name);
+              return (
+                <>
+                  {m ? <span className="ph-project-emoji">{m[1].trim()}</span> : null}
+                  <span className="ph-project-name">{m ? tab.name.slice(m[1].length) : tab.name}</span>
+                </>
+              );
+            })()}
+          </a>
+        ))}
+      </span>
+      <MoreProjects projects={more} onOpen={goProject} />
+    </span>
   );
-  const projectTabsRow =
-    atHome && tabs.length && tabsHolder
-      ? createPortal(
-            <span className="ph-projects" role="navigation" aria-label="Projects">
-              <span className="ph-projects-scroll">
-              <a className="ph-project-tab" href={personal?.href ?? "/"} aria-current="page" title="Home: every project at once, threads without a project" onClick={e => plainClick(e) && e.preventDefault()}>
-                <Icon name="Home" className="ph-project-home" aria-hidden />
-                <span className="ph-project-name">Home</span>
-              </a>
-              {tabs.map(tab => (
-                <a
-                  key={tab.id}
-                  className="ph-project-tab"
-                  href={tab.href}
-                  data-ph-unread={tab.unread || undefined}
-                  data-ph-attention={tab.attention || undefined}
-                  title={[tab.name, tab.attention ? "needs you" : null, tab.running ? "working" : null, tab.unread ? "unread" : null].filter(Boolean).join(" · ")}
-                  onClick={e => {
-                    if (!plainClick(e)) return;
-                    e.preventDefault();
-                    goProject(tab.id);
-                  }}
-                >
-                  {(() => {
-                    // A leading emoji stays out of the shimmer, which would paint it as a grey box.
-                    const m = /^(\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f]*\s*)/u.exec(tab.name);
-                    return (
-                      <>
-                        {m ? <span className="ph-project-emoji">{m[1].trim()}</span> : null}
-                        <span className="ph-project-name">{m ? tab.name.slice(m[1].length) : tab.name}</span>
-                      </>
-                    );
-                  })()}
-                </a>
-              ))}
-              </span>
-              <MoreProjects projects={more} onOpen={goProject} />
-            </span>,
-          tabsHolder,
-        )
-      : null;
 
   const crumb = topBar
     ? createPortal(
         <span className="ph-crumb-row">
           <ScheduleButton shown={scheduleCard.shown} news={view?.scheduled.filter(r => r.news).length ?? 0} onToggle={scheduleCard.toggle} />
-          <HomeLink current={atHome} onHome={goHome} />
-
-          {project && !atHome ? (
-            <a
-              className="ph-crumb ph-crumb-link"
-              href={project.href}
-              title={`Open ${project.name}`}
-              onClick={e => {
-                if (!plainClick(e)) return;
-                e.preventDefault();
-                goProject(project.id);
-              }}
-            >
-              <span className="ph-crumb-name">{project.name}</span>
-            </a>
-          ) : null}
+          {projectsNav}
         </span>,
         topBar,
       )
@@ -1085,7 +1055,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   return (
     <div className="ph-board" data-ph-board="">
       {crumb}
-      {projectTabsRow}
       {scheduleCard.shown ? <ScheduleCard projectId={projectId} /> : null}
       <DragGhost />
       <PinDropLine />
