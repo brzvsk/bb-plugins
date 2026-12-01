@@ -787,7 +787,7 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
           Home
         </button>
         <aside className="ph-side ph-places ph-project-context" aria-label="Project" style={style}>
-          <ProjectContext data={project} now={now} />
+          <ProjectContext data={project} />
         </aside>
       </>,
       document.body,
@@ -864,9 +864,6 @@ interface ProjectContextData {
   hostName: string | null;
   /** Threads working in their own worktree right now. */
   worktrees: number;
-  counts: PlaceItem;
-  threads: number;
-  pinned: number;
 }
 
 /** "/Users/x/projects/creators_crm" → "~/projects/creators_crm". */
@@ -876,13 +873,12 @@ const shortPath = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
  * Widgets about the project in view: where it lives (folder, machine), the state of its checkout
  * (branch, uncommitted changes, a merge or rebase in progress, worktrees at work), and its activity.
  */
-function ProjectContext({ data, now }: { data: ProjectContextData; now: number }) {
+function ProjectContext({ data }: { data: ProjectContextData }) {
   const checkout = experimental_useCheckoutState({ hostId: data.hostId, projectId: data.id });
   const { emoji, text } = splitPlaceName(data.name);
   // A merge, rebase or the like left half done in the checkout.
   const op = checkout.operation as { kind?: string; hasConflicts?: boolean } | null | undefined;
   const operation = op?.kind && op.kind !== "none" ? `${op.kind[0].toUpperCase()}${op.kind.slice(1)}${op.hasConflicts ? " with conflicts" : ""}` : null;
-  const c = data.counts;
   return (
     <div className="ph-widgets">
       <section className="ph-widget">
@@ -925,21 +921,6 @@ function ProjectContext({ data, now }: { data: ProjectContextData; now: number }
             ) : null}
           </>
         )}
-      </section>
-      <section className="ph-widget">
-        <div className="ph-widget-label">Activity</div>
-        <div className="ph-widget-stats">
-          <span><b>{c.running}</b> running</span>
-          <span data-ph-news={c.news || undefined}><b>{c.news}</b> new</span>
-          <span><b>{data.pinned}</b> pinned</span>
-          <span><b>{data.threads}</b> open</span>
-        </div>
-        {c.latest ? (
-          <div className="ph-widget-line ph-widget-muted">
-            <span className="ph-widget-text">Last: {c.latest.title}</span>
-            <span className="ph-place-latest-at">{formatStamp(c.latest.at, now)}</span>
-          </div>
-        ) : null}
       </section>
     </div>
   );
@@ -1333,7 +1314,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     if (atHome || !project) return null;
     const mine = sidebar.threads.filter(t => t.projectId === project.id && !t.isArchived);
     const local = mine.find(t => t.environment?.path && t.environment.isWorktree === false) ?? mine.find(t => t.environment?.path);
-    const b = view;
     return {
       id: project.id,
       name: project.name,
@@ -1341,9 +1321,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       hostId: local?.host?.id ?? null,
       hostName: local?.host?.name ?? null,
       worktrees: mine.filter(t => t.environment?.isWorktree && WORKING.has(t.runtimeStatus)).length,
-      counts: placeItem(project.id, project.name, project.href),
-      threads: b ? b.running.length + b.inProgress.length : 0,
-      pinned: b ? b.pinned.length : 0,
     };
   })();
 
