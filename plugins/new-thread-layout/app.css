@@ -890,3 +890,23 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-place-latest-at { flex: none; font-variant-numeric: tabular-nums; }
 .ph-place-next { font-size: 12px; color: var(--muted-foreground); opacity: 0.8; }
 .ph-places .ph-place-more { margin-top: 0; padding: 4px 0; }
+
+/* In a project the left column is about it: back to Home, then widgets. */
+.ph-back { gap: 6px; }
+.ph-back-icon { width: 14px; height: 14px; }
+.ph-widgets { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ph-widget { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.ph-widget-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--foreground); }
+.ph-widget-label { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+.ph-widget-line { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--foreground); }
+.ph-widget-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph-widget-icon { flex: none; width: 13px; height: 13px; color: var(--muted-foreground); }
+.ph-widget-muted { color: var(--muted-foreground); }
+.ph-widget-warn { color: #d97706; }
+.ph-widget-flag { flex: none; font-size: 11px; color: #d97706; }
+.ph-widget-ok { flex: none; font-size: 11px; color: var(--muted-foreground); }
+.ph-widget-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 12px; color: var(--muted-foreground); }
+.ph-widget-stats b { font-weight: 600; color: var(--foreground); }
+.ph-widget-stats [data-ph-news] b { color: var(--primary); }
+.ph-widget-settings { padding: 4px 0; font-size: 12px; color: var(--muted-foreground); text-decoration: none; }
+.ph-widget-settings:hover { color: var(--foreground); }

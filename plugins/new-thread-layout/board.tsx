@@ -9,6 +9,7 @@ import {
   experimental_useRpcMutation,
   experimental_useThreadActions,
   experimental_useAppPanel,
+  experimental_useCheckoutState,
   experimental_usePanelTabs,
   experimental_useRpcQuery,
   experimental_useSidebarThreads,
@@ -775,12 +776,33 @@ const PROJECTS_FOLDED = "ph-projects-folded";
  * in place. Shown when the screen has room beside the centered column and bb's left sidebar (the
  * other way to navigate) is closed.
  */
-function ProjectsColumn({ places, hidden, onPick, now }: { places: PlaceItem[]; hidden: PlaceItem[]; onPick: (id: string) => void; now: number }) {
+function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
+  places: PlaceItem[];
+  hidden: PlaceItem[];
+  onPick: (id: string) => void;
+  now: number;
+  /** In a project, the column is about that project: back to Home, then its context. */
+  project: ProjectContextData | null;
+  onHome: () => void;
+}) {
   const box = usePanelBox();
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState(() => !localStorage.getItem(PROJECTS_FOLDED));
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
   const top = box.top + CONTENT_TOP;
+  const style = { top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
+  if (project) {
+    return createPortal(
+      <aside className="ph-side ph-places ph-project-context" aria-label="Project" style={style}>
+        <button type="button" className="ph-side-title ph-back" onClick={onHome}>
+          <Icon name="ArrowLeft" className="ph-back-icon" aria-hidden />
+          Home
+        </button>
+        <ProjectContext data={project} now={now} />
+      </aside>,
+      document.body,
+    );
+  }
   const toggle = () =>
     setOpen(o => {
       if (o) localStorage.setItem(PROJECTS_FOLDED, "1");
@@ -829,7 +851,7 @@ function ProjectsColumn({ places, hidden, onPick, now }: { places: PlaceItem[]; 
     );
   };
   return createPortal(
-    <nav className="ph-side ph-places" aria-label="Projects" style={{ top, left: box.left + SIDE_GAP, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
+    <nav className="ph-side ph-places" aria-label="Projects" style={style}>
       <button type="button" className="ph-side-title" aria-expanded={open} onClick={toggle}>
         Projects
         {!open && busy ? <span className="ph-side-news">{busy} active</span> : null}
@@ -850,6 +872,98 @@ function ProjectsColumn({ places, hidden, onPick, now }: { places: PlaceItem[]; 
       ) : null}
     </nav>,
     document.body,
+  );
+}
+
+interface ProjectContextData {
+  id: string;
+  name: string;
+  settingsHref: string;
+  /** The project checkout's folder and the machine it is on, from the project's threads. */
+  path: string | null;
+  hostId: string | null;
+  hostName: string | null;
+  /** Threads working in their own worktree right now. */
+  worktrees: number;
+  counts: PlaceItem;
+  threads: number;
+  pinned: number;
+}
+
+/** "/Users/x/projects/creators_crm" → "~/projects/creators_crm". */
+const shortPath = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
+
+/**
+ * Widgets about the project in view: where it lives (folder, machine), the state of its checkout
+ * (branch, uncommitted changes, a merge or rebase in progress, worktrees at work), and its activity.
+ */
+function ProjectContext({ data, now }: { data: ProjectContextData; now: number }) {
+  const checkout = experimental_useCheckoutState({ hostId: data.hostId, projectId: data.id });
+  const { emoji, text } = splitPlaceName(data.name);
+  // A merge, rebase or the like left half done in the checkout.
+  const op = checkout.operation as { kind?: string; hasConflicts?: boolean } | null | undefined;
+  const operation = op?.kind && op.kind !== "none" ? `${op.kind[0].toUpperCase()}${op.kind.slice(1)}${op.hasConflicts ? " with conflicts" : ""}` : null;
+  const c = data.counts;
+  return (
+    <div className="ph-widgets">
+      <section className="ph-widget">
+        <div className="ph-widget-title">
+          {emoji ? <span className="ph-place-emoji">{emoji}</span> : null}
+          {text}
+        </div>
+        {data.path ? (
+          <div className="ph-widget-line" title={data.path}>
+            <Icon name="Folder" className="ph-widget-icon" aria-hidden />
+            <span className="ph-widget-text">{shortPath(data.path)}</span>
+          </div>
+        ) : null}
+        {data.hostName ? (
+          <div className="ph-widget-line">
+            {/* Lucide laptop; bb's icon set has none. */}
+            <svg className="ph-widget-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16" />
+            </svg>
+            <span className="ph-widget-text">{data.hostName}</span>
+          </div>
+        ) : null}
+      </section>
+      <section className="ph-widget">
+        <div className="ph-widget-label">Checkout</div>
+        {checkout.isGit === false ? (
+          <div className="ph-widget-line ph-widget-muted">Not a git repository</div>
+        ) : (
+          <>
+            <div className="ph-widget-line">
+              <Icon name="GitBranch" className="ph-widget-icon" aria-hidden />
+              <span className="ph-widget-text">{checkout.detached ? "Detached HEAD" : checkout.currentBranch ?? "…"}</span>
+              {checkout.dirty ? <span className="ph-widget-flag" title="Uncommitted changes">changes</span> : <span className="ph-widget-ok">clean</span>}
+            </div>
+            {operation ? <div className="ph-widget-line ph-widget-warn">{operation} in progress</div> : null}
+            {data.worktrees ? (
+              <div className="ph-widget-line ph-widget-muted">
+                {data.worktrees} thread{data.worktrees === 1 ? "" : "s"} in worktrees
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
+      <section className="ph-widget">
+        <div className="ph-widget-label">Activity</div>
+        <div className="ph-widget-stats">
+          <span><b>{c.running}</b> running</span>
+          <span data-ph-news={c.news || undefined}><b>{c.news}</b> new</span>
+          <span><b>{data.pinned}</b> pinned</span>
+          <span><b>{data.threads}</b> open</span>
+        </div>
+        {c.latest ? (
+          <div className="ph-widget-line ph-widget-muted">
+            <span className="ph-widget-text">Last: {c.latest.title}</span>
+            <span className="ph-place-latest-at">{formatStamp(c.latest.at, now)}</span>
+          </div>
+        ) : null}
+      </section>
+      <a className="ph-widget-settings" href={data.settingsHref}>Project settings</a>
+    </div>
   );
 }
 
@@ -1196,6 +1310,25 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   ];
   const hiddenPlaces: PlaceItem[] = more.filter(m => !tabs.some(t => t.id === m.id)).map(m => placeItem(m.id, m.name, m.href));
   const pick = (id: string) => (id === personal?.id ? goHome() : goProject(id));
+  // In a project, the left column describes it: its checkout from the project's own threads.
+  const projectContext: ProjectContextData | null = (() => {
+    if (atHome || !project) return null;
+    const mine = sidebar.threads.filter(t => t.projectId === project.id && !t.isArchived);
+    const local = mine.find(t => t.environment?.path && t.environment.isWorktree === false) ?? mine.find(t => t.environment?.path);
+    const b = view;
+    return {
+      id: project.id,
+      name: project.name,
+      settingsHref: project.settingsHref,
+      path: local?.environment?.isWorktree === false ? local.environment.path : null,
+      hostId: local?.host?.id ?? null,
+      hostName: local?.host?.name ?? null,
+      worktrees: mine.filter(t => t.environment?.isWorktree && WORKING.has(t.runtimeStatus)).length,
+      counts: placeItem(project.id, project.name, project.href),
+      threads: b ? b.running.length + b.inProgress.length : 0,
+      pinned: b ? b.pinned.length : 0,
+    };
+  })();
 
   // The heading over the composer: the place in view (its name lists the other places to switch
   // to), and one quiet line of what is going on in it.
@@ -1241,7 +1374,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       {crumb}
       {headingHolder ? createPortal(heading, headingHolder) : null}
       <ScheduleCard projectId={projectId} open={scheduleCard.shown} onToggle={scheduleCard.toggle} news={view.scheduled.filter(r => r.news).length} />
-      <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} now={now} />
+      <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} now={now} project={projectContext} onHome={goHome} />
       <DragGhost />
       <PinDropLine />
       <DropToast />
