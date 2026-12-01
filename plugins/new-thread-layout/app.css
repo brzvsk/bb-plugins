@@ -325,9 +325,12 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
   font: inherit;
   font-size: 12px;
   color: var(--muted-foreground);
+  /* Quiet like the dimmed schedule lines (this theme's muted text is close to the foreground). */
+  opacity: 0.5;
   cursor: pointer;
+  transition: opacity 120ms;
 }
-.ph-schedule-more:hover { color: var(--foreground); background: var(--state-hover, color-mix(in oklab, var(--foreground) 6%, transparent)); }
+.ph-schedule-more:hover { opacity: 0.8; }
 .ph-schedule-panel .ph-day { padding: 0.75rem 0.5rem 0.25rem; }
 .ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 0.125rem; }
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
