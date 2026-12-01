@@ -293,8 +293,8 @@ describe("buildOverview", () => {
     ];
     const o = buildOverview(threads, automations, ["a", "b"], "home", NOW);
     expect(o.running.map(r => r.thread.id)).toEqual(["run", "kidrun"]);
-    // Asking threads first, then by recency; home's own threads among them.
-    expect(o.inProgress.map(r => r.thread.id)).toEqual(["asks", "unread", "mine", "quiet"]);
+    // Idle at home is home's own threads only; the projects' idle threads stay in the projects.
+    expect(o.inProgress.map(r => r.thread.id)).toEqual(["mine"]);
     expect(o.scheduled.map(r => r.automation.name)).toEqual(["Soon", "Later", "Paused at home"]);
     const withPins = buildOverview([
       thread({ id: "p2", projectId: "a", isPinned: true, pinnedAt: 2, runtimeStatus: "active" }),
@@ -304,14 +304,13 @@ describe("buildOverview", () => {
     expect(withPins.pinned.map(r => r.thread.id)).toEqual(["p1", "p2"]);
     expect(withPins.running).toEqual([]);
     // An automation's own thread stays under Scheduled; after a one-off run it is back in Idle.
-    const ov = buildOverview(
+    const ov = buildBoard(
       [thread({ id: "bound", projectId: "a", isUnread: true }), thread({ id: "ran", projectId: "a", isUnread: true })],
       [
         { id: "q", projectId: "a", name: "Daily", enabled: true, nextRunAt: NOW + H, execution: { targetThreadId: "bound" } },
         { id: "s", projectId: "a", name: "Ran", enabled: false, nextRunAt: null, lastRunAt: NOW - H, execution: { targetThreadId: "ran" }, trigger: { triggerType: "once" } },
       ],
-      ["a"],
-      null,
+      "a",
       NOW,
     );
     expect(ov.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
