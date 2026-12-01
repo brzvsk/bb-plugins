@@ -228,8 +228,19 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
 }
 .ph-tab-empty svg { width: 20px; height: 20px; }
 .ph-tabs { display: flex; align-items: baseline; gap: 0.25rem; margin-bottom: 0.125rem; }
-/* Idle / Last week stay reachable at the top while a long archive scrolls under them. */
-.ph-rest > .ph-tabs { position: sticky; top: 0; z-index: 1; padding: 0.25rem 0; background: var(--background); }
+/* "Archived" at the end of Idle's heading: a quiet link to bb's archived threads. */
+.ph-archived-link {
+  margin-left: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  opacity: 0.6;
+  cursor: pointer;
+}
+.ph-archived-link:hover { opacity: 1; }
 .ph-tab {
   margin: 0;
   border: 0;

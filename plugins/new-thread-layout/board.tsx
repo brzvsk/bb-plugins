@@ -21,8 +21,8 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
-import { formatArchivedDay, formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, DONE_WINDOW_MS, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { formatNextRun, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
+import { buildBoard, buildOverview, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { HomeLink, frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
 import { attachSwipeBack } from "./swipe";
@@ -203,18 +203,6 @@ function ScheduleThreadActions({ thread }: { thread: PluginSidebarThread }) {
   );
 }
 
-/** Archived rows grouped under day headings, oldest first: the list reads up from the composer. */
-function byDay(rows: readonly BoardRow[], now: number): [string, BoardRow[]][] {
-  const groups = new Map<string, BoardRow[]>();
-  for (const r of [...rows].reverse()) {
-    const day = formatArchivedDay(r.thread.archivedAt ?? r.thread.updatedAt, now);
-    const list = groups.get(day) ?? [];
-    list.push(r);
-    groups.set(day, list);
-  }
-  return [...groups.entries()];
-}
-
 /** The thread's agent provider mark (Anthropic, OpenAI, …), drawn monochrome before its words. */
 function AgentMark({ providerId }: { providerId: string }) {
   const { providers } = experimental_useProviders();
@@ -305,13 +293,6 @@ const PLUGIN_ID = "new-thread-layout";
 /** Whether the schedule card shows, as the author left it; shown by default. */
 const SCHEDULE_HIDDEN = "ph-schedule-card-hidden";
 
-// Lucide archive; bb's icon set has none.
-const ARCHIVE_ICON = (
-  <>
-    <rect width="20" height="5" x="2" y="3" rx="1" />
-    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" />
-  </>
-);
 // Lucide calendar-clock.
 const SCHEDULE_ICON = (
   <>
@@ -334,37 +315,34 @@ function EmptyNote({ icon, text }: { icon: ReactNode; text: string }) {
 }
 
 /**
- * The top of the column: the threads above Pinned (Idle, or home's other groups) and Last week, as
- * two tabs on one line; Last week takes their place. Escape or the first tab goes back.
+ * Open bb's own list of archived threads (Settings › Archived threads), filtered to the project in
+ * view. The page keeps its project filter in component state only, so after the route change its
+ * project picker is opened and the project chosen in it, as a click would.
  */
-function RestTabs({ label, count, lastWeek, onLastWeek, done, doneCount, children }: {
-  label: string;
-  count: number;
-  lastWeek: boolean;
-  onLastWeek: (open: boolean) => void;
-  done: ReactNode[];
-  doneCount: number;
-  children: ReactNode;
-}) {
-  useEffect(() => {
-    if (!lastWeek) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && onLastWeek(false);
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [lastWeek, onLastWeek]);
-  return (
-    <section className="ph-group ph-rest">
-      <div className="ph-tabs">
-        <button type="button" aria-pressed={!lastWeek} className="ph-group-title ph-tab" onClick={() => onLastWeek(false)}>
-          {label}{count ? <> <span className="ph-count">{count}</span></> : null}
-        </button>
-        <button type="button" aria-pressed={lastWeek} className="ph-group-title ph-tab" onClick={() => onLastWeek(!lastWeek)}>
-          Last week{doneCount ? <> <span className="ph-count">{doneCount}</span></> : null}
-        </button>
-      </div>
-      {lastWeek ? <div className="ph-rows">{doneCount ? done : <EmptyNote icon={ARCHIVE_ICON} text="Nothing archived this week" />}</div> : children}
-    </section>
-  );
+function openArchived(projectName: string | null): void {
+  window.history.pushState(window.history.state, "", "/settings/archived");
+  window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+  if (!projectName) return;
+  const until = Date.now() + 5000;
+  const pickProject = () => {
+    // The archive page's own picker, beside its search box; the composer's picker looks the same.
+    const search = document.querySelector("input[aria-label='Search archived threads']");
+    let scope: Element | null = search;
+    while (scope && !scope.querySelector("button[aria-label^='Project:']")) scope = scope.parentElement;
+    const picker = scope?.querySelector<HTMLButtonElement>("button[aria-label^='Project:']");
+    if (!picker) {
+      if (Date.now() < until) setTimeout(pickProject, 50);
+      return;
+    }
+    picker.click();
+    const pickOption = () => {
+      const option = Array.from(document.querySelectorAll<HTMLElement>("[role=option]")).find(o => o.textContent?.trim() === projectName);
+      if (option) option.click();
+      else if (Date.now() < until) setTimeout(pickOption, 25);
+    };
+    pickOption();
+  };
+  pickProject();
 }
 
 /** bb's show/hide right panel button (⌘J / Ctrl+J), the same on the closed screen and in the panel's header. */
@@ -601,28 +579,19 @@ function useComposerFooterHolder(frame: Element | null): HTMLElement | null {
 }
 
 
-function Group({ label, hint, count, countTone, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; children: ReactNode }) {
-  if (!count) return null;
+function Group({ label, hint, count, countTone, action, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; action?: ReactNode; children: ReactNode }) {
+  if (!count && !action) return null;
   return (
     <section className="ph-group">
       <h3 className="ph-group-title">
         {label}
-        {hint ? <span className="ph-group-hint"> — {hint}</span> : null} <span className="ph-count" data-ph-tone={countTone}>{count}</span>
+        {hint ? <span className="ph-group-hint"> — {hint}</span> : null}
+        {count ? <> <span className="ph-count" data-ph-tone={countTone}>{count}</span></> : null}
+        {action}
       </h3>
       <div className="ph-rows">{children}</div>
     </section>
   );
-}
-
-/** Last week stays open between project homes and back from a thread; a reload starts closed. */
-let lastWeekOpen = false;
-function useLastWeek(): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(lastWeekOpen);
-  const set = useCallback((next: boolean) => {
-    lastWeekOpen = next;
-    setOpen(next);
-  }, []);
-  return [open, set];
 }
 
 /**
@@ -789,7 +758,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   // The slot's projectId is null on the plain compose route; the composer's selected project is the one in view.
   const composer = useComposer();
   const projectId = routeProjectId ?? composer.selection?.projectId ?? null;
-  const sidebar = experimental_useSidebarThreads({ experimental_lifecycles: ["active", "archived"] });
+  const sidebar = experimental_useSidebarThreads();
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const now = useNow();
@@ -805,7 +774,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   useChromeRowPlacement(topBar);
   const actionKeys = useRowActionKeys();
   const automationActions = useAutomationActions(automations.refetch);
-  const [lastWeek, setLastWeek] = useLastWeek();
   const scheduleCard = useScheduleCard();
   // The list reads up from the composer, so a screen opens scrolled to the bottom: on arrival, on
   // another project, and when Last week opens or closes; older rows are a scroll up.
@@ -822,20 +790,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       cancelAnimationFrame(frame);
       clearTimeout(late);
     };
-  }, [projectId, lastWeek, loaded]);
-
-  // Page archived threads back until the Recently done window is covered.
-  const archived = sidebar.experimental_archived;
-  const oldestArchived = useMemo(() => {
-    let oldest = Infinity;
-    for (const t of sidebar.threads) if (t.isArchived && t.archivedAt !== null && t.archivedAt < oldest) oldest = t.archivedAt;
-    return oldest;
-  }, [sidebar.threads]);
-  useEffect(() => {
-    if (!archived || archived.status !== "ready" || !archived.hasNextPage || archived.isFetchingNextPage || archived.isFetchNextPageError) return;
-    if (oldestArchived < now - DONE_WINDOW_MS) return;
-    void archived.fetchNextPage();
-  }, [archived, oldestArchived, now]);
+  }, [projectId, loaded]);
 
   // Every automation with its project: home's schedule and which threads automations drive.
   const allAutomations = experimental_useRpcQuery({
@@ -920,28 +875,15 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const previewTargets = useMemo(
     () =>
       view
-        ? [...view.pinned, ...view.running, ...view.inProgress, ...(lastWeek ? view.done : [])].map(r => ({
+        ? [...view.pinned, ...view.running, ...view.inProgress].map(r => ({
             id: r.thread.id,
             updatedAt: r.thread.updatedAt,
             live: r.working,
           }))
         : [],
-    [view, lastWeek],
+    [view],
   );
   const previews = usePreviews(sdk.threads, previewTargets);
-
-  // A thread unarchived from Last week opens right away: bringing it back means going back to it,
-  // and in the lists it would be one more row to find.
-  const archivedShown = useRef<ReadonlySet<string>>(new Set());
-  const openRef = useRef(open);
-  openRef.current = open;
-  useEffect(() => {
-    const back = lastWeek ? sidebar.threads.find(t => archivedShown.current.has(t.id) && !t.isArchived) : undefined;
-    archivedShown.current = lastWeek ? new Set((view?.done ?? []).map(r => r.thread.id)) : new Set();
-    if (!back) return;
-    setLastWeek(false);
-    openRef.current(back as PluginSidebarThread);
-  }, [sidebar.threads, lastWeek, view, setLastWeek]);
 
   useEffect(() => {
     const frame = frameOf(topBar);
@@ -1027,8 +969,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const label = (r: BoardRow) => (overview ? projectLabel(r.thread.projectId) : undefined);
   const rows = (list: readonly BoardRow[]) =>
     list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
-  const done = byDay(view.done, now).flatMap(([day, dayRows]) => [<div key={`day-${day}`} className="ph-day">{day}</div>, ...rows(dayRows)]);
-  const empty = !view.pinned.length && !view.running.length && !view.inProgress.length && !view.scheduled.length && !view.done.length;
+  const empty = !view.pinned.length && !view.running.length && !view.inProgress.length && !view.scheduled.length;
   return (
     <div className="ph-board" data-ph-board="" ref={boardRef}>
       {crumb}
@@ -1042,9 +983,18 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {sidebar.status === "ready" && empty ? <p className="ph-empty">Nothing in progress here yet.</p> : null}
       {/* Read from the composer up: Running nearest, Pinned above it, Idle on top; newest at the bottom of each group. */}
-      <RestTabs label="Idle" count={view.inProgress.length} lastWeek={lastWeek} onLastWeek={setLastWeek} done={done} doneCount={view.done.length}>
-        {view.inProgress.length ? <div className="ph-rows">{rows(up(view.inProgress))}</div> : null}
-      </RestTabs>
+      {/* The archive is bb's own page, filtered to this project. */}
+      <Group
+        label="Idle"
+        count={view.inProgress.length}
+        action={
+          <button type="button" className="ph-archived-link" onClick={() => openArchived(overview ? null : project?.name ?? null)}>
+            Archived
+          </button>
+        }
+      >
+        {rows(up(view.inProgress))}
+      </Group>
       {/* Pins are what you work on right now: a few is focus, many is a warning. */}
       <Group label="Pinned" count={view.pinned.length} countTone={view.pinned.length > 4 ? "bad" : view.pinned.length >= 3 ? "warn" : undefined}>
         {rows(view.pinned)}

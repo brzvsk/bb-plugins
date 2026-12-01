@@ -66,11 +66,7 @@ export interface Board {
   /** The other unarchived root threads. */
   inProgress: BoardRow[];
   scheduled: ScheduledRow[];
-  done: BoardRow[];
 }
-
-/** How far back "Last week" reaches. */
-export const DONE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Runtime states in which the thread's agent is at work. */
 export const WORKING = new Set(["active", "starting", "stopping", "provisioning", "waiting-for-host"]);
@@ -261,12 +257,7 @@ export function buildBoard(
   const off = automations.filter(paused).sort((a, b) => a.name.localeCompare(b.name));
   const scheduled = newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), taken);
 
-  const done = roots
-    .filter(t => t.isArchived && t.archivedAt !== null && t.archivedAt >= now - DONE_WINDOW_MS)
-    .sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0))
-    .map(row);
-
-  return { pinned, running, inProgress, scheduled, done };
+  return { pinned, running, inProgress, scheduled };
 }
 
 /**
@@ -297,7 +288,6 @@ export function buildOverview(
     running: all(b => b.running).sort(open),
     inProgress: all(b => b.inProgress).sort(open),
     scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns)),
-    done: all(b => b.done).sort((a, b) => (b.thread.archivedAt ?? 0) - (a.thread.archivedAt ?? 0)),
   };
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildBoard, buildOverview, scheduleDays, statusOf, type BoardThread } from "./model";
-import { formatAgo, formatArchivedDay, formatDay, formatRunDay, formatNextRun, formatStamp, firstLine, readDraft } from "./format";
+import { formatAgo, formatDay, formatRunDay, formatNextRun, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
 const NOW = Date.parse("2026-10-30T12:00:00+03:00");
@@ -27,7 +27,7 @@ function thread(over: Partial<BoardThread> & { id: string }): BoardThread {
 }
 
 describe("buildBoard", () => {
-  it("splits a project's root threads into pinned, in progress and recently done", () => {
+  it("splits a project's root threads into pinned, running and idle; archived ones stay out", () => {
     const threads = [
       thread({ id: "pin", isPinned: true }),
       thread({ id: "work", runtimeStatus: "active", status: "active", updatedAt: NOW - 5 * H }),
@@ -43,7 +43,6 @@ describe("buildBoard", () => {
     expect(b.running.map(r => r.thread.id)).toEqual(["work"]);
     expect(b.inProgress.map(r => r.thread.id)).toEqual(["idle"]);
     expect(b.inProgress[0].children).toBe(1);
-    expect(b.done.map(r => r.thread.id)).toEqual(["done"]);
     expect(b.scheduled).toEqual([]);
   });
 
@@ -192,10 +191,6 @@ describe("format", () => {
     expect(formatDay(NOW - 24 * H, NOW)).toBe("Yesterday");
     expect(formatDay(NOW - 3 * 24 * H, NOW)).toBe("Tuesday");
     expect(formatDay(NOW - 8 * 24 * H, NOW)).toBe("22 Oct");
-    expect(formatArchivedDay(NOW - H, NOW)).toBe("Archived today");
-    expect(formatArchivedDay(NOW - 24 * H, NOW)).toBe("Archived yesterday");
-    expect(formatArchivedDay(NOW - 3 * 24 * H, NOW)).toBe("Archived on Tuesday");
-    expect(formatArchivedDay(NOW - 8 * 24 * H, NOW)).toBe("Archived on 22 Oct");
   });
   it("formats how long ago", () => {
     expect(formatAgo(NOW - 20_000, NOW)).toBe("just now");
@@ -301,7 +296,6 @@ describe("buildOverview", () => {
     // Asking threads first, then by recency; home's own threads among them.
     expect(o.inProgress.map(r => r.thread.id)).toEqual(["asks", "unread", "mine", "quiet"]);
     expect(o.scheduled.map(r => r.automation.name)).toEqual(["Soon", "Later", "Paused at home"]);
-    expect(o.done.map(r => r.thread.id)).toEqual(["gone"]);
     const withPins = buildOverview([
       thread({ id: "p2", projectId: "a", isPinned: true, pinnedAt: 2, runtimeStatus: "active" }),
       thread({ id: "p1", projectId: "home", isPinned: true, pinnedAt: 1 }),

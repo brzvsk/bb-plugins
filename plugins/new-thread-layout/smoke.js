@@ -3,7 +3,7 @@
 //   bb browser-automation run "$S" --timeout 120s --script "$(cat smoke.js)"
 //   bb browser-automation close "$S"
 // Optional globals before the body: BASE (bb web origin), PROJECT_ID (a project with threads).
-// Read-only: it clicks navigation only (Home, a project chip, the Last week tab, Escape).
+// Read-only: it clicks navigation only (Home, a project chip, the schedule button).
 // Returns { ok, checks: [{ name, ok, detail }] }; each check names the bb hook it depends on.
 
 const base = typeof BASE === "string" ? BASE : "http://127.0.0.1:38886";
@@ -29,7 +29,7 @@ const home = await page.evaluate(() => {
     pickerHidden: picker ? getComputedStyle(picker).display === "none" : false,
     chips: [...document.querySelectorAll(".ph-projects .ph-project-tab")].map(c => c.textContent.trim()),
     groups: [...document.querySelectorAll(".ph-board .ph-group-title")].map(g => g.textContent.trim()).slice(0, 8),
-    tabs: [...document.querySelectorAll(".ph-rest .ph-tab")].map(t => t.textContent.trim()),
+    archivedLink: !!document.querySelector(".ph-archived-link"),
     scheduleCard: !!document.querySelector(".ph-schedule-card"),
   };
 });
@@ -38,7 +38,7 @@ check("home label reads Home", home.homeLabel.startsWith("Home"), home.homeLabel
 check("composer project picker found ([data-promptbox-project-control])", home.picker);
 check("picker hidden at home (:has rule)", home.pickerHidden);
 check("Home + project chips under the composer", home.chips[0] === "Home" && home.chips.length > 1, home.chips.join(" | "));
-check("Recent / Last week tabs at the top of the column", home.tabs.length === 2 && /Last week/.test(home.tabs[1]), home.tabs.join(" | "));
+check("Archived link in Idle's heading (opens /settings/archived)", home.archivedLink);
 check("schedule button beside the right-panel toggle (aria-keyshortcuts Meta+J)", await q(".ph-schedule-button"));
 // The schedule card may have been hidden by the author; show it through the button, then restore.
 if (!home.scheduleCard) {
@@ -47,15 +47,6 @@ if (!home.scheduleCard) {
 }
 check("schedule card beside the column ([data-panel-id=root-compose-main-panel])", await q(".ph-schedule-card .ph-schedule-panel"));
 if (!home.scheduleCard) await page.evaluate(() => document.querySelector(".ph-schedule-button")?.click());
-
-// Last week takes the place of the rest and Escape folds it.
-await page.evaluate(() => [...document.querySelectorAll(".ph-rest .ph-tab")].find(b => /Last week/.test(b.textContent))?.click());
-await wait(500);
-const lwOpen = await page.evaluate(() => document.querySelector(".ph-rest .ph-tab:last-child")?.getAttribute("aria-pressed") === "true");
-await page.keyboard.press("Escape");
-await wait(300);
-const lwClosed = await page.evaluate(() => document.querySelector(".ph-rest .ph-tab:last-child")?.getAttribute("aria-pressed") === "false");
-check("Last week opens in place and Escape closes", lwOpen && lwClosed, `open=${lwOpen} closed=${lwClosed}`);
 
 // Into a project in place: the board stays mounted (no bb skeleton) and bb's own row returns.
 const switched = await page.evaluate(async () => {
