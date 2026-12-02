@@ -729,9 +729,12 @@ function usePanelBox(): PanelBox | null {
 
 /** Room for a side column on both sides of the centered column. */
 const roomForSides = (box: PanelBox) => box.width >= CENTER_WIDTH + 2 * (SIDE_WIDTH + SIDE_GAP) + 16;
+/** The side columns widen with the screen: what is left beside the center, keeping 48 px from it, up to 400. */
+const SIDE_MAX = 400;
+const sideWidth = (box: PanelBox) => Math.max(SIDE_WIDTH, Math.min(SIDE_MAX, Math.floor((box.width - CENTER_WIDTH) / 2) - SIDE_GAP - 48));
 
 /**
- * The right column: Scheduled, from the heading's line, untitled (its days say what it is). On a
+ * The left column: Scheduled, from the composer's line, untitled (its days say what it is). On a
  * narrow screen it starts below the composer, over the lists.
  */
 function ScheduleCard({ projectId }: { projectId: string | null }) {
@@ -739,7 +742,7 @@ function ScheduleCard({ projectId }: { projectId: string | null }) {
   if (!box) return null;
   const top = roomForSides(box) || box.composerBottom === null ? box.composerTop : box.composerBottom + 16;
   return createPortal(
-    <div className="ph-schedule-card ph-side" style={{ top, left: box.right - SIDE_GAP - SIDE_WIDTH, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
+    <div className="ph-schedule-card ph-side" style={{ top, left: box.left + SIDE_GAP, width: sideWidth(box), maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
       <ScheduleList projectId={projectId} />
     </div>,
     document.body,
@@ -761,10 +764,9 @@ interface PlaceItem {
 
 
 /**
- * The left column, where the sidebar would be: every place to work in, Home first, with what is
- * going on in each (threads at work, threads with news); the one in view is marked. A click switches
- * in place. Shown when the screen has room beside the centered column and bb's left sidebar (the
- * other way to navigate) is closed.
+ * The right column: every project to work in, with what is going on in each (threads at work,
+ * threads with news, the next run). A click switches in place. Shown when the screen has room beside
+ * the centered column and bb's left sidebar (the other way to navigate) is closed.
  */
 function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   places: PlaceItem[];
@@ -791,8 +793,9 @@ function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
   }, [overFold]);
   if (!box || box.sidebarOpen || !roomForSides(box)) return null;
   const top = box.composerTop;
-  const left = box.left + SIDE_GAP;
-  const style = { top, left, width: SIDE_WIDTH, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
+  const width = sideWidth(box);
+  const left = box.right - SIDE_GAP - width;
+  const style = { top, left, width, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
   if (project) {
     // The project's widgets from the composer's line, Back to Home just above them.
     return createPortal(
