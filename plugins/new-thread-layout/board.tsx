@@ -1131,15 +1131,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const hiddenPlaces = more.filter(m => !tabs.some(t => t.id === m.id)).map(m => place(m.id, m.name, m.href));
   const pick = (id: string) => (id === personal?.id ? goHome() : goProject(id));
 
-  // The heading over the composer: the place in view (its name lists the other places to switch
-  // to), and one quiet line of what is going on in it.
-  const status = (() => {
-    if (!view) return "";
-    const working = [...view.pinned, ...view.running].filter(r => r.working).length;
-    const fresh = [...view.pinned, ...view.running, ...view.inProgress].filter(r => r.attention || (r.thread.isUnread && !r.background)).length;
-    const parts = [working ? `${working} running` : null, fresh ? `${fresh} new` : null].filter(Boolean);
-    return parts.length ? parts.join(" · ") : "Nothing running";
-  })();
+  // The heading over the composer: the place in view; its name lists the other places to switch to.
   const heading = (
     <div className="ph-heading">
       <h1 className="ph-heading-title">
@@ -1149,7 +1141,6 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
           label={atHome ? <span className="ph-project-name">Home</span> : placeName(project?.name ?? "")}
         />
       </h1>
-      <div className="ph-heading-status">{status}</div>
     </div>
   );
   const headingHolder = useHeadingHolder(frameOf(topBar));

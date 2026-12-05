@@ -38,7 +38,6 @@ const home = await page.evaluate(async () => {
       document.querySelector(".ph-heading-switch")?.click();
       return items;
     })(),
-    status: document.querySelector(".ph-heading-status")?.textContent?.trim() ?? "",
     groups: [...document.querySelectorAll(".ph-board .ph-group-title")].map(g => g.textContent.trim()).slice(0, 8),
     archivedLink: !!document.querySelector(".ph-archived-link"),
     scheduleCard: !!document.querySelector(".ph-schedule-card"),
@@ -48,7 +47,6 @@ check("home board (homepageSection)", home.board);
 check("heading reads Home at home", home.homeLabel === "Home", home.homeLabel);
 check("composer project picker found ([data-promptbox-project-control])", home.picker);
 check("heading menu lists the other places", home.chips.length > 0 && !home.chips.includes("Home"), home.chips.join(" | "));
-check("status line under the heading", !!home.status, home.status);
 check("Archived link in Idle's heading (opens /settings/archived)", home.archivedLink);
 // Open bb's left sidebar (its ⌘\\ toggle) to see the list.
 await page.evaluate(() => { const b = [...document.querySelectorAll("button[aria-keyshortcuts]")].find(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? "")); if (b && b.getAttribute("aria-expanded") !== "true") b.click(); });

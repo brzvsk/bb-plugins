@@ -765,7 +765,6 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-heading-switch { margin: 0; padding: 0; gap: 6px; }
 .ph-heading-switch:hover { background: none; }
 .ph-heading-switch:hover .ph-heading-chevron { color: var(--foreground); }
-.ph-heading-status { margin-top: 4px; font-size: 13px; color: var(--muted-foreground); }
 /* bb's own project picker under the composer: the heading names the project now. */
 /* In a project the heading names it; at home the composer's own picker stays, so a new thread's place is in plain sight. */
 [data-testid="root-compose-compact-home"]:has([data-ph-board]:not([data-ph-home])) [data-testid="root-compose-compact-composer"] [data-promptbox-project-control] { display: none; }
