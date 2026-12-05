@@ -16,13 +16,13 @@ bb plugin install . --plugin <name>
 
 | Plugin | What it does | Marketplace |
 | --- | --- | --- |
-| [Tab Close Right](plugins/tab-close-right) | Keeps tab icons on the left and close buttons on the right. | [getbb.app/marketplace/tab-close-right](https://getbb.app/marketplace/tab-close-right) |
-| [Browser Gestures](plugins/browser-gestures) | Two-finger trackpad swipes go back and forward, in the BB window's history and in the BB desktop browser, with a Chrome-style arrow. | [getbb.app/marketplace/browser-gestures](https://getbb.app/marketplace/browser-gestures) |
-| [Auto-hide Panel](plugins/auto-hide-panel) | Hides the right panel when its last content tab closes. | [getbb.app/marketplace/auto-hide-panel](https://getbb.app/marketplace/auto-hide-panel) |
-| [Sessions’ switcher](plugins/sessions-switcher) | Alt+Tab-style switching between recent sessions: hold, cycle, release. | [getbb.app/marketplace/sessions-switcher](https://getbb.app/marketplace/sessions-switcher) |
-| [Archived Threads Toggle](plugins/archived-toggle) | One sidebar footer button shows or hides archived threads. | [getbb.app/marketplace/archived-toggle](https://getbb.app/marketplace/archived-toggle) |
-| [Play Continue](plugins/play-continue) | Double Escape stops a run; a Play button continues a stopped or failed turn. | [getbb.app/marketplace/play-continue](https://getbb.app/marketplace/play-continue) |
-| [Hide Models](plugins/model-visibility) | Moves chosen model IDs from the main picker into More models, per provider. | [getbb.app/marketplace/model-visibility](https://getbb.app/marketplace/model-visibility) |
+| [Tab Close Right](plugins/tab-close-right) | Keeps tab icons on the left and close buttons on the right. | [Marketplace](https://getbb.app/marketplace/tab-close-right) |
+| [Browser Gestures](plugins/browser-gestures) | Two-finger trackpad swipes go back and forward, in the BB window's history and in the BB desktop browser, with a Chrome-style arrow. | [Marketplace](https://getbb.app/marketplace/browser-gestures) |
+| [Auto-hide Panel](plugins/auto-hide-panel) | Hides the right panel when its last content tab closes. | [Marketplace](https://getbb.app/marketplace/auto-hide-panel) |
+| [Sessions’ switcher](plugins/sessions-switcher) | Alt+Tab-style switching between recent sessions: hold, cycle, release. | [Marketplace](https://getbb.app/marketplace/sessions-switcher) |
+| [Archived Threads Toggle](plugins/archived-toggle) | One sidebar footer button shows or hides archived threads. | [Marketplace](https://getbb.app/marketplace/archived-toggle) |
+| [Play Continue](plugins/play-continue) | Double Escape stops a run; a Play button continues a stopped or failed turn. | [Marketplace](https://getbb.app/marketplace/play-continue) |
+| [Hide Models](plugins/model-visibility) | Moves chosen model IDs from the main picker into More models, per provider. | [Marketplace](https://getbb.app/marketplace/model-visibility) |
 | [Project Widgets](plugins/project-widgets) | A card of live project widgets (status, lists, metrics, notes, custom views) that scripts and agents keep current; a click on a row hands it to an agent. | Prepared, first release pending |
 | [Side Slash](plugins/side-slash) | `/side` in a thread's composer opens bb's Side chat. | Prepared, first release pending |
 | [Burn](plugins/burn) | What each thread costs, per prompt and across threads, with budgets. Fork of [kalindudc/burn](https://github.com/kalindudc/burn) by Kalindu De Costa with OpenCode usage, DeepSeek peak-hour pricing and token counts; see its [credits](plugins/burn/README.md#credits). | Local |
