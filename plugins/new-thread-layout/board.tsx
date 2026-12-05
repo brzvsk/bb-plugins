@@ -285,6 +285,9 @@ function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }:
   const working = running || (past && !!row.news && !!t && WORKING.has(t.runtimeStatus));
   // An upcoming run that is not running moves: dragged to another day, or its time clicked.
   const movable = !past && !paused && a.nextRunAt != null && a.nextRunAt >= now;
+  // This run is the one being dragged (a recurring automation's other runs stay).
+  const drag = useDrag();
+  const held = drag?.item.kind === "line" && drag.item.automation.id === a.id && drag.item.from === (at ?? undefined);
   // Calendar-like: the time on the left, no automation icon; bb's loader or unread dot after the name.
   // Pin and the rest are hover actions on the right.
   const body = (
@@ -337,6 +340,7 @@ function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }:
     <div
       className="ph-row-wrap"
       data-ph-movable={movable || undefined}
+      data-ph-dragged={held || undefined}
       onPointerDown={movable ? e => pressToDrag(e, { kind: "line", automation: a, label: a.name, from: at ?? undefined }) : undefined}
     >
       {t ? (
