@@ -10,30 +10,45 @@ A project without widgets shows neither card nor button. Local only; not publish
 
 ## Model
 
-The plugin knows no data sources. A widget is one JSON document in one of five kinds:
-- `status`: rows with a coloured dot;
-- `list`: events, calls, meetings, with time, detail and link;
+The plugin knows no data sources. A widget is one JSON document of one kind:
+- `status`: rows with a coloured dot; a row with `items` folds into a group that opens on click;
+- `list`: events, calls, meetings, with time, detail (optionally quiet) and link;
 - `kv`: labels and values;
 - `metrics`: big numbers, two per row;
-- `markdown`: free text.
+- `markdown`: free text;
+- `custom`: drawn by an HTML renderer an agent registered.
 
-In the first four kinds an item may also be a separator (`{"separator": true, "label"?: …}`): a line, with an optional heading for the group under it. Each widget is its own plate in the stack.
+In the first four kinds an item may also be a separator (`{"separator": true, "label"?: …}`). Each widget is its own plate in the stack. The full format is in the `project-widgets` skill; the schema is in `widget.ts`.
 
-**Actions.** A row with `"action": {"prompt", "context"?}` is clickable; up to three `"actions": [{"label", "prompt", "context"?}]` become buttons in the widget's header. A click fills the New thread composer of the project:
-- the prompt comes first;
-- then the widget, the project and the data time;
-- then the row's own text, the source error and `context`.
+**Order** is the author's. New widgets land at the end; the author drags them by a hover grip in the card or in Settings, and agents use `bb widgets order`. Documents carry no order. The saved order lives in kv per project.
 
-A draft already in the composer stays, and the prompt goes under it. Nothing is sent by itself: these texts come from scripts, so the author reads them and presses Enter. Whether a producer may send on its own is left until producers are approved (TODO below).
+**Actions** are calls into bb by name, with no action types of the plugin's own (`actions.ts`). A row's `action` or a header button runs steps such as `{"call": "sdk.threads.spawn", "args": {...}}`. Four surfaces are available:
+- `sdk.<area>.<method>`: `useSdk()`;
+- `rpc.<pluginId>.<method>`: any plugin's published RPC through `sdk.plugins.callRpc`;
+- `navigate.<method>`: `useBbNavigate()`;
+- `composer.<method>`: the New thread composer.
 
-The card draws documents by kind, so a new source is a new script, not a plugin change. The schema is in `widget.ts`; agents get it from the `project-widgets` skill.
+How steps run:
+- They run in order; each sees the earlier results.
+- String arguments take templates: `{{row.label}}`, `{{project.path}}`, `{{source}}` (where the click came from), `{{prev.id}}`.
+- A new bb method is usable as soon as bb has it.
+- `bb widgets actions` lists what can be called now: the live sdk, the plugins' discovered RPC, and the navigate and composer methods the app reported.
+- A failure names the step under the widget.
+- A click is the author's decision, so actions are not limited. The hover text shows what a click does, and `confirm` asks first.
 
-The plugin keeps the last document per widget in its kv storage. Every write invalidates the card reads of that project (RPC tag `widgets:<project>`), so open cards redraw. There are two ways in.
+**Custom renderers** are HTML fragments registered with `bb widgets renderer set`:
+- they run in an iframe with scripts only, with no same-origin access and no network by CSP;
+- they get the widget's value by postMessage and size themselves;
+- they act through `widget.do(action)` and `widget.call(name, args)`, which use the same runner.
+
+**Settings** (Settings → Project Widgets) list each project's widgets in card order, with source, last update, error, producer command and last document, and the renderers with their HTML.
+
+The plugin keeps the last document per widget in its kv storage. Every write invalidates the card reads of that project (RPC tag `widgets:<project>`), so open cards redraw. A stored document that no longer fits the format is dropped; the widget, its producer and its place stay. There are two ways in.
 
 **Pull.** `bb widgets producer` attaches a shell command whose stdout is the document. The plugin runs it with `/bin/sh` on the bb server's machine, with a timeout (30 s by default) and output up to 256 KB:
 - `--when always`: on a timer, whether or not anyone is looking;
 - `--when watched`: only while that project's card is on screen (`rpc.experimental_whileWatched`), which is the realtime mode;
-- the card's Refresh (or `bb widgets run`): now.
+- the card's Refresh (or `bb widgets run`): now, with `--refreshCommand` when set.
 
 A failed run keeps the last document and shows the error under it.
 
@@ -63,4 +78,4 @@ Requires Project Home's sidebar tiles for the smoke check's navigation. The card
 
 ## TODO
 
-- **Approve producers before they run.** Any agent with the CLI can attach an arbitrary shell command that then runs on a timer. That is acceptable on the author's own machine, but approval must come first before any publication. bb Dashboards does this: a script source runs only after the user has read and approved it. A likely shape: `bb widgets producer` stores the command as pending, and the card shows it with Approve and Reject until the author decides; changing the command makes it pending again.
+- **Approve producers before they run.** (Actions are deliberately unlimited: a click is the author's decision. Producers run without a click, so they are the part to approve.) Any agent with the CLI can attach an arbitrary shell command that then runs on a timer. That is acceptable on the author's own machine, but approval must come first before any publication. bb Dashboards does this: a script source runs only after the user has read and approved it. A likely shape: `bb widgets producer` stores the command as pending, and the card shows it with Approve and Reject until the author decides; changing the command makes it pending again.

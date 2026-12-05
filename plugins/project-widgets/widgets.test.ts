@@ -179,26 +179,83 @@ describe("groups", () => {
 });
 
 describe("actions", () => {
-  it("accepts an action on rows and up to three header actions, and nothing that sends by itself", async () => {
+  it("accepts steps that call bb's four surfaces, and nothing else", async () => {
     const { widgetDocSchema } = await import("./widget");
-    const doc = {
-      kind: "status",
-      title: "Бэкапы",
-      actions: [{ label: "Разобрать всё", prompt: "Разберись со всеми красными" }],
-      data: { items: [{ label: "nona-lab", value: "сбой", tone: "bad", action: { prompt: "Почини", context: "cockpit --json jobs runs" } }] },
-    };
-    expect(widgetDocSchema.safeParse(doc).success).toBe(true);
-    expect(widgetDocSchema.safeParse({ ...doc, data: { items: [{ label: "x", action: { prompt: "p", send: true } }] } }).success).toBe(false);
-    expect(widgetDocSchema.safeParse({ ...doc, actions: Array(4).fill(doc.actions[0]) }).success).toBe(false);
+    const doc = (action: unknown) => ({ kind: "status", title: "Бэкапы", data: { items: [{ label: "nona-lab", tone: "bad", action }] } });
+    const step = (call: string) => ({ steps: [{ call, args: { x: 1 } }] });
+    for (const call of ["sdk.threads.spawn", "rpc.bb--github-pr-status.merge", "navigate.toThread", "composer.insert", "rpc.provider-codex.provider-usage.v1.getResource"]) {
+      expect(widgetDocSchema.safeParse(doc(step(call))).success).toBe(true);
+    }
+    for (const call of ["window.alert", "sdk", "eval.x"]) expect(widgetDocSchema.safeParse(doc(step(call))).success).toBe(false);
+    expect(widgetDocSchema.safeParse(doc({ prompt: "old shape" })).success).toBe(false);
+    expect(widgetDocSchema.safeParse({ ...doc(step("sdk.threads.list")), actions: [{ steps: [{ call: "sdk.threads.list" }] }] }).success).toBe(false);
   });
 
-  it("puts the prompt first, then where it came from, the row, the source error and the extra context", async () => {
-    const { composePrompt, rowText } = await import("./widget");
-    const row = rowText({ label: "nona-lab", value: "сбой · 30.11", detail: "exit 75", tone: "bad" });
-    expect(row).toEqual(["nona-lab: сбой · 30.11", "exit 75"]);
-    const text = composePrompt({ prompt: " Почини бэкап ", context: "cockpit --json jobs runs" }, { project: "☸️ COCKPIT", widget: "Бэкапы", updatedAt: null, row, error: "timed out" });
-    expect(text.split("\n")).toEqual(["Почини бэкап", "", "— из виджета «Бэкапы» (☸️ COCKPIT) —", "nona-lab: сбой · 30.11", "exit 75", "ошибка источника: timed out", "cockpit --json jobs runs"]);
-    expect(rowText({ title: "Звонок", time: "04.12", detail: "без проекта" })).toEqual(["Звонок: 04.12", "без проекта"]);
+  it("fills templates: whole-string ones keep their type, inline ones become text", async () => {
+    const { fill } = await import("./actions");
+    const scope = { row: { label: "nona-lab", value: "сбой" }, project: { id: "p1" }, prev: { id: "thr_1" } };
+    expect(fill({ projectId: "{{project.id}}", prompt: "Почини {{row.label}}: {{row.value}}{{missing.x}}", obj: "{{row}}", list: ["{{prev.id}}"] }, scope)).toEqual({
+      projectId: "p1",
+      prompt: "Почини nona-lab: сбой",
+      obj: { label: "nona-lab", value: "сбой" },
+      list: ["thr_1"],
+    });
+  });
+
+  it("runs steps in order on live objects, passes results along, and calls plugin RPC", async () => {
+    const { runAction } = await import("./actions");
+    const calls: unknown[] = [];
+    const sdk = {
+      threads: { spawn: async (a: unknown) => (calls.push(["spawn", a]), { id: "thr_9" }) },
+      plugins: { callRpc: async (a: { pluginId: string; method: string; input: unknown }) => (calls.push(["rpc", a.pluginId, a.method, a.input]), { merged: true }) },
+    };
+    const navigate = { toThread: (id: string) => void calls.push(["toThread", id]) };
+    class Composer {
+      text = "";
+      insert(part: string, options: unknown) {
+        this.text += part;
+        calls.push(["insert", part, options]);
+      }
+    }
+    const composer = new Composer();
+    await runAction(
+      { steps: [{ call: "sdk.threads.spawn", args: { prompt: "{{source}}" } }, { call: "navigate.toThread", args: ["{{prev.id}}"] }] },
+      { source: "из виджета" },
+      { sdk, navigate, composer },
+    );
+    const result = await runAction({ steps: [{ call: "rpc.bb--github-pr-status.merge", args: { method: "squash" } }] }, {}, { sdk, navigate, composer });
+    await runAction({ steps: [{ call: "composer.insert", args: ["Почини", { at: "end", block: true }] }] }, {}, { sdk, navigate, composer });
+    expect(calls).toEqual([
+      ["spawn", { prompt: "из виджета" }],
+      ["toThread", "thr_9"],
+      ["rpc", "bb--github-pr-status", "merge", { method: "squash" }],
+      ["insert", "Почини", { at: "end", block: true }],
+    ]);
+    expect(result).toEqual({ merged: true });
+    expect(composer.text).toBe("Почини");
+  });
+
+  it("names the step that failed and why", async () => {
+    const { runAction } = await import("./actions");
+    const surfaces = { sdk: { threads: { send: async () => { throw new Error("thread is archived"); } } }, navigate: {}, composer: {} };
+    await expect(runAction({ steps: [{ call: "sdk.threads.nope" }] }, {}, surfaces)).rejects.toThrow("step 1: sdk.threads.nope: bb has no such method");
+    await expect(runAction({ steps: [{ call: "sdk.threads.send", args: {} }] }, {}, surfaces)).rejects.toThrow("step 1 (sdk.threads.send): thread is archived");
+  });
+
+  it("builds the source block for prompts and lists live methods for the catalog", async () => {
+    const { sourceText, rowText } = await import("./widget");
+    const { methodsOf } = await import("./actions");
+    expect(sourceText({ project: "☸️ COCKPIT", widget: "Бэкапы", updatedAt: null, row: rowText({ label: "nona-lab", value: "сбой", detail: "exit 75" }), error: "timed out" }).split("\n")).toEqual([
+      "— из виджета «Бэкапы» (☸️ COCKPIT) —",
+      "nona-lab: сбой",
+      "exit 75",
+      "ошибка источника: timed out",
+    ]);
+    class Threads {
+      list() {}
+      events = { wait() {} };
+    }
+    expect(methodsOf({ threads: new Threads(), version: "1" }, "sdk", 3)).toEqual(["sdk.threads.events.wait", "sdk.threads.list"]);
   });
 });
 
@@ -230,16 +287,30 @@ describe("order and custom renderers", () => {
     expect(widgetDocSchema.safeParse({ kind: "custom", title: "Map", data: { renderer: "Bad Name", value: 1 } }).success).toBe(false);
   });
 
-  it("takes only height and act messages from a renderer, bounded", async () => {
+  it("takes only height and do messages from a renderer, and checks the action", async () => {
     const { readRendererMessage, buildSrcdoc } = await import("./custom");
     expect(readRendererMessage({ source: "pw-renderer", type: "height", height: 5000 })).toEqual({ type: "height", height: 600 });
-    expect(readRendererMessage({ source: "pw-renderer", type: "act", prompt: "Почини", context: "x" })).toEqual({ type: "act", action: { prompt: "Почини", context: "x" } });
-    expect(readRendererMessage({ source: "pw-renderer", type: "act", prompt: "x".repeat(2001) })).toBeNull();
+    const action = { steps: [{ call: "sdk.threads.list", args: { projectId: "p" } }] };
+    expect(readRendererMessage({ source: "pw-renderer", type: "do", id: 3, action })).toEqual({ type: "do", id: 3, action });
+    expect(readRendererMessage({ source: "pw-renderer", type: "do", id: 4, action: { steps: [{ call: "window.fetch" }] } })).toMatchObject({ type: "invalid", id: 4 });
     expect(readRendererMessage({ source: "pw-renderer", type: "send", prompt: "x" })).toBeNull();
     expect(readRendererMessage({ source: "other", type: "height", height: 10 })).toBeNull();
     const doc = buildSrcdoc("<div id=r></div>", ":root{}");
     expect(doc).toContain("default-src 'none'");
-    expect(doc).toContain("window.widget");
+    expect(doc).toContain("call: function (call, args)");
     expect(doc.indexOf("<div id=r>")).toBeGreaterThan(doc.indexOf("</head>"));
+  });
+});
+
+describe("stored entries across format changes", () => {
+  it("keeps the widget and its producer when the stored document no longer fits", async () => {
+    const { readEntry, listEntries } = await import("./store");
+    const kv = memoryKv();
+    await kv.set("w:p:jobs", { id: "jobs", project: "p", doc: { kind: "status", title: "Джобы", data: { items: [{ label: "x", action: { prompt: "old" } }] } }, updatedAt: 1, error: null, errorAt: null, producer });
+    const entry = await readEntry(kv, "p", "jobs");
+    expect(entry?.producer).toEqual(producer);
+    expect(entry?.doc).toBeNull();
+    expect(entry?.error).toContain("no longer fits");
+    expect((await listEntries(kv, "p")).map(e => e.id)).toEqual(["jobs"]);
   });
 });

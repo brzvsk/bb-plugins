@@ -6,13 +6,16 @@ import {
   experimental_useRpcMutation,
   experimental_useRpcQuery,
   experimental_useSidebarThreads,
+  useBbNavigate,
   useComposer,
+  useSdk,
   type PluginHomepageSectionProps,
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
 import { CustomWidget } from "./custom";
 import { useReorder } from "./reorder";
-import { composePrompt, isSeparator, isStale, rowText, widgetKey, type Action, type Separator, type WidgetView } from "./widget";
+import { describeAction, methodsOf, runAction } from "./actions";
+import { isSeparator, isStale, rowText, sourceText, widgetKey, type Action, type Separator, type WidgetView } from "./widget";
 
 /**
  * The project's widgets as a card at the New thread screen's upper right, like bb's thread context
@@ -45,11 +48,39 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   const projectName = sidebar.projects.find(p => p.id === projectId)?.name ?? (projectId === personal ? "Home" : (projectId ?? ""));
 
   // A click fills this screen's New thread composer; a draft already there stays, the prompt goes under it.
-  const act: Act = (action, widget, row) => {
-    const text = composePrompt(action, { project: projectName, widget: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, row, error: widget.error });
-    composer.replace(current => (current.text.trim() ? { text: `${current.text.trimEnd()}\n\n${text}`, mentions: current.mentions } : { text, mentions: [] }));
-    composer.focus();
-    setPopover(false);
+  const sdk = useSdk();
+  const navigate = useBbNavigate();
+  const reportSurfaces = experimental_useRpcMutation({ contract: rpcContract, method: "reportSurfaces" });
+  // Once per app session: tell the server what navigate and composer offer here, for `bb widgets actions`.
+  useEffect(() => {
+    if (surfacesReported) return;
+    surfacesReported = true;
+    void reportSurfaces
+      .mutate({ sdk: methodsOf(sdk, "sdk", 3), navigate: methodsOf(navigate, "navigate", 1), composer: methodsOf(composer, "composer", 1) })
+      .catch(() => void (surfacesReported = false));
+  }, [sdk, navigate, composer, reportSurfaces]);
+  const [actionError, setActionError] = useState<{ key: string; message: string } | null>(null);
+
+  // A click runs the action's steps against bb's own surfaces; what a template can name is gathered here.
+  const act: Act = async (action, widget, row) => {
+    setActionError(null);
+    const lines = row ? rowText(row) : [];
+    const project = projectId ? await projectFacts(sdk, projectId, projectName) : null;
+    const scope = {
+      row: row ? { ...row, text: lines.join("\n") } : null,
+      widget: { id: widget.id, project: widget.project, title: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, error: widget.error },
+      value: widget.doc?.kind === "custom" ? widget.doc.data.value : null,
+      project,
+      source: sourceText({ project: projectName, widget: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, row: lines, error: widget.error }),
+    };
+    try {
+      const result = await runAction(action, scope, { sdk, navigate, composer });
+      setPopover(false);
+      return result;
+    } catch (error) {
+      setActionError({ key: widgetKey(widget), message: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
   };
 
   const layout = geometry && geometry.width - CARD_ROOM >= CONTENT_MIN ? "card" : "popover";
@@ -82,6 +113,7 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
             <WidgetsCard
               projectId={projectId!}
               act={act}
+              actionError={actionError}
               widgets={widgets}
               popover={layout === "popover"}
               style={{ top: geometry.top, right: geometry.right }}
@@ -95,13 +127,26 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   );
 }
 
-type Act = (action: Action, widget: WidgetView, row?: string[]) => void;
+type Act = (action: Action, widget: WidgetView, row?: Record<string, unknown>) => Promise<unknown>;
+let surfacesReported = false;
+
+/** The project facts templates can use: id, name, and the host and path of its default checkout. */
+async function projectFacts(sdk: unknown, projectId: string, name: string) {
+  try {
+    const project = (await (sdk as { projects: { get(a: { projectId: string }): Promise<{ sources?: { hostId: string; path: string; isDefault?: boolean }[] }> } }).projects.get({ projectId })) ?? {};
+    const source = project.sources?.find(s => s.isDefault) ?? project.sources?.[0];
+    return { id: projectId, name, hostId: source?.hostId ?? null, path: source?.path ?? null };
+  } catch {
+    return { id: projectId, name, hostId: null, path: null };
+  }
+}
 /** The click handler and the widget a row belongs to, for rows deep in the kind renderers. */
 const ActContext = createContext<{ act: Act; widget: WidgetView } | null>(null);
 
 function WidgetsCard({
   projectId,
   act,
+  actionError,
   widgets,
   popover,
   style,
@@ -109,6 +154,7 @@ function WidgetsCard({
 }: {
   projectId: string;
   act: Act;
+  actionError: { key: string; message: string } | null;
   widgets: WidgetView[];
   popover: boolean;
   style: { top: number; right: number };
@@ -149,7 +195,7 @@ function WidgetsCard({
         const w = byKey.get(key)!;
         return (
           <ActContext.Provider key={key} value={{ act, widget: w }}>
-            <Widget widget={w} now={now} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} />
+            <Widget widget={w} now={now} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} actionError={actionError?.key === key ? actionError.message : null} />
           </ActContext.Provider>
         );
       })}
@@ -158,7 +204,19 @@ function WidgetsCard({
   );
 }
 
-function Widget({ widget, now, grip, dragging }: { widget: WidgetView; now: number; grip: ReturnType<ReturnType<typeof useReorder>["grip"]>; dragging: boolean }) {
+function Widget({
+  widget,
+  now,
+  grip,
+  dragging,
+  actionError,
+}: {
+  widget: WidgetView;
+  now: number;
+  grip: ReturnType<ReturnType<typeof useReorder>["grip"]>;
+  dragging: boolean;
+  actionError: string | null;
+}) {
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
   const busy = widget.running || refresh.isPending;
   const stale = isStale(widget, now);
@@ -193,6 +251,11 @@ function Widget({ widget, now, grip, dragging }: { widget: WidgetView; now: numb
       {widget.error ? (
         <div className="pw-error" title={widget.error}>
           {widget.error}
+        </div>
+      ) : null}
+      {actionError ? (
+        <div className="pw-error" title={actionError}>
+          {actionError}
         </div>
       ) : null}
     </section>
@@ -330,12 +393,13 @@ function StatusGroup({ item }: { item: StatusItem & { items?: StatusItem[] } }) 
 /** Props that make a row with an `action` a button filling the composer. */
 function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Record<string, unknown> & { action?: Action }) {
   if (!item.action || !ctx) return {};
-  const run = () => ctx.act(item.action!, ctx.widget, rowText(item));
+  const action = item.action;
+  const run = () => void ctx.act(action, ctx.widget, item).catch(() => {});
   return {
     role: "button",
     tabIndex: 0,
     "data-pw-act": "",
-    "aria-label": `${item.action.prompt}`,
+    title: describeAction(action),
     onClick: (e: { target: EventTarget }) => {
       // A link inside the row (a list item's url) keeps its own click.
       if ((e.target as Element).closest?.("a")) return;
@@ -357,7 +421,7 @@ function ActArrow() {
 function HeaderAction({ action }: { action: Action & { label: string } }) {
   const ctx = useContext(ActContext);
   return (
-    <button type="button" className="pw-head-action" title={action.prompt} onClick={() => ctx?.act(action, ctx.widget)}>
+    <button type="button" className="pw-head-action" title={action.steps.map(st => st.call).join(" → ")} onClick={() => void ctx?.act(action, ctx.widget).catch(() => {})}>
       {action.label}
     </button>
   );

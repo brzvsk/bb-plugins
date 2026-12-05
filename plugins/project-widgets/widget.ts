@@ -27,12 +27,22 @@ const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array(z.unio
 
 export const isSeparator = (item: object): item is Separator => "separator" in item;
 
+/** A call into bb by name: `sdk.<area>.<method>`, `rpc.<pluginId>.<method>`, `navigate.<method>` or `composer.<method>`. */
+export const CALL = /^(sdk|rpc|navigate|composer)\.[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
 /**
- * A prompt for an agent: clicking it fills the New thread composer of the widget's project. The card
- * appends what the click was about (project, widget, row, data time), so `prompt` says only what to do;
- * `context` adds what the agent needs beyond the row, such as a command to start from. Never sent by itself.
+ * What a click does: steps that call bb's public surfaces in order (see actions.ts). Strings in
+ * `args` take `{{templates}}`: row, widget, project, source, value, prev, steps[i].
  */
-export const actionSchema = z.object({ prompt: text(2000).min(1), context: text(2000).optional() }).strict();
+export const actionSchema = z
+  .object({
+    /** Header button text; on a row, what hovering it says. */
+    label: text(60).optional(),
+    /** Asked before the first step runs. */
+    confirm: text(200).optional(),
+    steps: z.array(z.object({ call: z.string().regex(CALL).max(200), args: z.unknown().optional() }).strict()).min(1).max(8),
+  })
+  .strict();
 export type Action = z.infer<typeof actionSchema>;
 /** A button in the widget's header. */
 export const widgetActionSchema = actionSchema.extend({ label: text(40).min(1) }).strict();
@@ -194,15 +204,11 @@ export function isStale(view: Pick<WidgetView, "doc" | "updatedAt">, now: number
   return !!after && view.updatedAt !== null && now - view.updatedAt > after * 1000;
 }
 
-/** What a click puts in the composer: the prompt, then where it came from and the row's own data. */
-export function composePrompt(
-  action: Action,
-  source: { project: string; widget: string; updatedAt: number | null; row?: string[]; error?: string | null },
-): string {
+/** The `{{source}}` block: where a click came from and the row's own data, for prompts. */
+export function sourceText(source: { project: string; widget: string; updatedAt: number | null; row?: string[]; error?: string | null }): string {
   const when = source.updatedAt ? new Date(source.updatedAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
   const head = `— из виджета «${source.widget}» (${source.project})${when ? `, данные ${when}` : ""} —`;
-  const lines = [...(source.row ?? []), ...(source.error ? [`ошибка источника: ${source.error}`] : []), ...(action.context ? [action.context] : [])];
-  return [action.prompt.trim(), "", head, ...lines.filter(l => l.trim())].join("\n");
+  return [head, ...(source.row ?? []), ...(source.error ? [`ошибка источника: ${source.error}`] : [])].filter(l => l.trim()).join("\n");
 }
 
 /** The words of a row a prompt should carry, in reading order. */

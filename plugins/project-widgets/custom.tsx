@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { experimental_useRpcQuery } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
-import type { Action, WidgetView } from "./widget";
+import { actionSchema, describeIssues, type Action, type WidgetView } from "./widget";
 
 /**
  * A `custom` widget: the HTML of a renderer an agent registered, in an iframe that may run scripts but
  * has no same-origin access to bb and no network (CSP). The card posts the widget's value in; the
- * renderer posts its height and `act` requests out. Its API is `window.widget` (see the skill).
+ * renderer posts its height out, and actions: `widget.do(action)` and `widget.call(name, args)` run
+ * through the card's action runner (bb's sdk, rpc, navigate, composer) and resolve with the result.
  */
 const SANDBOX = "allow-scripts";
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:";
@@ -15,21 +16,32 @@ const MIN_HEIGHT = 16;
 const MAX_HEIGHT = 600;
 
 const RUNTIME = `(function () {
-  var handlers = [], current = null;
+  var handlers = [], current = null, pending = {}, seq = 0;
+  function request(action) {
+    return new Promise(function (resolve, reject) {
+      var id = ++seq;
+      pending[id] = { resolve: resolve, reject: reject };
+      parent.postMessage({ source: "pw-renderer", type: "do", id: id, action: action }, "*");
+    });
+  }
   window.widget = {
     get value() { return current && current.value; },
     get title() { return current && current.title; },
     get updatedAt() { return current && current.updatedAt; },
     onUpdate: function (fn) { handlers.push(fn); if (current) fn(current); },
-    act: function (prompt, context) {
-      parent.postMessage({ source: "pw-renderer", type: "act", prompt: String(prompt), context: context == null ? undefined : String(context) }, "*");
-    }
+    do: function (action) { return request(action); },
+    call: function (call, args) { return request({ steps: [args === undefined ? { call: call } : { call: call, args: args }] }); }
   };
   addEventListener("message", function (e) {
     var m = e.data;
-    if (e.source !== parent || !m || m.source !== "pw-host" || m.type !== "update") return;
-    current = m;
-    handlers.forEach(function (h) { try { h(m); } catch (err) { console.error(err); } });
+    if (e.source !== parent || !m || m.source !== "pw-host") return;
+    if (m.type === "update") {
+      current = m;
+      handlers.forEach(function (h) { try { h(m); } catch (err) { console.error(err); } });
+    } else if (m.type === "result" && pending[m.id]) {
+      var p = pending[m.id]; delete pending[m.id];
+      if (m.ok) p.resolve(m.value); else p.reject(new Error(m.error));
+    }
   });
   function report() { parent.postMessage({ source: "pw-renderer", type: "height", height: document.documentElement.scrollHeight }, "*"); }
   new ResizeObserver(report).observe(document.documentElement);
@@ -48,21 +60,23 @@ export function buildSrcdoc(html: string, css: string): string {
 }
 
 /** Validates what a renderer asks the card to do; anything else is dropped. */
-export function readRendererMessage(data: unknown): { type: "height"; height: number } | { type: "act"; action: Action } | null {
+export function readRendererMessage(
+  data: unknown,
+): { type: "height"; height: number } | { type: "do"; id: number; action: Action } | { type: "invalid"; id: number; error: string } | null {
   if (!data || typeof data !== "object") return null;
   const m = data as Record<string, unknown>;
   if (m.source !== "pw-renderer") return null;
   if (m.type === "height" && typeof m.height === "number" && Number.isFinite(m.height)) {
     return { type: "height", height: Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(m.height))) };
   }
-  if (m.type === "act" && typeof m.prompt === "string" && m.prompt.trim() && m.prompt.length <= 2000) {
-    const context = typeof m.context === "string" && m.context.length <= 2000 ? m.context : undefined;
-    return { type: "act", action: { prompt: m.prompt, ...(context ? { context } : {}) } };
+  if (m.type === "do" && typeof m.id === "number") {
+    const parsed = actionSchema.safeParse(m.action);
+    return parsed.success ? { type: "do", id: m.id, action: parsed.data } : { type: "invalid", id: m.id, error: describeIssues(parsed.error) };
   }
   return null;
 }
 
-export function CustomWidget({ widget, onAct }: { widget: WidgetView; onAct: (action: Action) => void }) {
+export function CustomWidget({ widget, onAct }: { widget: WidgetView; onAct: (action: Action) => Promise<unknown> }) {
   const doc = widget.doc?.kind === "custom" ? widget.doc : null;
   const name = doc?.data.renderer ?? "";
   const query = experimental_useRpcQuery({ contract: rpcContract, method: "renderer", input: { name }, enabled: !!name });
@@ -78,10 +92,18 @@ export function CustomWidget({ widget, onAct }: { widget: WidgetView; onAct: (ac
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow) return;
+      const target = frame.current?.contentWindow;
+      if (!target || e.source !== target) return;
       const message = readRendererMessage(e.data);
+      const reply = (id: number, ok: boolean, payload: { value?: unknown; error?: string }) =>
+        target.postMessage({ source: "pw-host", type: "result", id, ok, ...payload }, "*");
       if (message?.type === "height") setHeight(message.height);
-      else if (message?.type === "act") onAct(message.action);
+      else if (message?.type === "invalid") reply(message.id, false, { error: message.error });
+      else if (message?.type === "do")
+        onAct(message.action).then(
+          value => reply(message.id, true, { value }),
+          error => reply(message.id, false, { error: error instanceof Error ? error.message : String(error) }),
+        );
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);

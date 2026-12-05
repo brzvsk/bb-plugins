@@ -137,3 +137,22 @@ Not checked:
   - `bb widgets order` restored it;
   - in Settings, ArrowDown and ArrowUp on a grip moved Бэкапы and back.
 - vitest 18 (order: saved first, then oldest; the migration).
+
+## 0.6.0 — actions are calls into bb's surfaces, 2026-12-05
+
+- An action is `{label?, confirm?, steps: [{call, args?}]}`. `call` is `sdk.<area>.<method>`, `rpc.<pluginId>.<method>`, `navigate.<method>` or `composer.<method>`, resolved on the live objects (`actions.ts`).
+- String args take templates: row, widget, project (id, name, hostId, path of the default checkout), source, value, prev, steps[i].
+- The old `{prompt, context}` shape is gone. Producers moved in the same hour: cockpit `8e071415`, creators_crm `f76b9bc7`.
+- Fixed on the way: a stored document that no longer fits now drops only the document. Before, the whole entry vanished with its producer: Джобы and Звонки briefly disappeared after the reload.
+- Renderers act through `widget.do(action)` and `widget.call(name, args)`; the card replies with the result or the error.
+- `bb widgets actions [--grep]` lists, all read live:
+  - 281 sdk methods from the server's sdk;
+  - 27 published RPC methods from discovery;
+  - the navigate and composer methods the app reported.
+- Live headless:
+  - Cockpit's incident row put the prompt with a filled `{{source}}` into the composer and focused it; hover text "composer.insert → composer.focus";
+  - a renderer bar click ran `widget.do` into the composer;
+  - `widget.call("sdk.threads.list")` returned the project's thread;
+  - a missing method and a disallowed surface came back as errors naming the step;
+  - a renderer's `sdk.terminals.create` (`start: {mode: "command"}`, in the project's checkout via `{{project.hostId}}`/`{{project.path}}`) plus `navigate.experimental_openTerminal` opened a bb terminal showing the command's output. A terminal in /tmp is created but not opened on the New thread screen, as bb documents.
+- The test widget and renderer were removed after the checks. vitest 22, smoke 17/17.

@@ -14,10 +14,20 @@ function blank(project: string, id: string): Entry {
   return { id, project, doc: null, updatedAt: null, error: null, errorAt: null, producer: null, createdAt: Date.now() };
 }
 
-export async function readEntry(kv: Kv, project: string, id: string): Promise<Entry | null> {
-  const raw = await kv.get<unknown>(keyOf(project, id));
+/**
+ * A stored entry. When its document no longer fits the schema (the format moved on), the document is
+ * dropped with a note and the widget, its producer and its place stay; the next run or push refills it.
+ */
+export function parseEntry(raw: unknown): Entry | null {
   const parsed = entrySchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
+  if (parsed.success) return parsed.data;
+  if (!raw || typeof raw !== "object" || !("doc" in raw)) return null;
+  const kept = entrySchema.safeParse({ ...raw, doc: null, error: "the stored document no longer fits the widget format; the next update replaces it", errorAt: Date.now() });
+  return kept.success ? kept.data : null;
+}
+
+export async function readEntry(kv: Kv, project: string, id: string): Promise<Entry | null> {
+  return parseEntry(await kv.get<unknown>(keyOf(project, id)));
 }
 
 async function update(kv: Kv, project: string, id: string, change: (entry: Entry) => Entry): Promise<Entry> {
@@ -46,12 +56,7 @@ export async function removeEntry(kv: Kv, project: string, id: string): Promise<
 /** Every stored widget, or those of one scope ("*" included only when asked for). */
 export async function listEntries(kv: Kv, project?: string): Promise<Entry[]> {
   const keys = await kv.list(project ? keyOf(project, "") : PREFIX);
-  const entries = await Promise.all(
-    keys.map(async key => {
-      const parsed = entrySchema.safeParse(await kv.get<unknown>(key));
-      return parsed.success ? parsed.data : null;
-    }),
-  );
+  const entries = await Promise.all(keys.map(async key => parseEntry(await kv.get<unknown>(key))));
   return entries.filter((e): e is Entry => e !== null);
 }
 

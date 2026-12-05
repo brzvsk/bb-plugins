@@ -1,11 +1,14 @@
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { OVERVIEW_TAG, projectTag, rendererTag, rpcContract } from "./contract";
+import { methodsOf } from "./actions";
 import { Producers, sleep } from "./producers";
 import { entriesFor, listEntries, listRenderers, migrateDocOrder, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
 import { ALL_PROJECTS, RENDERER_ID, WIDGET_ID, applyOrder, describeIssues, producerSchema, widgetDocSchema, widgetKey, type Entry, type Producer, type WidgetDoc } from "./widget";
 
 
+/** kv key of the app's last report of its action surfaces. */
+const SURFACES = "surfaces";
 /** How often the background timer looks for "always" producers that are due, and a watched card for its own. */
 const TICK_MS = 1000;
 
@@ -132,7 +135,36 @@ export default function plugin(bb: BbPluginApi) {
     async renderer({ name }) {
       return { renderer: await readRenderer(kv, name) };
     },
+    async reportSurfaces(surfaces) {
+      await kv.set(SURFACES, { ...surfaces, at: Date.now() });
+      return { ok: true };
+    },
   });
+
+  /**
+   * Everything an action can call, read from live objects: the server's own sdk and the plugins'
+   * published RPC now; navigate and composer as the app last reported them.
+   */
+  async function catalog(filter?: string): Promise<string> {
+    const app = (await kv.get<{ sdk: string[]; navigate: string[]; composer: string[]; at: number }>(SURFACES)) ?? null;
+    const sdk = [...new Set([...methodsOf(bb.sdk, "sdk", 3), ...(app?.sdk ?? [])])].sort();
+    let rpc: string[] = [];
+    try {
+      const methods = (await bb.sdk.plugins.experimental_discoverRpc()) as { pluginId: string; method: string; description?: string }[];
+      rpc = methods.map(m => `rpc.${m.pluginId}.${m.method}${m.description ? `  — ${m.description.split(". ")[0]}` : ""}`);
+    } catch (error) {
+      rpc = [`(rpc discovery failed: ${error})`];
+    }
+    const appNote = app ? `as the app reported them ${new Date(app.at).toISOString()}` : "not reported yet: open a project's New thread screen once";
+    const sections: [string, string[]][] = [
+      ["sdk (useSdk(); args: one object, see the SDK types or `bb <area> --help`)", sdk],
+      ["rpc (any plugin's published RPC; args: its input; `bb plugin rpc inspect <plugin> <method>` for the schema)", rpc],
+      [`navigate (useBbNavigate(); ${appNote})`, app?.navigate ?? []],
+      [`composer (useComposer() of the New thread screen; ${appNote})`, app?.composer ?? []],
+    ];
+    const keep = (line: string) => !filter || line.toLowerCase().includes(filter.toLowerCase());
+    return sections.map(([head, lines]) => `${head}\n${lines.filter(keep).map(l => `  ${l}`).join("\n") || "  (none)"}`).join("\n\n") + "\n";
+  }
 
   async function setRenderer(name: string, html: string, description?: string): Promise<void> {
     await writeRenderer(kv, { name, html, ...(description ? { description } : {}), updatedAt: Date.now() });
@@ -278,6 +310,13 @@ export default function plugin(bb: BbPluginApi) {
             return { exitCode: 0, stdout: `order of ${project}: ${keys.join(", ")}${rest.length ? `, then ${rest.join(", ")}` : ""}\n` };
           },
         }),
+        actions: cliCommand({
+          summary: "List what a widget action can call: live sdk methods, plugins' RPC, navigate and composer",
+          options: { grep: { type: "string", description: "Only lines containing this text." } },
+          async run({ options }) {
+            return { exitCode: 0, stdout: await catalog(options.grep) };
+          },
+        }),
         list: cliCommand({
           summary: "List widgets: scope/id, kind and title, producer or push, last error",
           options: { project: { ...projectOption, description: "Only this project's widgets (and the ones for every project). Omit for all." } },
@@ -303,7 +342,7 @@ export default function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "project_widget_set",
     description:
-      "Write a widget on this project's home card (the New thread screen). Kinds: status {items:[{label,value?,detail?,tone?}]}, list {items:[{title,detail?,time?,tone?,url?}]}, kv {items:[{label,value}]}, metrics {items:[{label,value,note?,tone?}]}, markdown {text}. Tone: neutral|good|warn|bad|info. Replaces the widget's last data.",
+      "Write a widget on this project's home card (the New thread screen); replaces its last data. Kinds: status {items:[{label,value?,detail?,tone?,action?,items?}]}, list {items:[{title,detail?,quietDetail?,time?,tone?,url?,action?}]}, kv {items:[{label,value,action?}]}, metrics {items:[{label,value,note?,tone?,action?}]}, markdown {text}, custom {renderer,value}. Tone: neutral|good|warn|bad|info. An action is {label?,confirm?,steps:[{call:'sdk.<area>.<method>'|'rpc.<plugin>.<method>'|'navigate.<method>'|'composer.<method>', args?}]}; see the project-widgets skill and `bb widgets actions`.",
     presentation: { label: { pending: "Updating a project widget", completed: "Updated a project widget" }},
     parameters: z.object({ id: z.string().regex(WIDGET_ID), widget: widgetDocSchema }),
     async execute({ id, widget }, { projectId }) {

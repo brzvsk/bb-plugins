@@ -1,6 +1,6 @@
 <!-- Renderer "bars": horizontal bars for custom widgets.
      value: { "items": [{ "label": "msk-1", "value": 38, "tone": "good" }], "unit": "ms", "max": 200 }
-     A click on a bar asks the card to fill the composer with a prompt about it.
+     A click on a bar runs a widget action: it adds a prompt about the bar to the New thread composer.
      Register: bb widgets renderer set bars --html "$(cat examples/bars.html)" --description "Horizontal bars" -->
 <style>
   .row { display: grid; grid-template-columns: 72px 1fr 52px; align-items: center; gap: 8px; height: 22px; cursor: pointer; border-radius: 4px; }
@@ -28,7 +28,12 @@
       bar.style.width = Math.min(100, (item.value / max) * 100) + "%";
       bar.className = "bar " + (item.tone || "");
       row.title = "Разобрать " + item.label;
-      row.onclick = function () { widget.act("Разберись, что с " + item.label + " в виджете «" + w.title + "».", item.label + ": " + item.value + unit); };
+      row.onclick = function () {
+        widget.do({ steps: [
+          { call: "composer.insert", args: ["Разберись, что с " + item.label + ": " + item.value + unit + "\n\n{{source}}", { at: "end", block: true }] },
+          { call: "composer.focus" }
+        ] });
+      };
       root.appendChild(row);
     });
   });

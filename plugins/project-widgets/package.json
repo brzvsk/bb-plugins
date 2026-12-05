@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-project-widgets",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Project widgets on the New thread screen: a card of status, lists, values, metrics and notes that scripts, the CLI, HTTP pushes and agents keep current.",
   "license": "MIT",
   "private": true,
@@ -11,7 +11,7 @@
   },
   "bb": {
     "name": "Project Widgets",
-    "description": "A card at the New thread screen's upper right with the project's widgets: connection status, upcoming calls, key values, metrics, a short state of the project. Each widget is a JSON document that a script the plugin runs, `bb widgets push`, an HTTP push or an agent writes; the card redraws when it changes. Pin it like the thread context card.",
+    "description": "A card at the New thread screen's upper right with the project's widgets: status, lists, values, metrics, notes and custom HTML renderers. Scripts the plugin runs, `bb widgets push`, HTTP pushes and agents write them; a click on a row runs steps against bb's own surfaces (sdk, plugins' RPC, navigation, composer). Order is the author's, by drag. Pin it like the thread context card.",
     "branding": {
       "icon": "LayoutList"
     },
@@ -24,6 +24,7 @@
   "files": [
     "app.tsx",
     "app.css",
+    "actions.ts",
     "card.tsx",
     "contract.ts",
     "producers.ts",
