@@ -1,7 +1,7 @@
 // Live smoke check for Project Widgets, run in a headless bb browser-automation session:
 //   S=$(bb browser-automation open --backend local --headless --machine <host> --json | jq -r .id)
 //   bb browser-automation run "$S" --timeout 120s --script "$(cat smoke.js)"
-// Needs Project Home's sidebar (tiles) and the test widgets on Cockpit (README → Test widgets); none on RUNET.
+// Needs Project Home's sidebar (tiles), Cockpit's widgets (Бэкапы, Джобы, Звонки from cockpit scripts/bb_widgets.py) and none on RUNET.
 // Changes the pin preference and the right panel and puts both back. Returns { ok, checks }.
 
 const base = typeof BASE === "string" ? BASE : "http://127.0.0.1:38886";
@@ -44,21 +44,20 @@ let s = await state();
 check("wide pane: card shown, pinned by default", s.card && !s.popover && s.toggle?.pressed === "true", JSON.stringify(s.toggle));
 check("card under the chrome row at the pane's right", s.cardTop >= 55 && s.cardTop <= 66 && s.cardRight <= 24, `${s.cardTop} ${s.cardRight}`);
 check("button just left of bb's right-panel toggle", s.toggle && s.panelToggle && s.panelToggle.left - s.toggle.left > 20 && s.panelToggle.left - s.toggle.left < 40, `${s.toggle?.left} ${s.panelToggle?.left}`);
-check("Cockpit widgets listed by order", s.titles.join("|") === "State of the project|Connections (stub)|Calls (stub)|Traffic (stub)", s.titles.join("|"));
+check("Cockpit widgets listed by order", s.titles.join("|") === "Бэкапы|Джобы|Звонки", s.titles.join("|"));
 check("no section title from bb", !s.sectionTitle);
 check("button and card are no-drag in the desktop window row", await page.evaluate(() => [".pw-toggle", ".pw-card"].every(sel => { const st = getComputedStyle(document.querySelector(sel)); return (st.webkitAppRegion || st.getPropertyValue("app-region") || st.getPropertyValue("-webkit-app-region")) === "no-drag"; })));
 
-// Live: the watched producer runs every few seconds while the card is on screen.
-const ago = () => page.evaluate(() => [...document.querySelectorAll(".pw-widget")].find(w => w.querySelector(".pw-title")?.textContent.startsWith("Connections"))?.querySelector(".pw-ago")?.textContent);
-check("watched producer keeps Connections fresh", (await ago()) === "now", await ago());
+// Refresh runs a widget's producer now: its time goes back to "now".
+const ago = () => page.evaluate(() => [...document.querySelectorAll(".pw-widget")].find(w => w.querySelector(".pw-title")?.textContent.startsWith("Бэкапы"))?.querySelector(".pw-ago")?.textContent);
 
 // Refresh: spins while the producer runs, then the widget is fresh.
-await page.evaluate(() => document.querySelector('.pw-refresh[aria-label="Refresh Connections (stub)"]')?.click());
+await page.evaluate(() => document.querySelector('.pw-refresh[aria-label="Refresh Бэкапы"]')?.click());
 await wait(80);
 const spun = await page.evaluate(() => !!document.querySelector('.pw-refresh[data-pw-running]'));
-await wait(1500);
+await wait(4000);
 check("Refresh runs the producer", (await ago()) === "now", `spinner seen: ${spun}`);
-check("push-only widgets have no Refresh", (await page.evaluate(() => document.querySelectorAll(".pw-refresh").length)) === 1);
+check("every producer widget has Refresh", (await page.evaluate(() => document.querySelectorAll(".pw-refresh").length)) === 3);
 
 // Pin off: the card hides and the choice stays.
 await page.evaluate(() => document.querySelector(".pw-toggle")?.click());

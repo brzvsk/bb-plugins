@@ -61,3 +61,14 @@ Not checked:
 - Live: production `e4824f31614c`, last train deployed with parity OK=88, 1 commit in main beyond production, watcher 05.12 02:00.
 - The producer ran from the plugin server, so ssh to production and git work there.
 - `smoke.js` now uses RUNET as the project without widgets (CREATORS has one); 17/17.
+
+## Cockpit's widgets — 2026-12-05
+
+- The test stubs on Cockpit are gone. Three widgets come from watched producers running cockpit `scripts/bb_widgets.py` (cockpit `08fe2291`):
+  - "Бэкапы": nona-lab failed, litellm and hermes-home off, 7 others folded into one healthy row; snapshot 29.11 with integrity and drill ok;
+  - "Джобы": 1 incident open since 03.09; runtime installed; 6 jobs folded;
+  - "Звонки": this week's calls with project or "без проекта"; the queue shows 54 of 101 unrouted and 13 failed analyses since 12.09.
+- `smoke.js` follows the real widgets, 16/16:
+  - titles Бэкапы, Джобы, Звонки;
+  - Refresh on Бэкапы returns to "now";
+  - all three have Refresh (the push-only check is gone with the stubs).
