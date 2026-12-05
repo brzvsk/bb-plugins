@@ -86,6 +86,8 @@ export type WidgetDoc = z.infer<typeof widgetDocSchema>;
 export const producerSchema = z
   .object({
     command: z.string().min(1).max(4000),
+    /** Optional command for the card's Refresh; defaults to `command`. */
+    refreshCommand: z.string().min(1).max(4000).optional(),
     /** Seconds between runs. */
     every: z.number().int().min(2).max(7 * 24 * 3600),
     /** "always": on a timer whether or not anyone looks; "watched": only while the project's card is on screen. */
