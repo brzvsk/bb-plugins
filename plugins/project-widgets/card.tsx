@@ -144,11 +144,17 @@ export function WidgetsCard({
         const w = byKey.get(key)!;
         return (
           <ActContext.Provider key={key} value={{ act, widget: w }}>
-            <WidgetPlate widget={w} now={now} handle={reorder.handle(key)} dragging={reorder.dragging === key} actionError={actionError?.key === key ? actionError.message : null} />
+            <WidgetPlate
+              widget={w}
+              now={now}
+              handle={reorder.handle(key)}
+              dragging={reorder.dragging === key}
+              style={reorder.itemStyle(key)}
+              actionError={actionError?.key === key ? actionError.message : null}
+            />
           </ActContext.Provider>
         );
       })}
-      {reorder.line}
     </div>
   );
 }

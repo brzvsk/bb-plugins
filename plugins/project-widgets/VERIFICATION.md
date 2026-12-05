@@ -187,3 +187,15 @@ Not checked:
 - Settings: tabs "Installed widgets" and "Components gallery". Beside each plate, one line of facts ("Script, every 1 h while on screen · stale after 1 h · Details") instead of sentences; a short "Drag to reorder · Reset order".
 - Gallery samples are generic and in English (Services, Upcoming, Production, Traffic, Project notes); bars sample uses regions.
 - vitest 23, smoke 17/17. Placement left at `both` on the author's machine after the check.
+
+## 0.8.1 — live drag, 2026-12-05
+
+- Author's ask: drag should carry the widget and move the others with animation.
+- The lifted item follows the pointer with a shadow; the items it passes slide aside by its height plus the gap (160 ms); on release it glides into its place, and only then is the order committed. Transitions exist only during the gesture, so nothing jumps when the list re-renders. The drop line is gone.
+- Landing place by edges: going up, the item passes a neighbour once its top edge crosses that neighbour's middle; going down, once its bottom edge does. With the old middle-to-middle rule, dragging by the title to the top landed second.
+- Live on Cockpit, mid-drag:
+  - Джобы lifted with `translateY(-218px)`, Security watch slid down by 174 px, all with transitions while settling;
+  - after release: Джобы, Бэкапы, Security watch, Звонки;
+  - order restored with `bb widgets order`.
+- Placement setting returned to `both` after a check had set it to `project`.
+- vitest 23, smoke 17/17.

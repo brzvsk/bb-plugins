@@ -79,18 +79,29 @@ function ProjectWidgets({ project }: { project: Project }) {
       <div ref={reorder.container} className="pw-set-list">
         {reorder.order.map(key => {
           const w = byKey.get(key)!;
-          return <WidgetRow key={key} widget={w} now={now} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} />;
+          return <WidgetRow key={key} widget={w} now={now} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} style={reorder.itemStyle(key)} />;
         })}
-        {reorder.line}
       </div>
     </>
   );
 }
 
-function WidgetRow({ widget, now, grip, dragging }: { widget: SettingsWidget; now: number; grip: ReturnType<ReturnType<typeof useReorder>["grip"]>; dragging: boolean }) {
+function WidgetRow({
+  widget,
+  now,
+  grip,
+  dragging,
+  style,
+}: {
+  widget: SettingsWidget;
+  now: number;
+  grip: ReturnType<ReturnType<typeof useReorder>["grip"]>;
+  dragging: boolean;
+  style: React.CSSProperties | undefined;
+}) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="pw-set-item" data-pw-key={widget.key} data-pw-dragging={dragging || undefined}>
+    <div className="pw-set-item" style={style} data-pw-key={widget.key} data-pw-dragging={dragging || undefined}>
       <span className="pw-set-grip" {...grip}>
         <Icon name="DragDropVertical" aria-hidden />
       </span>

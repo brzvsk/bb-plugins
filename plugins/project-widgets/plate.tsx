@@ -87,6 +87,7 @@ export function WidgetPlate({
   now,
   handle,
   dragging,
+  style,
   actionError,
 }: {
   widget: WidgetView;
@@ -94,6 +95,8 @@ export function WidgetPlate({
   /** Drag by the header; absent where the plate does not move. */
   handle?: DragHandle;
   dragging?: boolean;
+  /** Set by the reorder while a widget is moved. */
+  style?: React.CSSProperties;
   actionError?: string | null;
 }) {
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
@@ -102,7 +105,7 @@ export function WidgetPlate({
   const stale = isStale(widget, now);
   const hint = updateHint(widget);
   return (
-    <section className="pw-widget" data-pw-key={widgetKey(widget)} data-pw-dragging={dragging || undefined} data-pw-stale={stale || undefined} data-pw-kind={widget.doc?.kind}>
+    <section className="pw-widget" style={style} data-pw-key={widgetKey(widget)} data-pw-dragging={dragging || undefined} data-pw-stale={stale || undefined} data-pw-kind={widget.doc?.kind}>
       <header className="pw-head" data-pw-handle={handle ? "" : undefined} {...handle}>
         <span className="pw-title">{widget.doc?.title ?? widget.id}</span>
         {widget.doc?.actions?.map(action => <HeaderAction key={action.label} action={action} />)}
