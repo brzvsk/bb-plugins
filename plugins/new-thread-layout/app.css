@@ -794,6 +794,8 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 /* Rhythm: a day sits close to its runs and apart from the day before; empty days keep the same step. */
 .ph-schedule-panel .ph-day { padding: 20px 0 2px; }
 .ph-schedule-panel .ph-group { gap: 2px; }
+/* Today stands out: where you are in the week. */
+.ph-schedule-panel .ph-day[data-ph-today], .ph-schedule-panel .ph-day[data-ph-today] .ph-day-date { color: #e5484d; }
 .ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 0; }
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
 /* A day with nothing scheduled: its heading alone, "free" after the date. */

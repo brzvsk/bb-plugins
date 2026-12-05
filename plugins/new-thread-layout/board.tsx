@@ -297,7 +297,8 @@ function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }:
       <span className="ph-auto-text">
         <span className="ph-auto-name">
           <span className="ph-auto-name-text">{a.name}</span>
-          {perRun ? (
+          {/* A past run already started its thread: the icon is for runs still to come. */}
+          {perRun && !past ? (
             // Lucide message-square-plus: every run opens a new thread.
             <svg className="ph-auto-new" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Each run starts a new thread">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -497,9 +498,9 @@ const dayOfMonth = (d: Date) => `${d.getDate()} ${d.toLocaleString("en-GB", { mo
 /**
  * The schedule as a calendar: the seven days from today, empty ones too. A run that came in stands
  * at its own time on its own day, with bb's unread dot or loader while it has news; a run still to
- * come stands at its time too, so an automation with news and a next run shows twice. Today keeps
- * its past runs once read (quieter), until the day is over; an earlier day shows only while one of
- * its runs is unread.
+ * come stands at its time too, so an automation with news and a next run shows twice. Today and
+ * yesterday keep their past runs once read (quieter); an older day shows only while one of its runs
+ * is unread.
  */
 function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
   const start = new Date(now);
@@ -509,7 +510,8 @@ function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
   for (const row of rows) {
     const a = row.automation;
     const ran = a.lastRunAt ?? (row.news ? now : null);
-    if (ran != null && (row.news || isoDay(new Date(ran)) === today)) lines.push({ row, at: ran, past: true, date: isoDay(new Date(ran)) });
+    // Today's and yesterday's runs stay all day, read or not; older ones only while unread.
+    if (ran != null && (row.news || dayDelta(ran, now) <= 1)) lines.push({ row, at: ran, past: true, date: isoDay(new Date(ran)) });
     if (a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now) {
       lines.push({ row: { ...row, news: false }, at: a.nextRunAt, past: false, date: isoDay(new Date(a.nextRunAt)) });
     }
@@ -575,7 +577,7 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
       {rows.length ? (
         shownDays.map(d => (
           <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.lines.length || undefined}>
-            <h3 className="ph-day">
+            <h3 className="ph-day" data-ph-today={d.date === isoDay(new Date(now)) || undefined}>
               {d.label}
               {d.dayOfMonth ? <span className="ph-day-date">{d.dayOfMonth}</span> : null}
               {d.date && !d.lines.length ? <span className="ph-day-nothing">free</span> : null}
