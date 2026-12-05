@@ -1,7 +1,7 @@
 // Live smoke check for Project Widgets, run in a headless bb browser-automation session:
 //   S=$(bb browser-automation open --backend local --headless --machine <host> --json | jq -r .id)
 //   bb browser-automation run "$S" --timeout 120s --script "$(cat smoke.js)"
-// Needs Project Home's sidebar (tiles) and the test widgets on Cockpit (README → Test widgets); none on CREATORS.
+// Needs Project Home's sidebar (tiles) and the test widgets on Cockpit (README → Test widgets); none on RUNET.
 // Changes the pin preference and the right panel and puts both back. Returns { ok, checks }.
 
 const base = typeof BASE === "string" ? BASE : "http://127.0.0.1:38886";
@@ -87,9 +87,9 @@ await wait(1200);
 check("panel closed: card back", (await state()).card);
 
 // A project without widgets has neither card nor button.
-await place("CREATORS");
+await place("RUNET");
 s = await state();
-check("no widgets: no card, no button", !s.card && !s.toggle);
+check("no widgets (RUNET): no card, no button", !s.card && !s.toggle);
 
 await page.evaluate(v => (v === null ? localStorage.removeItem("project-widgets.pinned") : localStorage.setItem("project-widgets.pinned", v)), pinnedBefore);
 return { ok: checks.every(c => c.ok), checks };

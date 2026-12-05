@@ -52,3 +52,12 @@ Not checked:
 - vitest 10 tests; `smoke.js` 17/17 headless.
 - Screenshot on RUNET: three plates; Calls splits "Today" and "Mon" with labelled separators.
 - Same day, author: test widgets moved from RUNET to Cockpit (RUNET has none). `smoke.js` now runs on COCKPIT, 17/17.
+
+## First real widget — 2026-12-05
+
+- "Релиз" on CREATORS, written by creators_crm's Release watcher (`scripts/nightly_watch.py`, creators_crm `ac8d6898`):
+  - the watcher pushes after every run;
+  - a watched producer runs the origin/main copy with `--widget` every 15 min, and on Refresh.
+- Live: production `e4824f31614c`, last train deployed with parity OK=88, 1 commit in main beyond production, watcher 05.12 02:00.
+- The producer ran from the plugin server, so ssh to production and git work there.
+- `smoke.js` now uses RUNET as the project without widgets (CREATORS has one); 17/17.
