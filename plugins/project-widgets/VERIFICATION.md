@@ -122,4 +122,18 @@ Not checked:
 - `custom` widgets: a registered HTML renderer runs in an iframe with `sandbox="allow-scripts"` and a CSP with no network, receives the value by postMessage and reports its height.
   - Live with `examples/bars.html`: three bars; `parent.document` blocked inside the frame; a bar click filled the composer.
 - Fixed on the way: the agent tool's schema must not recurse (`z.json()` made the server reload fail); `custom.value` is `z.unknown()`.
-- vitest 17; smoke 17/17.
+- vitest 17; smoke 16/17: the empty-project check failed only because the test widget sat on BIBLE APP at the time.
+
+## 0.5.0 — the card's order is the author's, drag to reorder, SDK 0.6.216, 2026-12-05
+
+- SDK pinned to 0.6.216 (`bb plugin types`); engines bb >=0.51.0. Typecheck clean without changes.
+- `order` is gone from widget documents. A card shows the saved project order first, then the rest as added, oldest first (`createdAt` on new entries).
+- At load the server moves any old `doc.order` into the project's saved order and strips the field. Live: "moved the order of 6 widget documents"; Cockpit kept Бэкапы, Security watch, Джобы, Звонки.
+- Producers updated the same hour: cockpit `7cb10e6c`, creators_crm `40ab3d1f`. The RUNET monitor of another session got the one-line removal in its working tree, not committed by this session.
+- `bb widgets order --project <p> --ids a,b,c` puts the given widgets first.
+- Drag to reorder, in the card and in Settings: a grip on hover, the dragged item fades, a line marks the drop. ArrowUp/ArrowDown on a focused grip move one step.
+- Live headless:
+  - dragging Звонки to the top of the Cockpit card showed the line and kept the new order after the server answered;
+  - `bb widgets order` restored it;
+  - in Settings, ArrowDown and ArrowUp on a grip moved Бэкапы and back.
+- vitest 18 (order: saved first, then oldest; the migration).
