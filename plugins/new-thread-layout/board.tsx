@@ -128,6 +128,17 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
             {project ? <span className="ph-row-project">{project} · </span> : null}
             <ThreadTitle threadId={t.id} />
           </span>
+          {/* Started by an automation's run: a one-off report, safe to archive once read. */}
+          {row.spawnedBy ? (
+            <span className="ph-spawned" title={`Started by the automation "${row.spawnedBy}"`}>
+              {/* Lucide zap. */}
+              <svg className="ph-spawned-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
+              </svg>
+              {/* A thread named after its automation needs only the mark. */}
+              {t.displayTitle.startsWith(row.spawnedBy) ? null : <span className="ph-spawned-name">{row.spawnedBy}</span>}
+            </span>
+          ) : null}
           {meta ? <span className="ph-meta">{meta}</span> : null}
           {/* Archived rows sit under a day heading, so they show the time they were archived. */}
           <span className="ph-stamp" title={t.isArchived ? "Archived" : undefined}>

@@ -867,3 +867,8 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-home-tab { display: inline-flex; align-items: baseline; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: var(--muted-foreground); opacity: 0.6; cursor: pointer; }
 .ph-home-tab:hover { opacity: 1; }
 .ph-home-tab[aria-pressed="true"] { color: var(--foreground); opacity: 1; }
+
+/* A thread an automation's run started: the automation on the title line, quiet, no time (the row has its own). */
+.ph-spawned { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 40%; font-size: 12px; color: var(--muted-foreground); }
+.ph-spawned-icon { flex: none; width: 11px; height: 11px; }
+.ph-spawned-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

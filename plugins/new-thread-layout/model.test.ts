@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -416,5 +416,25 @@ describe("cronOccurrences", () => {
     expect(days("0 10 4,18 * *")).toEqual(["18 10:00"]);
     expect(days("0 10 */3 * *")).toEqual(["7 10:00", "10 10:00", "13 10:00", "16 10:00", "19 10:00"]);
     expect(cronOccurrences("0 9 L * *", from, to)).toBeNull();
+  });
+});
+
+describe("automation marks on thread rows", () => {
+  const automations = [
+    { id: "w", projectId: "p1", name: "Watcher", enabled: true, nextRunAt: NOW + 2 * H, execution: { targetThreadId: "watch" } },
+    { id: "r", projectId: "p1", name: "Report", enabled: true, nextRunAt: NOW + 5 * H, lastRunThreadId: "run2", execution: { mode: "agent" } },
+  ] as never[];
+  it("puts next-run chips only on the thread an automation writes into", () => {
+    const b = buildBoard([thread({ id: "watch", isPinned: true }), thread({ id: "run2", originPluginId: "automations", isPinned: true })], automations, "p1", NOW);
+    const byId = new Map(b.pinned.map(r => [r.thread.id, r] as const));
+    expect(byId.get("watch")!.runs.map(r => r.name)).toEqual(["Watcher"]);
+    expect(byId.get("run2")!.runs).toEqual([]);
+  });
+  it("names the automation that started a thread: its last run, else the project's only per-run one", () => {
+    expect(spawnedBy(thread({ id: "run2", originPluginId: "automations" }), automations)).toBe("Report");
+    expect(spawnedBy(thread({ id: "run1", originPluginId: "automations" }), automations)).toBe("Report");
+    expect(spawnedBy(thread({ id: "mine" }), automations)).toBeNull();
+    const two = [...automations, { id: "s", projectId: "p1", name: "Second", enabled: true, execution: { mode: "agent" } }] as never[];
+    expect(spawnedBy(thread({ id: "run1", originPluginId: "automations" }), two)).toBe("Automation");
   });
 });

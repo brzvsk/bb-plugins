@@ -24,6 +24,8 @@ export interface BoardThread {
   latestAttentionAt?: number;
   /** Live background work in the thread (bb's sidebar activity counts). */
   activity?: { workflows: number; backgroundAgents: number; backgroundCommands: number };
+  /** The plugin that started the thread: "automations" for a thread an automation's run made. */
+  originPluginId?: string | null;
 }
 
 export interface BoardRow {
@@ -50,8 +52,13 @@ export interface BoardRow {
   /** Next run of an automation bound to this thread, epoch ms. */
   nextRunAt: number | null;
   automationNames: string[];
-  /** The enabled automations writing into this thread with their next runs, soonest first: the row's schedule chips. */
+  /**
+   * The enabled automations that write into this very thread, with their next runs, soonest first:
+   * the row's schedule chips (a long-running watcher). Not those that start a new thread each run.
+   */
   runs: { id: string; name: string; nextRunAt: number | null }[];
+  /** The automation whose run started this thread ("Automation" when it cannot tell which); else null. */
+  spawnedBy: string | null;
 }
 
 export interface ScheduledRow {
@@ -88,6 +95,18 @@ export function statusOf(t: BoardThread): Pick<BoardRow, "status" | "attention" 
   if (t.indicator === "plan-mode") return { status: "Plan", attention: false, working: false };
   if (t.indicator === "draft" || t.indicator === "working-draft") return { status: "Draft", attention: false, working: false };
   return { status: "", attention: false, working: false };
+}
+
+/**
+ * The automation that started a thread, for a thread an automation's run made: the one whose last run
+ * it is, else the project's only automation that starts a new thread each run, else "Automation".
+ */
+export function spawnedBy(thread: BoardThread, automations: readonly Automation[]): string | null {
+  if (thread.originPluginId !== "automations") return null;
+  const last = automations.find(a => a.lastRunThreadId === thread.id);
+  if (last) return last.name;
+  const perRun = automations.filter(a => a.projectId === thread.projectId && !a.execution?.targetThreadId && a.execution?.mode !== "script");
+  return perRun.length === 1 ? perRun[0].name : "Automation";
 }
 
 /** Automation thread binding: the target thread, else the latest run thread of a per-run automation. */
@@ -227,8 +246,11 @@ export function buildBoard(
     if (!a.enabled || !id) continue;
     const entry = bound.get(id) ?? { names: [], nextRunAt: null, runs: [] };
     entry.names.push(a.name);
-    entry.runs.push({ id: a.id, name: a.name, nextRunAt: a.nextRunAt ?? null });
-    entry.runs.sort((x, y) => (x.nextRunAt ?? Infinity) - (y.nextRunAt ?? Infinity));
+    // Chips only where the next runs come back: the automation's target thread, or a script's.
+    if (a.execution?.targetThreadId === id || (a.execution?.mode === "script" && a.lastRunThreadId === id)) {
+      entry.runs.push({ id: a.id, name: a.name, nextRunAt: a.nextRunAt ?? null });
+      entry.runs.sort((x, y) => (x.nextRunAt ?? Infinity) - (y.nextRunAt ?? Infinity));
+    }
     const next = a.nextRunAt ?? null;
     if (next !== null && (entry.nextRunAt === null || next < entry.nextRunAt)) entry.nextRunAt = next;
     bound.set(id, entry);
@@ -254,6 +276,8 @@ export function buildBoard(
       nextRunAt: b?.nextRunAt ?? null,
       automationNames: b?.names ?? [],
       runs: b?.runs ?? [],
+      // A watcher thread an automation keeps writing into is marked by its chips, not by where it began.
+      spawnedBy: b?.runs.length ? null : spawnedBy(thread, automations),
       ...(taken.get(thread.id) ? { returnsAt: taken.get(thread.id)! } : {}),
     };
   };
