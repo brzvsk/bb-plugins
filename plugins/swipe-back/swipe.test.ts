@@ -223,3 +223,31 @@ describe("attachSwipeBack forward", () => {
     dispose();
   });
 });
+
+describe("attachSwipeBack follow-up swipes", () => {
+  afterEach(() => {
+    resetSwipeBackState();
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  it("takes a quick second swipe that starts while the first one's momentum still streams", () => {
+    vi.useFakeTimers();
+    const area = document.createElement("div");
+    document.body.append(area);
+    const onBack = vi.fn();
+    const dispose = attachSwipeBack(document, { area: () => area, onBack });
+    const step = (dx: number, cancelable = false, ms = 16) => { vi.advanceTimersByTime(ms); wheel(area, dx, cancelable); };
+    step(-12, true, 500);
+    for (let i = 0; i < 12; i++) step(-20);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    // A second and a half of momentum, which must not count as a swipe...
+    for (let i = 0; i < 90; i++) step(-Math.max(1, 20 - i / 5));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    // ...then the fingers land again after a short pause and swipe once more.
+    step(-12, true, 130);
+    for (let i = 0; i < 12; i++) step(-20);
+    expect(onBack).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+});

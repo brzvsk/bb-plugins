@@ -16,6 +16,8 @@ export interface SwipeBackOptions {
   onForward?(): void;
   /** False when there is nowhere to go that way: the swipe is ignored and no arrow shows. */
   enabled?(direction: Direction): boolean;
+  /** Diagnostics: one entry per touch that looked horizontal, and per decision. */
+  debug?(entry: Record<string, unknown>): void;
   now?: () => number;
 }
 
@@ -53,17 +55,22 @@ const ARROW_BACK = '<path d="M20 12H5M11 5l-7 7 7 7"/>';
 const ARROW_FORWARD = '<path d="M4 12h15M13 5l7 7-7 7"/>';
 
 /**
- * Shared by every attached swipe: after one goes back, the screen it lands on may attach its own
- * swipe while the trackpad is still sending the same gesture's momentum. Ignore wheel input until
- * it has been quiet for a moment, so one swipe goes back exactly one step.
+ * Shared by every attached swipe: after one navigates, ignore wheel input for a fixed moment, so
+ * the screen it lands on does not take the same gesture's momentum as a new swipe. The window does
+ * not stretch while input keeps coming (it used to, and swallowed quick follow-up swipes for
+ * seconds); after it, the momentum still is not a new touch, because touches are told apart by the
+ * gap since the last wheel event anywhere.
  */
 const SETTLE_MS = 350;
-const shared = { settling: false, lastWheel: 0 };
+const shared = { settling: false, settledAt: 0, lastWheel: 0, gap: 0, event: null as Event | null };
 
 /** For tests: forget a previous swipe's settling state. */
 export function resetSwipeBackState(): void {
   shared.settling = false;
+  shared.settledAt = 0;
   shared.lastWheel = 0;
+  shared.gap = 0;
+  shared.event = null;
 }
 
 export function attachSwipeBack(doc: Document, opts: SwipeBackOptions): () => void {
@@ -79,6 +86,16 @@ export function attachSwipeBack(doc: Document, opts: SwipeBackOptions): () => vo
   let prev = 0;
   let rect: DOMRect | null = null;
   let direction: Direction = "back";
+  let peak = 0;
+  let firstCancelable = false;
+  let firstGap = 0;
+  let skipped = 0;
+  const log = (entry: Record<string, unknown>) => opts.debug?.({ t: now(), ...entry });
+  const describe = (node: EventTarget | null) => {
+    if (!(node instanceof Element)) return null;
+    const tagged = node.closest("[data-testid]");
+    return `${node.tagName.toLowerCase()}${tagged ? ` in ${tagged.getAttribute("data-testid")}` : ""}`;
+  };
   /** How far the fingers have moved the way the swipe goes. */
   const distance = () => (direction === "back" ? -x : x);
 
@@ -130,11 +147,13 @@ export function attachSwipeBack(doc: Document, opts: SwipeBackOptions): () => vo
       if (indicator) indicator.style.opacity = "0";
     }, delay);
   };
-  const release = () => {
+  const release = (by: string) => {
     if (mode !== "gesture") return;
+    log({ ev: distance() / THRESHOLD >= 1 ? "go" : "cancel", dir: direction, by, peak: Math.round(peak * 100) / 100, glide });
     if (distance() / THRESHOLD >= 1) {
       mode = "done";
       shared.settling = true;
+      shared.settledAt = now();
       hide(200);
       if (direction === "back") opts.onBack();
       else opts.onForward?.();
@@ -145,34 +164,51 @@ export function attachSwipeBack(doc: Document, opts: SwipeBackOptions): () => vo
   };
   const onWheel = (event: WheelEvent) => {
     const t = now();
-    const sinceAny = t - shared.lastWheel;
-    shared.lastWheel = t;
-    if (shared.settling) {
-      if (sinceAny < SETTLE_MS) return;
-      shared.settling = false;
+    // Measured once per event, so every attached swipe sees the same gap.
+    if (shared.event !== event) {
+      shared.event = event;
+      shared.gap = t - shared.lastWheel;
+      shared.lastWheel = t;
     }
-    const gap = t - last;
+    const sinceAny = shared.gap;
+    if (shared.settling) {
+      if (t - shared.settledAt < SETTLE_MS) {
+        skipped++;
+        return;
+      }
+      shared.settling = false;
+      if (skipped) log({ ev: "settled", skipped });
+      skipped = 0;
+    }
+    // The gap since the last wheel event anywhere: a swipe attached by the screen a navigation
+    // lands on sees that gesture's momentum as a continuation, not as a new touch.
+    const gap = sinceAny;
     const fresh = gap > NEW_TOUCH_GAP || (event.cancelable && gap > CANCELABLE_GAP);
     last = t;
     if (fresh) {
-      if (mode === "gesture") release();
+      if (mode === "gesture") release("new-touch");
       x = 0;
       y = 0;
       mode = "deciding";
       glide = 0;
       prev = 0;
+      peak = 0;
+      firstCancelable = event.cancelable;
+      firstGap = gap;
     }
     if (mode !== "deciding" && mode !== "gesture") return;
     x += event.deltaX;
     y += event.deltaY;
     if (mode === "deciding") {
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.deltaMode !== 0) {
+        if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) log({ ev: "ignored", reason: "modifier-or-mode", deltaMode: event.deltaMode });
         mode = "ignored";
         return;
       }
       if (Math.abs(x) + Math.abs(y) < DECIDE) return;
       // A horizontal swipe: right goes back, left goes forward; vertical scrolling is not a swipe.
       if (Math.abs(y) >= Math.abs(x)) {
+        if (Math.abs(x) * 2 >= Math.abs(y)) log({ ev: "ignored", reason: "diagonal", x: Math.round(x), y: Math.round(y) });
         mode = "ignored";
         return;
       }
@@ -183,11 +219,22 @@ export function attachSwipeBack(doc: Document, opts: SwipeBackOptions): () => vo
       }
       const area = opts.area();
       const target = event.target instanceof Node ? event.target : null;
-      if (!area || !target || !area.contains(target) || canScrollToward(event, direction) || opts.enabled?.(direction) === false) {
+      const reason = !area
+        ? "no-area"
+        : !target || !area.contains(target)
+          ? "outside-area"
+          : canScrollToward(event, direction)
+            ? "scroller"
+            : opts.enabled?.(direction) === false
+              ? "button-off"
+              : null;
+      if (reason) {
+        log({ ev: "ignored", reason, dir: direction, target: describe(event.target), firstCancelable, firstGap: Math.round(firstGap) });
         mode = "ignored";
         return;
       }
-      rect = area.getBoundingClientRect();
+      log({ ev: "start", dir: direction, target: describe(event.target), firstCancelable, firstGap: Math.round(firstGap) });
+      rect = area!.getBoundingClientRect();
       mode = "gesture";
     }
     const step = Math.abs(event.deltaX);
@@ -197,11 +244,13 @@ export function attachSwipeBack(doc: Document, opts: SwipeBackOptions): () => vo
     glide = straight && step >= GLIDE_MIN && step <= prev + 1 ? glide + 1 : 0;
     prev = step;
     const progress = distance() / THRESHOLD;
+    peak = Math.max(peak, progress);
     show(progress);
-    if (progress >= FAR || (progress >= 1 && glide >= GLIDE_RUN)) release();
+    if (progress >= FAR) release("far");
+    else if (progress >= 1 && glide >= GLIDE_RUN) release("glide");
   };
   const timer = setInterval(() => {
-    if (mode === "gesture" && now() - last > (distance() / THRESHOLD >= 1 ? HOLD_GAP : GAP)) release();
+    if (mode === "gesture" && now() - last > (distance() / THRESHOLD >= 1 ? HOLD_GAP : GAP)) release("quiet");
   }, 50);
   // Not passive, as in browser-gestures: with only passive listeners Chromium may mark no wheel
   // event cancelable, and that flag is the main sign of a new touch. preventDefault is never called.

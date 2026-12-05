@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-swipe-back",
-  "version": "0.2.1",
+  "version": "0.2.3",
   "description": "Two-finger trackpad swipes go back and forward, like bb's Go back (⌘[) and Go forward (⌘]).",
   "license": "MIT",
   "type": "module",

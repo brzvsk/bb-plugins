@@ -1,0 +1,6 @@
+/* A banner row opens its task's output in the side panel; its name underlines on hover. */
+:is([aria-label^="Background command: "], [aria-label^="Background agent: "]) { cursor: pointer; }
+:is([aria-label^="Background command: "], [aria-label^="Background agent: "]):hover [data-background-output-name] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
