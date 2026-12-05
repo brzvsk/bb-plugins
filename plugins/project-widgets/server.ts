@@ -1,9 +1,9 @@
 import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { projectTag, rpcContract } from "./contract";
+import { OVERVIEW_TAG, projectTag, rendererTag, rpcContract } from "./contract";
 import { Producers, sleep } from "./producers";
-import { entriesFor, listEntries, readEntry, removeEntry, toView, writeDoc, writeProducer, type Kv } from "./store";
-import { ALL_PROJECTS, WIDGET_ID, describeIssues, producerSchema, sortViews, widgetDocSchema, type Entry, type Producer, type WidgetDoc } from "./widget";
+import { entriesFor, listEntries, listRenderers, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
+import { ALL_PROJECTS, RENDERER_ID, WIDGET_ID, applyOrder, describeIssues, producerSchema, widgetDocSchema, widgetKey, type Entry, type Producer, type WidgetDoc } from "./widget";
 
 
 /** How often the background timer looks for "always" producers that are due, and a watched card for its own. */
@@ -11,7 +11,8 @@ const TICK_MS = 1000;
 
 export default function plugin(bb: BbPluginApi) {
   const kv: Kv = bb.storage.kv;
-  const invalidate = (tags: string[]) => bb.rpc.experimental_invalidate(tags);
+  // Every write also refreshes the settings page, which shows all widgets.
+  const invalidate = (tags: string[]) => bb.rpc.experimental_invalidate([...tags, OVERVIEW_TAG]);
   const producers = new Producers(kv, invalidate);
 
   async function push(project: string, id: string, doc: WidgetDoc): Promise<Entry> {
@@ -84,15 +85,52 @@ export default function plugin(bb: BbPluginApi) {
   const line = (e: Entry) =>
     `${e.project}/${e.id}\t${e.doc ? `${e.doc.kind} "${e.doc.title}"` : "(no data yet)"}\t${e.updatedAt ? `updated ${new Date(e.updatedAt).toISOString()}` : "never updated"}\t${e.producer ? `${e.producer.when} every ${e.producer.every}s: ${e.producer.command}` : "push"}${e.producer?.refreshCommand ? `\trefresh: ${e.producer.refreshCommand}` : ""}${e.error ? `\terror: ${e.error}` : ""}`;
 
+  async function projectNames(): Promise<Map<string, string>> {
+    const projects = (await bb.sdk.projects.list({ includePersonal: true })) as { id: string; name: string; kind: string }[];
+    return new Map(projects.map(p => [p.id, p.kind === "personal" ? "Home" : p.name]));
+  }
+
   bb.rpc.register(rpcContract, {
     async widgets({ projectId }) {
-      const entries = await entriesFor(kv, projectId);
-      return { widgets: sortViews(entries.map(e => toView(e, producers.isRunning(e)))) };
+      const [entries, order] = await Promise.all([entriesFor(kv, projectId), readOrder(kv, projectId)]);
+      return { widgets: applyOrder(entries.map(e => toView(e, producers.isRunning(e))), order) };
     },
     async refresh({ project, id }) {
       return { error: await refresh(project, id) };
     },
+    async overview() {
+      const [all, names, renderers] = await Promise.all([listEntries(kv), projectNames(), listRenderers(kv)]);
+      const scopes = [...new Set(all.map(e => e.project))].filter(p => p !== ALL_PROJECTS);
+      // A project's list is its card: its own widgets and the ones for every project, in the card's order.
+      const projects = await Promise.all(
+        (scopes.length ? scopes : all.length ? [ALL_PROJECTS] : []).map(async projectId => {
+          const entries = all.filter(e => e.project === projectId || e.project === ALL_PROJECTS);
+          const order = await readOrder(kv, projectId);
+          const widgets = applyOrder(
+            entries.map(e => ({ ...toView(e, producers.isRunning(e)), key: widgetKey(e), producer: e.producer })),
+            order,
+          );
+          return { projectId, name: projectId === ALL_PROJECTS ? "Все проекты" : (names.get(projectId) ?? projectId), widgets };
+        }),
+      );
+      projects.sort((a, b) => a.name.localeCompare(b.name));
+      const usedBy = (name: string) => all.filter(e => e.doc?.kind === "custom" && e.doc.data.renderer === name).map(widgetKey);
+      return { projects, renderers: renderers.map(r => ({ ...r, usedBy: usedBy(r.name) })) };
+    },
+    async setOrder({ projectId, keys }) {
+      await writeOrder(kv, projectId, keys);
+      invalidate([projectTag(projectId)]);
+      return { ok: true };
+    },
+    async renderer({ name }) {
+      return { renderer: await readRenderer(kv, name) };
+    },
   });
+
+  async function setRenderer(name: string, html: string, description?: string): Promise<void> {
+    await writeRenderer(kv, { name, html, ...(description ? { description } : {}), updatedAt: Date.now() });
+    bb.rpc.experimental_invalidate([rendererTag(name), OVERVIEW_TAG]);
+  }
 
   // Realtime while a card is on screen: its "watched" producers run only as long as someone reads them.
   bb.rpc.experimental_whileWatched("widgets", async (read, signal) => {
@@ -178,6 +216,41 @@ export default function plugin(bb: BbPluginApi) {
             const error = await refresh(project, checkId(options.id));
             if (error) throw new PluginCliError(error, { code: "run_failed" });
             return { exitCode: 0, stdout: `ran ${project}/${options.id}\n` };
+          },
+        }),
+        "renderer set": cliCommand({
+          summary: "Register or replace an HTML renderer for custom widgets",
+          positionals: [{ name: "name", description: "Renderer name: lowercase letters, digits, - and _.", required: true }],
+          options: {
+            html: { type: "string", required: true, description: 'The renderer document (up to 200 KB). Pass a file with --html "$(cat renderer.html)".' },
+            description: { type: "string", description: "One line on what it draws (settings page)." },
+          },
+          async run({ positionals, options }) {
+            if (!RENDERER_ID.test(positionals.name)) throw new PluginCliError(`bad renderer name "${positionals.name}"`, { code: "invalid_name" });
+            if (options.html.length > 200_000) throw new PluginCliError("renderer over 200 KB", { code: "too_large" });
+            await setRenderer(positionals.name, options.html, options.description);
+            return { exitCode: 0, stdout: `renderer ${positionals.name} set (${options.html.length} bytes)\n` };
+          },
+        }),
+        "renderer list": cliCommand({
+          summary: "List custom renderers and the widgets that use them",
+          async run() {
+            const [renderers, all] = await Promise.all([listRenderers(kv), listEntries(kv)]);
+            if (!renderers.length) return { exitCode: 0, stdout: "no renderers\n" };
+            const lines = renderers.map(r => {
+              const users = all.filter(e => e.doc?.kind === "custom" && e.doc.data.renderer === r.name).map(widgetKey);
+              return `${r.name}\t${r.html.length} bytes\tupdated ${new Date(r.updatedAt).toISOString()}\t${users.join(", ") || "unused"}${r.description ? `\t${r.description}` : ""}`;
+            });
+            return { exitCode: 0, stdout: lines.join("\n") + "\n" };
+          },
+        }),
+        "renderer remove": cliCommand({
+          summary: "Remove a custom renderer (widgets using it show that it is missing)",
+          positionals: [{ name: "name", description: "Renderer name.", required: true }],
+          async run({ positionals }) {
+            if (!(await removeRenderer(kv, positionals.name))) throw new PluginCliError(`no renderer ${positionals.name}`, { code: "not_found" });
+            bb.rpc.experimental_invalidate([rendererTag(positionals.name), OVERVIEW_TAG]);
+            return { exitCode: 0, stdout: `removed renderer ${positionals.name}\n` };
           },
         }),
         list: cliCommand({

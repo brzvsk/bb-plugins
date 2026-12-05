@@ -10,6 +10,7 @@ import {
   type PluginHomepageSectionProps,
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
+import { CustomWidget } from "./custom";
 import { composePrompt, isSeparator, isStale, rowText, type Action, type Separator, type WidgetView } from "./widget";
 
 /**
@@ -249,6 +250,8 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
       );
     case "markdown":
       return <Markdown className="pw-markdown" content={doc.data.text} />;
+    case "custom":
+      return ctx ? <CustomWidget widget={ctx.widget} onAct={action => ctx.act(action, ctx.widget)} /> : null;
   }
 }
 

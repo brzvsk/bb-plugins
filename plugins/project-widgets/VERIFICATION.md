@@ -110,3 +110,16 @@ Not checked:
 
 - A list item's `quietDetail: true` draws its detail line in a fainter grey (muted foreground at 60%).
 - Live on Cockpit's Звонки: call rows have quiet details; the failed-queue row keeps its normal detail.
+
+## 0.4.0 — settings page and custom renderers, 2026-12-05
+
+- Settings → Project Widgets, "Widgets by project":
+  - each project lists the widgets in its card order: title, kind, source (script with schedule, or push), last update and error;
+  - a row opens to its id, producer and refresh commands, and last document as JSON;
+  - Custom renderers are listed with size, users and HTML.
+  - Live: COCKPIT (Бэкапы, Security watch, Джобы, Звонки), CREATORS (Релиз), RUNET (Соединения · роутер), BIBLE APP (test widget), renderer bars.
+- The author's order per project is stored in kv (`order:<project>`) and set with `setOrder`. Ordering UI comes in the next change.
+- `custom` widgets: a registered HTML renderer runs in an iframe with `sandbox="allow-scripts"` and a CSP with no network, receives the value by postMessage and reports its height.
+  - Live with `examples/bars.html`: three bars; `parent.document` blocked inside the frame; a bar click filled the composer.
+- Fixed on the way: the agent tool's schema must not recurse (`z.json()` made the server reload fail); `custom.value` is `z.unknown()`.
+- vitest 17; smoke 17/17.

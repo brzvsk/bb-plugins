@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-project-widgets",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Project widgets on the New thread screen: a card of status, lists, values, metrics and notes that scripts, the CLI, HTTP pushes and agents keep current.",
   "license": "MIT",
   "private": true,
@@ -17,7 +17,9 @@
     },
     "server": "./server.ts",
     "app": "./app.tsx",
-    "skills": ["skills"]
+    "skills": [
+      "skills"
+    ]
   },
   "files": [
     "app.tsx",
@@ -28,6 +30,8 @@
     "server.ts",
     "store.ts",
     "widget.ts",
+    "settings.tsx",
+    "custom.tsx",
     "examples",
     "skills",
     "README.md",

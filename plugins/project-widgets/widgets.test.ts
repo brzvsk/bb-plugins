@@ -203,3 +203,32 @@ describe("actions", () => {
     expect(rowText({ title: "Звонок", time: "04.12", detail: "без проекта" })).toEqual(["Звонок: 04.12", "без проекта"]);
   });
 });
+
+describe("order and custom renderers", () => {
+  it("puts the author's order first and the rest after it as the widgets order themselves", async () => {
+    const { applyOrder } = await import("./widget");
+    const v = (project: string, id: string, order?: number) => ({ project, id, doc: { ...status(id), title: id, order } });
+    const views = [v("p", "a", 1), v("p", "b", 2), v("*", "c", 0), v("p", "d")];
+    expect(applyOrder(views, ["p/d", "p/b"]).map(x => x.id)).toEqual(["d", "b", "c", "a"]);
+    expect(applyOrder(views, ["gone/x"]).map(x => x.id)).toEqual(["c", "a", "b", "d"]);
+  });
+
+  it("accepts a custom widget with any JSON value and a renderer name", async () => {
+    const { widgetDocSchema } = await import("./widget");
+    expect(widgetDocSchema.safeParse({ kind: "custom", title: "Map", data: { renderer: "hosts-map", value: { hosts: [{ x: 1 }] } } }).success).toBe(true);
+    expect(widgetDocSchema.safeParse({ kind: "custom", title: "Map", data: { renderer: "Bad Name", value: 1 } }).success).toBe(false);
+  });
+
+  it("takes only height and act messages from a renderer, bounded", async () => {
+    const { readRendererMessage, buildSrcdoc } = await import("./custom");
+    expect(readRendererMessage({ source: "pw-renderer", type: "height", height: 5000 })).toEqual({ type: "height", height: 600 });
+    expect(readRendererMessage({ source: "pw-renderer", type: "act", prompt: "Почини", context: "x" })).toEqual({ type: "act", action: { prompt: "Почини", context: "x" } });
+    expect(readRendererMessage({ source: "pw-renderer", type: "act", prompt: "x".repeat(2001) })).toBeNull();
+    expect(readRendererMessage({ source: "pw-renderer", type: "send", prompt: "x" })).toBeNull();
+    expect(readRendererMessage({ source: "other", type: "height", height: 10 })).toBeNull();
+    const doc = buildSrcdoc("<div id=r></div>", ":root{}");
+    expect(doc).toContain("default-src 'none'");
+    expect(doc).toContain("window.widget");
+    expect(doc.indexOf("<div id=r>")).toBeGreaterThan(doc.indexOf("</head>"));
+  });
+});

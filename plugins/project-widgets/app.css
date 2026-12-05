@@ -362,3 +362,137 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 .pw-detail[data-pw-quiet] {
   color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
 }
+
+/* A custom widget's sandboxed renderer: borderless, sized by the height it reports. */
+.pw-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}
+
+/* Settings page. */
+.pw-set {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-size: 13px;
+}
+.pw-set-empty {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.pw-set-project h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pw-set-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.pw-set-link:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.pw-set-widget {
+  border-top: 1px solid var(--border);
+}
+.pw-set-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+.pw-set-move {
+  display: flex;
+  flex-direction: column;
+}
+.pw-set-move button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pw-set-move button:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.pw-set-move button:not(:disabled):hover {
+  color: var(--foreground);
+}
+.pw-set-move svg {
+  width: 12px;
+  height: 12px;
+}
+.pw-set-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pw-set-name .pw-chevron {
+  align-self: center;
+}
+.pw-set-name[aria-expanded="true"] .pw-chevron {
+  transform: rotate(90deg);
+}
+.pw-set-title {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pw-set-meta {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-set-indent {
+  margin-left: 46px;
+}
+.pw-set-details {
+  padding: 2px 0 12px;
+  font-size: 12px;
+}
+.pw-set-label {
+  margin: 8px 0 3px;
+  color: var(--muted-foreground);
+}
+.pw-set-details pre,
+.pw-set-details code {
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.pw-set-details pre {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

@@ -1,0 +1,35 @@
+<!-- Renderer "bars": horizontal bars for custom widgets.
+     value: { "items": [{ "label": "msk-1", "value": 38, "tone": "good" }], "unit": "ms", "max": 200 }
+     A click on a bar asks the card to fill the composer with a prompt about it.
+     Register: bb widgets renderer set bars --html "$(cat examples/bars.html)" --description "Horizontal bars" -->
+<style>
+  .row { display: grid; grid-template-columns: 72px 1fr 52px; align-items: center; gap: 8px; height: 22px; cursor: pointer; border-radius: 4px; }
+  .row:hover { background: var(--state-hover); }
+  .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted-foreground) 20%, transparent); }
+  .bar { height: 100%; border-radius: 3px; background: var(--muted-foreground); }
+  .bar.good { background: var(--good); } .bar.warn { background: var(--warn); } .bar.bad { background: var(--bad); } .bar.info { background: var(--info); }
+  .value { text-align: right; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+</style>
+<div id="bars"></div>
+<script>
+  widget.onUpdate(function (w) {
+    var v = w.value || {}, items = v.items || [], unit = v.unit ? " " + v.unit : "";
+    var max = v.max || Math.max.apply(null, items.map(function (i) { return i.value; }).concat([1]));
+    var root = document.getElementById("bars");
+    root.innerHTML = "";
+    items.forEach(function (item) {
+      var row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = '<span class="label"></span><span class="track"><span class="bar"></span></span><span class="value"></span>';
+      row.querySelector(".label").textContent = item.label;
+      row.querySelector(".value").textContent = item.value + unit;
+      var bar = row.querySelector(".bar");
+      bar.style.width = Math.min(100, (item.value / max) * 100) + "%";
+      bar.className = "bar " + (item.tone || "");
+      row.title = "Разобрать " + item.label;
+      row.onclick = function () { widget.act("Разберись, что с " + item.label + " в виджете «" + w.title + "».", item.label + ": " + item.value + unit); };
+      root.appendChild(row);
+    });
+  });
+</script>

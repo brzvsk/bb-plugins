@@ -1,4 +1,4 @@
-import { ALL_PROJECTS, entrySchema, type Entry, type Producer, type WidgetDoc, type WidgetView } from "./widget";
+import { ALL_PROJECTS, entrySchema, rendererSchema, type Entry, type Producer, type Renderer, type WidgetDoc, type WidgetView } from "./widget";
 
 export interface Kv {
   get<T>(key: string): Promise<T | undefined>;
@@ -64,4 +64,36 @@ export async function entriesFor(kv: Kv, projectId: string): Promise<Entry[]> {
 export function toView(entry: Entry, running: boolean): WidgetView {
   const { producer, ...rest } = entry;
   return { ...rest, refreshable: producer !== null, running };
+}
+
+// The author's order of a project's card, as widget keys ("<scope>/<id>"); set from the settings page.
+const ORDER = "order:";
+
+export async function readOrder(kv: Kv, project: string): Promise<string[]> {
+  const raw = await kv.get<unknown>(`${ORDER}${project}`);
+  return Array.isArray(raw) ? raw.filter((k): k is string => typeof k === "string").slice(0, 200) : [];
+}
+
+export const writeOrder = (kv: Kv, project: string, keys: string[]) => kv.set(`${ORDER}${project}`, keys.slice(0, 200));
+
+// Custom renderers by name.
+const RENDERER = "renderer:";
+
+export async function readRenderer(kv: Kv, name: string): Promise<Renderer | null> {
+  const parsed = rendererSchema.safeParse(await kv.get<unknown>(`${RENDERER}${name}`));
+  return parsed.success ? parsed.data : null;
+}
+
+export const writeRenderer = (kv: Kv, renderer: Renderer) => kv.set(`${RENDERER}${renderer.name}`, renderer);
+
+export async function removeRenderer(kv: Kv, name: string): Promise<boolean> {
+  if (!(await readRenderer(kv, name))) return false;
+  await kv.delete(`${RENDERER}${name}`);
+  return true;
+}
+
+export async function listRenderers(kv: Kv): Promise<Renderer[]> {
+  const keys = await kv.list(RENDERER);
+  const all = await Promise.all(keys.map(key => kv.get<unknown>(key)));
+  return all.map(raw => rendererSchema.safeParse(raw)).flatMap(p => (p.success ? [p.data] : []));
 }

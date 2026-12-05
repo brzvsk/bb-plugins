@@ -5,7 +5,7 @@ import { z } from "zod";
  * data (a script the plugin runs, the CLI, an HTTP push, an agent) only writes this document, so a new
  * source never needs a plugin change.
  */
-export const KINDS = ["status", "list", "kv", "metrics", "markdown"] as const;
+export const KINDS = ["status", "list", "kv", "metrics", "markdown", "custom"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const TONES = ["neutral", "good", "warn", "bad", "info"] as const;
@@ -13,6 +13,8 @@ export type Tone = (typeof TONES)[number];
 
 /** Widget id: a short slug, unique within its project. */
 export const WIDGET_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+/** Renderer name for `custom` widgets: a short slug. */
+export const RENDERER_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 /** Project scope: a bb project id, or "*" for every project. */
 export const ALL_PROJECTS = "*";
 
@@ -79,6 +81,8 @@ export const widgetDocSchema = z.discriminatedUnion("kind", [
   member("kv", items(z.object({ label: text(120).min(1), value: text(300), action: actionSchema.optional() }).strict())),
   member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),
   member("markdown", z.object({ text: text(8000) }).strict()),
+  /** Drawn by an HTML renderer an agent registered (`bb widgets renderer set`), in a sandboxed frame; `value` is any JSON it reads (not a recursive schema: agent tool schemas must not recurse). */
+  member("custom", z.object({ renderer: z.string().regex(RENDERER_ID), value: z.unknown() }).strict()),
 ]);
 export type WidgetDoc = z.infer<typeof widgetDocSchema>;
 
@@ -108,6 +112,28 @@ export const entrySchema = z.object({
   producer: producerSchema.nullable(),
 });
 export type Entry = z.infer<typeof entrySchema>;
+
+/**
+ * A custom renderer: one HTML document that draws `custom` widgets. It runs in an iframe with scripts
+ * only (no same-origin, no network by CSP) and talks to the card through postMessage; see the skill.
+ */
+export const rendererSchema = z.object({
+  name: z.string().regex(RENDERER_ID),
+  html: z.string().min(1).max(200_000),
+  description: z.string().max(300).optional(),
+  updatedAt: z.number(),
+});
+export type Renderer = z.infer<typeof rendererSchema>;
+
+/** Widget key across scopes, as the user's order stores it. */
+export const widgetKey = (v: { project: string; id: string }) => `${v.project}/${v.id}`;
+
+/** The author's order first (keys in it, in its order), then the rest as `sortViews` orders them. */
+export function applyOrder<T extends { doc: WidgetDoc | null; id: string; project: string }>(views: T[], order: readonly string[]): T[] {
+  const rank = new Map(order.map((key, i) => [key, i]));
+  const placed = views.filter(v => rank.has(widgetKey(v))).sort((a, b) => rank.get(widgetKey(a))! - rank.get(widgetKey(b))!);
+  return [...placed, ...sortViews(views.filter(v => !rank.has(widgetKey(v))))];
+}
 
 /** What the card receives. */
 export const viewSchema = entrySchema.omit({ producer: true }).extend({ refreshable: z.boolean(), running: z.boolean() });
