@@ -22,7 +22,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatNextRun, formatNextRunShort, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -245,29 +245,35 @@ function AgentMark({ providerId }: { providerId: string }) {
 }
 
 /** One automation as a single line: name, the thread it runs in, and the next run; actions on hover. */
-function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row: ScheduledRow; now: number; onOpen: Open; actions: AutomationActions; project?: string; dayShown?: boolean }) {
+function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }: {
+  row: ScheduledRow;
+  /** The run's time on its day; null for a paused automation. */
+  at: number | null;
+  /** A run that came in (at its time, with its news) rather than one to come. */
+  past: boolean;
+  /** For a past run of an automation that starts a new thread each time: the thread that run made. */
+  ranIn: PluginSidebarThread | null;
+  now: number;
+  onOpen: Open;
+  actions: AutomationActions;
+  project?: string;
+}) {
   const a = row.automation;
   const paused = a.enabled === false;
-  const running = a.lastRunStatus === "running";
-  // Under a day heading the line needs only the time; under New, when its last run came in; under Paused, none.
-  const when = !dayShown
-    ? a.lastRunAt != null
-      ? formatStamp(a.lastRunAt, now)
-      : null
-    : paused || a.nextRunAt == null || a.nextRunAt < now
-      ? null
-      : formatTime(a.nextRunAt);
-  const t = row.thread as PluginSidebarThread | null;
-  const where = t ? t.displayTitle : "new thread";
-  // Quiet unless its thread has something unread; then bb's own unread dot replaces the clock.
+  const running = past && a.lastRunStatus === "running";
+  // Under its day the line needs only the time.
+  const when = at == null ? null : formatTime(at);
+  const t = (row.thread as PluginSidebarThread | null) ?? ranIn;
+  // Each run starts a new thread: an icon after the name says so, and the line opens the automation.
+  const perRun = !a.execution?.targetThreadId && a.execution?.mode !== "script";
+  // Quiet unless its thread has something unread; then bb's own unread dot.
   // Several automations can share a thread; only the line that carries its news lights up.
-  const unread = !!row.news && !!t?.isUnread;
+  const unread = past && !!row.news && !!t?.isUnread;
   const busy = actions.pending.has(a.id);
-  // The schedule line is where its thread's work shows: bb's loader while a run or the thread's
-  // agent works, ahead of the unread dot.
-  const working = running || (!!row.news && !!t && WORKING.has(t.runtimeStatus));
+  // A past line is where its run's work shows: bb's loader while it or its thread's agent works.
+  const working = running || (past && !!row.news && !!t && WORKING.has(t.runtimeStatus));
   // An upcoming run that is not running moves: dragged to another day, or its time clicked.
-  const movable = !paused && !running && a.nextRunAt != null && a.nextRunAt >= now;
+  const movable = !past && !paused && a.nextRunAt != null && a.nextRunAt >= now;
   // Calendar-like: the time on the left, no automation icon; bb's loader or unread dot after the name.
   // Pin and the rest are hover actions on the right.
   const body = (
@@ -291,6 +297,13 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
       <span className="ph-auto-text">
         <span className="ph-auto-name">
           <span className="ph-auto-name-text">{a.name}</span>
+          {perRun ? (
+            // Lucide message-square-plus: every run opens a new thread.
+            <svg className="ph-auto-new" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Each run starts a new thread">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              <path d="M12 7v6M9 10h6" />
+            </svg>
+          ) : null}
           {/* bb's loader or unread dot right after the name while the line carries news. */}
           {working ? (
             <span className="ph-auto-state"><StatusGlyph indicator="runtime" /></span>
@@ -300,15 +313,14 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
         </span>
         {/* At home the project leads the second line, before the thread the run writes into. */}
         {/* The thread is left out when the name already starts with it ("<thread>: snooze"). */}
-        {project || !a.name.startsWith(where) ? (
-          <span className="ph-auto-where">
-            {[project, !a.name.startsWith(where) ? where : null].filter(Boolean).join(" · ")}
-          </span>
-        ) : null}
+        {(() => {
+          const where = !perRun && row.thread && !a.name.startsWith(row.thread.displayTitle) ? row.thread.displayTitle : null;
+          return project || where ? <span className="ph-auto-where">{[project, where].filter(Boolean).join(" · ")}</span> : null;
+        })()}
       </span>
     </>
   );
-  const title = `${a.name} · runs in ${t ? t.displayTitle : "a new thread"}`;
+  const title = `${a.name} · ${perRun ? (past && t ? `ran in ${t.displayTitle}` : "each run starts a new thread") : `runs in ${t?.displayTitle ?? "its thread"}`}`;
   return (
     <div
       className="ph-row-wrap"
@@ -320,6 +332,7 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
           className="ph-row ph-auto-row"
           draggable={false}
           data-ph-unread={unread || working || undefined}
+          data-ph-past={past || undefined}
           href={t.href}
           title={title}
           onClick={e => {
@@ -331,7 +344,21 @@ function AutomationLine({ row, now, onOpen, actions, project, dayShown }: { row:
           {body}
         </a>
       ) : (
-        <div className="ph-row ph-auto-row" title={title}>{body}</div>
+        // No thread to open: the line opens the automation.
+        <a
+          className="ph-row ph-auto-row"
+          draggable={false}
+          data-ph-past={past || undefined}
+          href={`/plugins/automations/automations/${encodeURIComponent(a.projectId)}/${encodeURIComponent(a.id)}`}
+          title={title}
+          onClick={e => {
+            if (!plainClick(e)) return;
+            e.preventDefault();
+            openAutomation(a.projectId, a.id);
+          }}
+        >
+          {body}
+        </a>
       )}
       <span className="ph-actions">
         {t ? <ScheduleThreadActions thread={t} /> : null}
@@ -456,19 +483,51 @@ function DropPreview({ day, item, now }: { day: string; item: Exclude<DragItem, 
   );
 }
 
-/** The schedule as all seven coming days from today, empty ones too (news first): the week stays in view, and each day is a drop target. */
-function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: number): (ScheduleDay & { date?: string; dayOfMonth?: string })[] {
-  const news = scheduled.filter(d => d.label === "New");
+/** One line in a day: an automation's run there, past (it came in) or coming. */
+interface DayLine {
+  row: ScheduledRow;
+  /** When it runs or ran; null for a paused automation. */
+  at: number | null;
+  past: boolean;
+}
+type Day = { label: string; lines: DayLine[]; later?: boolean; date?: string; dayOfMonth?: string };
+
+const dayOfMonth = (d: Date) => `${d.getDate()} ${d.toLocaleString("en-GB", { month: "short" })}`;
+
+/**
+ * The schedule as a calendar: the seven days from today, empty ones too. A run that came in stands
+ * at its own time on its own day, with bb's unread dot or loader while it has news; a run still to
+ * come stands at its time too, so an automation with news and a next run shows twice. Today keeps
+ * its past runs once read (quieter), until the day is over; an earlier day shows only while one of
+ * its runs is unread.
+ */
+function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
+  const today = isoDay(start);
+  const lines: (DayLine & { date: string })[] = [];
+  for (const row of rows) {
+    const a = row.automation;
+    const ran = a.lastRunAt ?? (row.news ? now : null);
+    if (ran != null && (row.news || isoDay(new Date(ran)) === today)) lines.push({ row, at: ran, past: true, date: isoDay(new Date(ran)) });
+    if (a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now) {
+      lines.push({ row: { ...row, news: false }, at: a.nextRunAt, past: false, date: isoDay(new Date(a.nextRunAt)) });
+    }
+  }
+  const byTime = (x: DayLine, y: DayLine) => (x.at ?? 0) - (y.at ?? 0);
+  // Earlier days with something unread, oldest first.
+  const earlier = [...new Set(lines.filter(l => l.date < today).map(l => l.date))].sort().map(date => {
+    const d = new Date(`${date}T12:00`);
+    const label = dayDelta(now, d.getTime()) === -1 ? "Yesterday" : d.toLocaleString("en-GB", { weekday: "long" });
+    return { label, lines: lines.filter(l => l.date === date).sort(byTime), dayOfMonth: dayOfMonth(d) };
+  });
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
     const date = isoDay(d);
-    const dayRows = rows.filter(r => !r.news && r.automation.enabled !== false && r.automation.nextRunAt != null && r.automation.nextRunAt >= now && isoDay(new Date(r.automation.nextRunAt)) === date);
-    return { label: formatRunDay(d.getTime() + 12 * 60 * 60 * 1000, now), rows: dayRows, date, dayOfMonth: `${d.getDate()} ${d.toLocaleString("en-GB", { month: "short" })}` };
+    return { label: formatRunDay(d.getTime() + 12 * 60 * 60 * 1000, now), lines: lines.filter(l => l.date === date).sort(byTime), date, dayOfMonth: dayOfMonth(d) };
   });
-  return [...news, ...week];
+  return [...earlier, ...week];
 }
 
 /**
@@ -494,6 +553,7 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
     [atHome, sidebar.threads, sidebar.projects, automations, personal?.id, projectId, now, turns],
   );
   const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
+  const threadById = useMemo(() => new Map(sidebar.threads.map(t => [t.id, t] as const)), [sidebar.threads]);
   const open: Open = t => navigate.toThread(t.id);
   const scheduled = scheduleDays(rows, now, formatRunDay);
   // Always the whole coming week, empty days as a single quiet line, so the days keep their places.
@@ -502,34 +562,37 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
   const dragging = useDrag();
   const card = (panelRef.current?.closest(".ph-sidebar") ?? panelRef.current)?.getBoundingClientRect();
   const drag = dragging && dragging.item.kind !== "project" && card && dragging.x >= card.left && dragging.x <= card.right && dragging.y >= card.top && dragging.y <= card.bottom ? dragging : null;
-  const week = weekDays(scheduled, rows, now);
-  const days = drag ? week : [...week, ...scheduled.filter(d => d.later)];
+  const week = weekDays(rows, now);
+  const laterDays: Day[] = scheduled.filter(d => d.later).map(d => ({ label: d.label, later: true, lines: d.rows.map(row => ({ row, at: row.automation.enabled === false ? null : row.automation.nextRunAt ?? null, past: false })) }));
+  const days = drag ? week : [...week, ...laterDays];
   // The coming week shows; later runs and paused automations wait behind "Show N more".
   const [more, setMore] = useState(false);
-  const hidden = days.filter(d => d.later).reduce((n, d) => n + d.rows.length, 0);
+  const hidden = days.filter(d => d.later).reduce((n, d) => n + d.lines.length, 0);
   const shownDays = more || drag ? days : days.filter(d => !d.later);
   if (!overview.data && !overview.error) return <div className="ph-schedule-panel"><p className="ph-empty">Loading…</p></div>;
   return (
     <div className="ph-schedule-panel" ref={panelRef}>
       {rows.length ? (
-        (shownDays as (ScheduleDay & { date?: string; dayOfMonth?: string })[]).map(d => (
-          <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.rows.length || undefined}>
-            <h3 className="ph-day" data-ph-news={d.label === "New" || undefined}>
+        shownDays.map(d => (
+          <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.lines.length || undefined}>
+            <h3 className="ph-day">
               {d.label}
               {d.dayOfMonth ? <span className="ph-day-date">{d.dayOfMonth}</span> : null}
-              {d.date && !d.rows.length ? <span className="ph-day-nothing">free</span> : null}
+              {d.date && !d.lines.length ? <span className="ph-day-nothing">free</span> : null}
             </h3>
             <div className="ph-rows">
               {drag && d.date && drag.over === `day:${d.date}` && drag.item.kind !== "project" ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
-              {d.rows.map(r => (
+              {d.lines.map(l => (
                 <AutomationLine
-                  key={r.automation.id}
-                  row={r}
+                  key={`${l.row.automation.id}:${l.past ? "ran" : "next"}`}
+                  row={l.row}
+                  at={l.at}
+                  past={l.past}
+                  ranIn={l.past && !l.row.thread && l.row.automation.lastRunThreadId ? threadById.get(l.row.automation.lastRunThreadId) ?? null : null}
                   now={now}
                   onOpen={open}
                   actions={actions}
-                  project={atHome && r.automation.projectId !== personal?.id ? names.get(r.automation.projectId) : undefined}
-                  dayShown={d.label !== "New"}
+                  project={atHome && l.row.automation.projectId !== personal?.id ? names.get(l.row.automation.projectId) : undefined}
                 />
               ))}
             </div>
