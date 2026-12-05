@@ -438,3 +438,16 @@ describe("automation marks on thread rows", () => {
     expect(spawnedBy(thread({ id: "run1", originPluginId: "automations" }), two)).toBe("Automation");
   });
 });
+
+describe("home keeps a project's thread for an hour after its last activity", () => {
+  it("shows a quiet thread touched 20 minutes ago, not one touched two hours ago", () => {
+    const threads = [
+      thread({ id: "fresh", projectId: "a", updatedAt: NOW - 20 * 60 * 1000 }),
+      thread({ id: "stale", projectId: "a", updatedAt: NOW - 2 * H }),
+      // Read just now, but its last message is old: it stays in its project.
+      thread({ id: "touched", projectId: "a", updatedAt: NOW - 60 * 1000, latestAttentionAt: NOW - 3 * H }),
+    ];
+    const o = buildOverview(threads, [], ["a"], "home", NOW);
+    expect(o.inProgress.map(r => r.thread.id)).toEqual(["fresh"]);
+  });
+});

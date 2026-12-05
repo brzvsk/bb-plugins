@@ -342,7 +342,15 @@ export function buildOverview(
     pinned: all(b => b.pinned).sort((a, b) => pinOrder(a.thread, b.thread)),
     running: all(b => b.running).sort(open),
     inProgress: boards.flatMap((b, i) =>
-      ids[i] === homeProjectId ? b.inProgress : b.inProgress.filter(r => r.attention || (r.thread.isUnread && !r.background)),
+      // A project's thread joins home while it has news, and for an hour after its last activity (the
+      // author's word or the agent's reply), like an automation's thread the author took back.
+      ids[i] === homeProjectId
+        ? b.inProgress
+        : b.inProgress.filter(
+            // The last message's time (bb's latestAttentionAt), not updatedAt: marking read or pinning
+            // moves that one.
+            r => r.attention || (r.thread.isUnread && !r.background) || now - (r.thread.latestAttentionAt || r.thread.updatedAt) < TAKEN_HOLD_MS,
+          ),
     ),
     scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns, threads, now)),
   };
