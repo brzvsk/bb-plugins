@@ -13,7 +13,7 @@ export const KINDS = ["status", "list", "kv", "metrics", "markdown", "trend", "g
 export type Kind = (typeof KINDS)[number];
 
 export * from "./schema-base";
-import { actionSchema, text, tone, items, separator, widgetActionSchema, RENDERER_ID } from "./schema-base";
+import { RENDERER_ID, WIDGET_ID, actionSchema, items, text, tone, widgetActionSchema } from "./schema-base";
 
 const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
   z
