@@ -1,0 +1,67 @@
+import { ALL_PROJECTS, entrySchema, type Entry, type Producer, type WidgetDoc, type WidgetView } from "./widget";
+
+export interface Kv {
+  get<T>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(prefix?: string): Promise<string[]>;
+}
+
+const PREFIX = "w:";
+const keyOf = (project: string, id: string) => `${PREFIX}${project}:${id}`;
+
+function blank(project: string, id: string): Entry {
+  return { id, project, doc: null, updatedAt: null, error: null, errorAt: null, producer: null };
+}
+
+export async function readEntry(kv: Kv, project: string, id: string): Promise<Entry | null> {
+  const raw = await kv.get<unknown>(keyOf(project, id));
+  const parsed = entrySchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+async function update(kv: Kv, project: string, id: string, change: (entry: Entry) => Entry): Promise<Entry> {
+  const next = change((await readEntry(kv, project, id)) ?? blank(project, id));
+  await kv.set(keyOf(project, id), next);
+  return next;
+}
+
+/** A new document: replaces the last one and clears any producer error. */
+export const writeDoc = (kv: Kv, project: string, id: string, doc: WidgetDoc, now: number) =>
+  update(kv, project, id, e => ({ ...e, doc, updatedAt: now, error: null, errorAt: null }));
+
+/** A failed producer run: the last good document stays, the card shows the error beside it. */
+export const writeError = (kv: Kv, project: string, id: string, error: string, now: number) =>
+  update(kv, project, id, e => ({ ...e, error: error.slice(0, 500), errorAt: now }));
+
+export const writeProducer = (kv: Kv, project: string, id: string, producer: Producer | null) =>
+  update(kv, project, id, e => ({ ...e, producer }));
+
+export async function removeEntry(kv: Kv, project: string, id: string): Promise<boolean> {
+  if (!(await readEntry(kv, project, id))) return false;
+  await kv.delete(keyOf(project, id));
+  return true;
+}
+
+/** Every stored widget, or those of one scope ("*" included only when asked for). */
+export async function listEntries(kv: Kv, project?: string): Promise<Entry[]> {
+  const keys = await kv.list(project ? keyOf(project, "") : PREFIX);
+  const entries = await Promise.all(
+    keys.map(async key => {
+      const parsed = entrySchema.safeParse(await kv.get<unknown>(key));
+      return parsed.success ? parsed.data : null;
+    }),
+  );
+  return entries.filter((e): e is Entry => e !== null);
+}
+
+/** The widgets a project's card shows: its own and the ones for every project. */
+export async function entriesFor(kv: Kv, projectId: string): Promise<Entry[]> {
+  const [own, all] = await Promise.all([listEntries(kv, projectId), projectId === ALL_PROJECTS ? [] : listEntries(kv, ALL_PROJECTS)]);
+  return [...own, ...all];
+}
+
+export function toView(entry: Entry, running: boolean): WidgetView {
+  const { producer, ...rest } = entry;
+  return { ...rest, refreshable: producer !== null, running };
+}

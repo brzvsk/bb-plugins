@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { projectTag } from "./contract";
+import { Producers, runShell, type CommandResult } from "./producers";
+import { entriesFor, listEntries, readEntry, removeEntry, writeDoc, writeProducer, type Kv } from "./store";
+import { isStale, parseProducerOutput, sortViews, type Producer, type WidgetDoc } from "./widget";
+
+function memoryKv(): Kv {
+  const rows = new Map<string, unknown>();
+  return {
+    get: async <T,>(key: string) => structuredClone(rows.get(key)) as T | undefined,
+    set: async (key, value) => void rows.set(key, structuredClone(value)),
+    delete: async key => void rows.delete(key),
+    list: async (prefix = "") => [...rows.keys()].filter(k => k.startsWith(prefix)),
+  };
+}
+
+const status = (label: string): WidgetDoc => ({ kind: "status", title: "Connections", data: { items: [{ label, tone: "good" }] } });
+const producer: Producer = { command: "check", every: 10, when: "watched", timeout: 5 };
+
+describe("parseProducerOutput", () => {
+  it("takes the whole stdout or its last line as the document", () => {
+    expect(parseProducerOutput(JSON.stringify(status("a")))).toMatchObject({ ok: true, doc: { kind: "status" } });
+    expect(parseProducerOutput(`checking…\n${JSON.stringify({ kind: "markdown", title: "State", data: { text: "ok" } })}\n`)).toMatchObject({ ok: true, doc: { kind: "markdown" } });
+  });
+
+  it("names what is wrong", () => {
+    expect(parseProducerOutput("")).toEqual({ ok: false, error: "the command printed nothing" });
+    expect(parseProducerOutput("nope")).toEqual({ ok: false, error: "stdout is not JSON" });
+    const bad = parseProducerOutput(JSON.stringify({ kind: "status", title: "X", data: { items: [{ tone: "good" }] } }));
+    expect(bad.ok).toBe(false);
+    expect(!bad.ok && bad.error).toContain("data.items.0.label");
+    expect(parseProducerOutput(JSON.stringify({ kind: "chart", title: "X", data: {} })).ok).toBe(false);
+  });
+});
+
+describe("store", () => {
+  it("keeps the producer through pushes and scopes widgets per project plus every project", async () => {
+    const kv = memoryKv();
+    await writeProducer(kv, "p1", "conn", producer);
+    await writeDoc(kv, "p1", "conn", status("msk"), 100);
+    await writeDoc(kv, "p2", "other", status("ams"), 100);
+    await writeDoc(kv, "*", "calls", { kind: "list", title: "Calls", data: { items: [] } }, 100);
+    const entry = await readEntry(kv, "p1", "conn");
+    expect(entry?.producer).toEqual(producer);
+    expect(entry?.updatedAt).toBe(100);
+    expect((await entriesFor(kv, "p1")).map(e => e.id).sort()).toEqual(["calls", "conn"]);
+    expect((await listEntries(kv)).length).toBe(3);
+    expect(await removeEntry(kv, "p1", "conn")).toBe(true);
+    expect(await removeEntry(kv, "p1", "conn")).toBe(false);
+  });
+
+  it("does not mix a project whose id starts like another's", async () => {
+    const kv = memoryKv();
+    await writeDoc(kv, "proj_a", "x", status("a"), 1);
+    await writeDoc(kv, "proj_ab", "y", status("b"), 1);
+    expect((await entriesFor(kv, "proj_a")).map(e => e.id)).toEqual(["x"]);
+  });
+});
+
+describe("Producers", () => {
+  function setup(results: CommandResult[]) {
+    const kv = memoryKv();
+    let now = 1_000;
+    const tags: string[][] = [];
+    const calls: string[] = [];
+    const producers = new Producers(
+      kv,
+      t => tags.push(t),
+      async command => (calls.push(command), results.shift() ?? { ok: false, error: "no more" }),
+      () => now,
+    );
+    return { kv, producers, tags, calls, advance: (ms: number) => void (now += ms) };
+  }
+
+  it("runs watched producers only for the project in view and only when due", async () => {
+    const { kv, producers, calls, tags, advance } = setup([
+      { ok: true, stdout: JSON.stringify(status("first")) },
+      { ok: true, stdout: JSON.stringify(status("second")) },
+    ]);
+    await writeProducer(kv, "p1", "conn", producer);
+    await writeProducer(kv, "p2", "conn", { ...producer, command: "elsewhere" });
+    await writeProducer(kv, "p1", "timer", { ...producer, when: "always", command: "timer" });
+
+    await producers.tickWatched("p1");
+    expect(calls).toEqual(["check"]);
+    expect(tags.every(t => t[0] === projectTag("p1"))).toBe(true);
+    advance(5_000);
+    await producers.tickWatched("p1");
+    expect(calls).toEqual(["check"]);
+    advance(5_000);
+    await producers.tickWatched("p1");
+    expect(calls).toEqual(["check", "check"]);
+    const entry = await readEntry(kv, "p1", "conn");
+    expect(entry?.doc?.kind === "status" && entry.doc.data.items[0]?.label).toBe("second");
+
+    await producers.tickAlways();
+    expect(calls.at(-1)).toBe("timer");
+  });
+
+  it("keeps the last document when a run fails and clears the error on the next success", async () => {
+    const { kv, producers } = setup([
+      { ok: true, stdout: JSON.stringify(status("good")) },
+      { ok: false, error: "exit 1: unreachable" },
+      { ok: true, stdout: "not json" },
+      { ok: true, stdout: JSON.stringify(status("back")) },
+    ]);
+    const entry = (await writeProducer(kv, "p1", "conn", producer)) as Parameters<Producers["run"]>[0];
+    expect(await producers.run(entry)).toBeNull();
+    expect(await producers.run(entry)).toBe("exit 1: unreachable");
+    let stored = await readEntry(kv, "p1", "conn");
+    expect(stored?.doc?.kind === "status" && stored.doc.data.items[0]?.label).toBe("good");
+    expect(stored?.error).toBe("exit 1: unreachable");
+    expect(await producers.run(entry)).toBe("stdout is not JSON");
+    expect(await producers.run(entry)).toBeNull();
+    stored = await readEntry(kv, "p1", "conn");
+    expect(stored?.error).toBeNull();
+    expect(stored?.doc?.kind === "status" && stored.doc.data.items[0]?.label).toBe("back");
+  });
+
+  it("does not start a second run of a widget while one is going", async () => {
+    const kv = memoryKv();
+    let release!: (r: CommandResult) => void;
+    let calls = 0;
+    const producers = new Producers(kv, () => {}, () => (calls++, new Promise(r => (release = r))));
+    const entry = (await writeProducer(kv, "p1", "conn", producer)) as Parameters<Producers["run"]>[0];
+    const first = producers.run(entry);
+    expect(producers.isRunning(entry)).toBe(true);
+    expect(await producers.run(entry)).toBeNull();
+    expect(calls).toBe(1);
+    release({ ok: true, stdout: JSON.stringify(status("x")) });
+    await first;
+    expect(producers.isRunning(entry)).toBe(false);
+  });
+});
+
+describe("runShell", () => {
+  it("returns stdout, reports a failing exit with stderr, and kills a run past its timeout", async () => {
+    expect(await runShell("printf '%s' hello", 5)).toEqual({ ok: true, stdout: "hello" });
+    expect(await runShell("echo boom >&2; exit 3", 5)).toEqual({ ok: false, error: "exit 3: boom" });
+    expect(await runShell("sleep 5", 1)).toEqual({ ok: false, error: "timed out after 1s" });
+  });
+});
+
+describe("views", () => {
+  it("orders by order then title, and marks data older than staleAfter", () => {
+    const view = (id: string, title: string, order?: number) => ({ id, doc: { ...status("x"), title, order } });
+    expect(sortViews([view("c", "C"), view("b", "B", 2), view("a", "A")]).map(v => v.id)).toEqual(["b", "a", "c"]);
+    const doc = { ...status("x"), staleAfter: 60 };
+    expect(isStale({ doc, updatedAt: 0 }, 59_000)).toBe(false);
+    expect(isStale({ doc, updatedAt: 0 }, 61_000)).toBe(true);
+    expect(isStale({ doc: status("x"), updatedAt: 0 }, 10 ** 9)).toBe(false);
+  });
+});

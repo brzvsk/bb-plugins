@@ -1,0 +1,295 @@
+import { createPortal } from "react-dom";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Markdown,
+  experimental_Icon as Icon,
+  experimental_useRpcMutation,
+  experimental_useRpcQuery,
+  experimental_useSidebarThreads,
+  useComposer,
+  type PluginHomepageSectionProps,
+} from "@get-bb/plugin-sdk/app";
+import { rpcContract } from "./contract";
+import { isStale, type WidgetView } from "./widget";
+
+/**
+ * The project's widgets as a card at the New thread screen's upper right, like bb's thread context
+ * card: shown beside the content when the pane is wide enough, pinned or unpinned with a header
+ * button, and in a narrow pane (the right panel open, a small window) only as a popover from that
+ * button. bb's numbers: a 288px card, and the card layout while the pane minus 312px still fits 760px.
+ */
+const CARD_ROOM = 312;
+const CONTENT_MIN = 760;
+/** Below this width the card would cover the centered column, so the column moves aside (bb does the same for threads). */
+const ASIDE_BELOW = 1384;
+const PINNED_KEY = "project-widgets.pinned";
+
+type Geometry = { top: number; right: number; width: number; button: { left: number; top: number } };
+
+export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSectionProps) {
+  // The slot's projectId is null on the plain compose route; the composer's selection is the project in view.
+  const composer = useComposer();
+  const sidebar = experimental_useSidebarThreads();
+  const personal = sidebar.projects.find(p => p.isPersonal)?.id ?? null;
+  const projectId = routeProjectId ?? composer.selection?.projectId ?? personal;
+
+  const query = experimental_useRpcQuery({ contract: rpcContract, method: "widgets", input: { projectId: projectId ?? "" }, enabled: !!projectId });
+  const widgets = query.data?.widgets ?? [];
+
+  const anchor = useRef<HTMLSpanElement>(null);
+  const { geometry, pane } = usePaneGeometry(anchor);
+  const [pinned, setPinned] = usePinned();
+  const [popover, setPopover] = useState(false);
+
+  const layout = geometry && geometry.width - CARD_ROOM >= CONTENT_MIN ? "card" : "popover";
+  const cardShown = widgets.length > 0 && layout === "card" && pinned;
+  useAside(pane, cardShown && !!geometry && geometry.width < ASIDE_BELOW);
+  useEffect(() => {
+    if (layout === "card") setPopover(false);
+  }, [layout]);
+
+  if (!geometry || widgets.length === 0) return <span ref={anchor} hidden />;
+
+  const pressed = layout === "card" ? pinned : popover;
+  const label = layout === "card" ? (pinned ? "Unpin project widgets" : "Pin project widgets") : popover ? "Hide project widgets" : "Show project widgets";
+  return (
+    <span ref={anchor} hidden>
+      {createPortal(
+        <>
+          <button
+            type="button"
+            className="pw-toggle"
+            aria-label={label}
+            title={label}
+            aria-pressed={pressed}
+            style={{ left: geometry.button.left, top: geometry.button.top }}
+            onClick={() => (layout === "card" ? setPinned(!pinned) : setPopover(!popover))}
+          >
+            <Icon name="LayoutList" aria-hidden />
+          </button>
+          {cardShown || (layout === "popover" && popover) ? (
+            <WidgetsCard
+              widgets={widgets}
+              popover={layout === "popover"}
+              style={{ top: geometry.top, right: geometry.right }}
+              onClose={() => setPopover(false)}
+            />
+          ) : null}
+        </>,
+        document.body,
+      )}
+    </span>
+  );
+}
+
+function WidgetsCard({ widgets, popover, style, onClose }: { widgets: WidgetView[]; popover: boolean; style: { top: number; right: number }; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!popover) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (!ref.current?.contains(target) && !target?.closest(".pw-toggle")) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [popover, onClose]);
+  const now = useNow(widgets.some(w => w.doc?.staleAfter) ? 5000 : 30000);
+  return (
+    <div ref={ref} className="pw-card" data-pw-popover={popover || undefined} role="group" aria-label="Project widgets" style={style}>
+      {widgets.map(w => (
+        <Widget key={`${w.project}/${w.id}`} widget={w} now={now} />
+      ))}
+    </div>
+  );
+}
+
+function Widget({ widget, now }: { widget: WidgetView; now: number }) {
+  const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
+  const busy = widget.running || refresh.isPending;
+  const stale = isStale(widget, now);
+  return (
+    <section className="pw-widget" data-pw-stale={stale || undefined} data-pw-kind={widget.doc?.kind}>
+      <header className="pw-head">
+        <span className="pw-title">{widget.doc?.title ?? widget.id}</span>
+        {widget.updatedAt !== null ? (
+          <span className="pw-ago" title={new Date(widget.updatedAt).toLocaleString()}>
+            {ago(widget.updatedAt, now)}
+          </span>
+        ) : null}
+        {widget.refreshable ? (
+          <button
+            type="button"
+            className="pw-refresh"
+            aria-label={`Refresh ${widget.doc?.title ?? widget.id}`}
+            title="Refresh"
+            data-pw-running={busy || undefined}
+            disabled={busy}
+            onClick={() => void refresh.mutate({ project: widget.project, id: widget.id }).catch(() => {})}
+          >
+            <Icon name="RotateCw" fallback="RotateCcw" aria-hidden />
+          </button>
+        ) : null}
+      </header>
+      {widget.doc ? <WidgetBody doc={widget.doc} /> : <div className="pw-empty">{busy ? "Loading…" : "No data yet"}</div>}
+      {widget.error ? (
+        <div className="pw-error" title={widget.error}>
+          {widget.error}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode {
+  switch (doc.kind) {
+    case "status":
+      return (
+        <ul className="pw-rows">
+          {doc.data.items.map((item, i) => (
+            <li key={i} className="pw-row" title={item.detail}>
+              <span className="pw-dot" data-pw-tone={item.tone ?? "neutral"} aria-hidden />
+              <span className="pw-label">{item.label}</span>
+              {item.value ? <span className="pw-value" data-pw-tone={item.tone}>{item.value}</span> : null}
+            </li>
+          ))}
+        </ul>
+      );
+    case "list":
+      return (
+        <ul className="pw-rows pw-list">
+          {doc.data.items.map((item, i) => {
+            const title = item.url ? (
+              <a href={item.url} target="_blank" rel="noreferrer">
+                {item.title}
+              </a>
+            ) : (
+              item.title
+            );
+            return (
+              <li key={i} className="pw-item" data-pw-tone={item.tone}>
+                <div className="pw-item-line">
+                  <span className="pw-label">{title}</span>
+                  {item.time ? <span className="pw-time">{item.time}</span> : null}
+                </div>
+                {item.detail ? <div className="pw-detail">{item.detail}</div> : null}
+              </li>
+            );
+          })}
+        </ul>
+      );
+    case "kv":
+      return (
+        <dl className="pw-kv">
+          {doc.data.items.map((item, i) => (
+            <div key={i} className="pw-kv-row">
+              <dt>{item.label}</dt>
+              <dd>{item.value}</dd>
+            </div>
+          ))}
+        </dl>
+      );
+    case "metrics":
+      return (
+        <div className="pw-metrics">
+          {doc.data.items.map((item, i) => (
+            <div key={i} className="pw-metric" title={item.note}>
+              <div className="pw-metric-value" data-pw-tone={item.tone}>
+                {item.value}
+              </div>
+              <div className="pw-metric-label">{item.label}</div>
+            </div>
+          ))}
+        </div>
+      );
+    case "markdown":
+      return <Markdown className="pw-markdown" content={doc.data.text} />;
+  }
+}
+
+/** Where the card and its button go: under the pane's chrome row at its right edge; the button just left of bb's right-panel toggle when that floats over the pane. */
+function usePaneGeometry(anchor: React.RefObject<HTMLElement | null>) {
+  const [geometry, setGeometry] = useState<Geometry | null>(null);
+  const [pane, setPane] = useState<HTMLElement | null>(null);
+  const measure = useCallback(() => {
+    const el = anchor.current?.closest<HTMLElement>("[data-split-pane-id]") ?? null;
+    setPane(prev => (prev === el ? prev : el));
+    if (!el) return setGeometry(null);
+    const box = el.getBoundingClientRect();
+    const chrome = chromeRowHeight();
+    const toggle = [...document.querySelectorAll<HTMLElement>('button[aria-label^="Show right panel"], button[aria-label^="Hide right panel"]')]
+      .map(b => b.getBoundingClientRect())
+      .find(r => r.width > 0 && r.left >= box.left && r.right <= box.right + 1 && r.top < box.top + chrome);
+    const size = 28;
+    const button = toggle ? { left: toggle.left - size - 4, top: toggle.top } : { left: box.right - size - 16, top: box.top + (chrome - size) / 2 };
+    const next: Geometry = { top: box.top + chrome, right: window.innerWidth - box.right + 16, width: box.width, button };
+    setGeometry(prev => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  }, [anchor]);
+  useLayoutEffect(() => {
+    measure();
+    const el = anchor.current?.closest("[data-split-pane-id]");
+    const observer = new ResizeObserver(measure);
+    if (el) observer.observe(el);
+    window.addEventListener("resize", measure);
+    // bb moves its right-panel toggle without resizing the pane (the panel opening over it); look again now and then.
+    const timer = window.setInterval(measure, 500);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.clearInterval(timer);
+    };
+  }, [measure, anchor]);
+  return { geometry, pane };
+}
+
+/** bb's chrome row height in px; the variable may be in rem, so let the browser resolve it. */
+function chromeRowHeight(): number {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;visibility:hidden;height:var(--bb-app-chrome-row-height, 48px)";
+  document.body.appendChild(probe);
+  const height = probe.getBoundingClientRect().height;
+  probe.remove();
+  return height || 48;
+}
+
+/** Moves the centered column aside while the card would cover it. */
+function useAside(pane: HTMLElement | null, aside: boolean) {
+  useEffect(() => {
+    if (!pane || !aside) return;
+    pane.setAttribute("data-pw-aside", "");
+    return () => pane.removeAttribute("data-pw-aside");
+  }, [pane, aside]);
+}
+
+function usePinned(): [boolean, (value: boolean) => void] {
+  const [pinned, setState] = useState(() => localStorage.getItem(PINNED_KEY) !== "false");
+  const set = (value: boolean) => {
+    localStorage.setItem(PINNED_KEY, String(value));
+    setState(value);
+  };
+  return [pinned, set];
+}
+
+function useNow(every: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), every);
+    return () => window.clearInterval(timer);
+  }, [every]);
+  return now;
+}
+
+function ago(at: number, now: number): string {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 10) return "now";
+  if (s < 60) return `${s}s ago`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}

@@ -46,6 +46,10 @@
     {
       "name": "sidebar-focus",
       "source": "./plugins/sidebar-focus"
+    },
+    {
+      "name": "project-widgets",
+      "source": "./plugins/project-widgets"
     }
   ]
 }

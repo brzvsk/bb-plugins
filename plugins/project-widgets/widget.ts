@@ -1,0 +1,113 @@
+import { z } from "zod";
+
+/**
+ * A widget is a JSON document in one of a few kinds; the card draws it by kind. Whoever produces the
+ * data (a script the plugin runs, the CLI, an HTTP push, an agent) only writes this document, so a new
+ * source never needs a plugin change.
+ */
+export const KINDS = ["status", "list", "kv", "metrics", "markdown"] as const;
+export type Kind = (typeof KINDS)[number];
+
+export const TONES = ["neutral", "good", "warn", "bad", "info"] as const;
+export type Tone = (typeof TONES)[number];
+
+/** Widget id: a short slug, unique within its project. */
+export const WIDGET_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+/** Project scope: a bb project id, or "*" for every project. */
+export const ALL_PROJECTS = "*";
+
+const tone = z.enum(TONES);
+const text = (max: number) => z.string().max(max);
+const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item).max(50) }).strict();
+
+const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
+  z
+    .object({
+      kind: z.literal(kind),
+      title: text(80).min(1),
+      data,
+      /** Seconds after which the card greys the widget out: its source has stopped reporting. */
+      staleAfter: z.number().int().min(1).max(7 * 24 * 3600).optional(),
+      /** Sort key within the card; unset sorts last, then by title. */
+      order: z.number().int().min(-1000).max(1000).optional(),
+    })
+    .strict();
+
+export const widgetDocSchema = z.discriminatedUnion("kind", [
+  member("status", items(z.object({ label: text(120).min(1), value: text(120).optional(), detail: text(300).optional(), tone: tone.optional() }).strict())),
+  member("list", items(z.object({ title: text(200).min(1), detail: text(300).optional(), time: text(40).optional(), tone: tone.optional(), url: z.string().url().max(2000).optional() }).strict())),
+  member("kv", items(z.object({ label: text(120).min(1), value: text(300) }).strict())),
+  member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional() }).strict())),
+  member("markdown", z.object({ text: text(8000) }).strict()),
+]);
+export type WidgetDoc = z.infer<typeof widgetDocSchema>;
+
+/** A script the plugin runs whose stdout is a widget document. */
+export const producerSchema = z
+  .object({
+    command: z.string().min(1).max(4000),
+    /** Seconds between runs. */
+    every: z.number().int().min(2).max(7 * 24 * 3600),
+    /** "always": on a timer whether or not anyone looks; "watched": only while the project's card is on screen. */
+    when: z.enum(["always", "watched"]),
+    timeout: z.number().int().min(1).max(600),
+  })
+  .strict();
+export type Producer = z.infer<typeof producerSchema>;
+
+/** One stored widget: its last document, when it came, the last producer error, and its producer if the plugin runs one. */
+export const entrySchema = z.object({
+  id: z.string().regex(WIDGET_ID),
+  project: z.string().min(1).max(200),
+  doc: widgetDocSchema.nullable(),
+  updatedAt: z.number().nullable(),
+  error: z.string().max(500).nullable(),
+  errorAt: z.number().nullable(),
+  producer: producerSchema.nullable(),
+});
+export type Entry = z.infer<typeof entrySchema>;
+
+/** What the card receives. */
+export const viewSchema = entrySchema.omit({ producer: true }).extend({ refreshable: z.boolean(), running: z.boolean() });
+export type WidgetView = z.infer<typeof viewSchema>;
+
+/** Parses a producer's stdout: the whole output, or failing that its last non-empty line, as a widget document. */
+export function parseProducerOutput(stdout: string): { ok: true; doc: WidgetDoc } | { ok: false; error: string } {
+  const trimmed = stdout.trim();
+  if (!trimmed) return { ok: false, error: "the command printed nothing" };
+  const candidates = [trimmed, trimmed.split("\n").filter(l => l.trim()).at(-1)!];
+  let last = "";
+  for (const candidate of candidates) {
+    let json: unknown;
+    try {
+      json = JSON.parse(candidate);
+    } catch {
+      last = "stdout is not JSON";
+      continue;
+    }
+    const parsed = widgetDocSchema.safeParse(json);
+    if (parsed.success) return { ok: true, doc: parsed.data };
+    last = describeIssues(parsed.error);
+  }
+  return { ok: false, error: last };
+}
+
+export function describeIssues(error: z.ZodError): string {
+  return error.issues
+    .slice(0, 3)
+    .map(i => `${i.path.join(".") || "document"}: ${i.message}`)
+    .join("; ")
+    .slice(0, 500);
+}
+
+/** Orders widgets by `order` (unset last), then title. */
+export function sortViews<T extends { doc: WidgetDoc | null; id: string }>(views: T[]): T[] {
+  const key = (v: T) => v.doc?.order ?? Number.POSITIVE_INFINITY;
+  return [...views].sort((a, b) => key(a) - key(b) || (a.doc?.title ?? a.id).localeCompare(b.doc?.title ?? b.id));
+}
+
+/** True when the widget's data is older than its `staleAfter`. */
+export function isStale(view: Pick<WidgetView, "doc" | "updatedAt">, now: number): boolean {
+  const after = view.doc?.staleAfter;
+  return !!after && view.updatedAt !== null && now - view.updatedAt > after * 1000;
+}

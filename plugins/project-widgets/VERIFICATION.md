@@ -1,0 +1,36 @@
+# Verification
+
+## 0.1.0 — 2026-12-05, BB 0.51.0, Plugin SDK 0.6.104
+
+- `tsc --noEmit --noUnusedLocals` and vitest, 9 tests:
+  - producer output parsing (whole stdout or last line, errors named by path);
+  - store scoping (own plus `*`, no prefix mix-up between `proj_a` and `proj_ab`);
+  - watched and always producers run only when due and for the project in view;
+  - a failed run keeps the last document and its error clears on success;
+  - no overlapping runs;
+  - `runShell` stdout, exit with stderr, and timeout;
+  - ordering and staleness.
+- `bb plugin build`; installed from local source; `bb plugin list` shows it running with the `producers` service and `bb widgets`.
+- CLI live:
+  - `producer`, `push`, `run`, `list`, `remove` paths;
+  - `home` resolves to `proj_personal` (needs `projects.list({ includePersonal: true })`);
+  - `run` on a push-only widget names that.
+- HTTP live: no token 401, bad document 422 with the path, good document 200.
+- Watched producer stops: with no card on RUNET open, Connections kept its 14:29:01 update for 36 s; on opening RUNET it was "now" again.
+- `smoke.js` 16/16, headless 1700×950 on RUNET:
+  - card under the chrome row at the pane's right (top 48, right 16), button 32 px left of bb's right-panel toggle;
+  - widgets ordered Connections, Calls, Traffic;
+  - no bb section title;
+  - Connections kept fresh by the watched producer;
+  - Refresh is only on the producer widget;
+  - unpin hides the card and stores `false`, pin shows it again;
+  - right panel open: card hidden, the button stays as "Show project widgets" and opens a popover, Escape closes it; panel closed: card back;
+  - CREATORS without widgets: no card, no button.
+- Fixed during the check:
+  - bb's `--bb-app-chrome-row-height` is in rem, so it is resolved through a probe element;
+  - `RefreshCw` is not a host icon (it fell back to Zap), so the card uses `RotateCw` with a `RotateCcw` fallback.
+
+Not checked:
+- the desktop app's window row (button over the traffic-light row);
+- the agent tool `project_widget_set` from a real thread (registered; tool sets apply on the next session start);
+- the Refresh spinner, which the stub finishes too fast to catch.

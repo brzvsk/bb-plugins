@@ -74,3 +74,7 @@ bb plugin install . --plugin model-visibility
 ## Sidebar Focus
 
 `plugins/sidebar-focus` adds a focus button to sidebar group headers that shows only that project or section, and splits each group into In progress, Scheduled (read automation threads with a clock and their next run, soonest first) and Done (threads archived in the last two days). It replaces the retired Automation Clock plugin. Local only; not published to the marketplace.
+
+## Project Widgets
+
+`plugins/project-widgets` puts a card of project widgets at the New thread screen's upper right (status, lists, values, metrics, notes), fed by scripts the plugin runs, `bb widgets push`, HTTP pushes and agents. Local only; not published to the marketplace.

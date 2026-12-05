@@ -1,0 +1,253 @@
+/* Project widgets: a card at the New thread screen's upper right, styled like bb's thread context card. */
+
+/* The section only anchors the card; its content is portaled, so bb's section and title take no room. */
+section[id="plugin-homepage:project-widgets:widgets"] {
+  display: none;
+}
+
+.pw-toggle {
+  position: fixed;
+  z-index: 41;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pw-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+.pw-toggle:hover {
+  background: var(--state-hover);
+  color: var(--foreground);
+}
+/* As bb's pin: pressed reads quieter, not louder. */
+.pw-toggle[aria-pressed="true"] {
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+}
+.pw-toggle[aria-pressed="true"]:hover {
+  background: var(--state-hover);
+  color: var(--muted-foreground);
+}
+
+.pw-card {
+  position: fixed;
+  z-index: 30;
+  width: 288px;
+  max-height: min(36rem, calc(100vh - 4.5rem));
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pw-card[data-pw-popover] {
+  z-index: 50;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.pw-widget {
+  padding: 4px 6px 6px;
+}
+.pw-widget + .pw-widget {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.pw-widget[data-pw-stale] > :not(.pw-head),
+.pw-widget[data-pw-stale] .pw-title {
+  opacity: 0.45;
+}
+.pw-widget[data-pw-stale] .pw-ago {
+  color: #d9822b;
+}
+
+.pw-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin-bottom: 4px;
+}
+.pw-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-ago {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  opacity: 0.8;
+}
+.pw-refresh {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pw-refresh svg {
+  width: 12px;
+  height: 12px;
+}
+.pw-refresh:hover:not(:disabled) {
+  background: var(--state-hover);
+  color: var(--foreground);
+}
+.pw-refresh:disabled {
+  cursor: default;
+}
+.pw-refresh[data-pw-running] svg {
+  animation: pw-spin 0.9s linear infinite;
+}
+@keyframes pw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pw-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.pw-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-label a {
+  color: inherit;
+  text-decoration: none;
+}
+.pw-label a:hover {
+  text-decoration: underline;
+}
+.pw-value,
+.pw-time {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.pw-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+
+/* Tones, shared by dots, values and metrics. */
+.pw-dot[data-pw-tone="good"] { background: #30a46c; }
+.pw-dot[data-pw-tone="warn"] { background: #f5a524; }
+.pw-dot[data-pw-tone="bad"] { background: #e5484d; }
+.pw-dot[data-pw-tone="info"] { background: #3b82f6; }
+.pw-value[data-pw-tone="bad"],
+.pw-metric-value[data-pw-tone="bad"] { color: #e5484d; }
+.pw-value[data-pw-tone="warn"],
+.pw-metric-value[data-pw-tone="warn"] { color: #d9822b; }
+.pw-metric-value[data-pw-tone="good"] { color: #30a46c; }
+.pw-metric-value[data-pw-tone="info"] { color: #3b82f6; }
+
+.pw-item + .pw-item {
+  margin-top: 6px;
+}
+.pw-item-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.pw-item[data-pw-tone="bad"] .pw-label { color: #e5484d; }
+.pw-item[data-pw-tone="warn"] .pw-label { color: #d9822b; }
+.pw-detail {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pw-kv {
+  margin: 0;
+}
+.pw-kv-row {
+  display: flex;
+  gap: 8px;
+  min-height: 20px;
+}
+.pw-kv-row dt {
+  flex-shrink: 0;
+  max-width: 45%;
+  color: var(--muted-foreground);
+}
+.pw-kv-row dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.pw-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pw-metric-value {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.pw-metric-label {
+  color: var(--muted-foreground);
+}
+
+.pw-markdown {
+  font-size: 12px;
+}
+
+.pw-empty {
+  color: var(--muted-foreground);
+}
+.pw-error {
+  margin-top: 4px;
+  overflow: hidden;
+  color: #e5484d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The card would cover the centered column: move the column aside, as bb does beside a thread. */
+[data-pw-aside] div:has(> [data-testid="root-compose-compact-home"]) {
+  padding-right: 312px;
+  box-sizing: border-box;
+}

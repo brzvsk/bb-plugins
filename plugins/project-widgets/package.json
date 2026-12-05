@@ -1,0 +1,59 @@
+{
+  "name": "bb-plugin-project-widgets",
+  "version": "0.1.0",
+  "description": "Project widgets on the New thread screen: a card of status, lists, values, metrics and notes that scripts, the CLI, HTTP pushes and agents keep current.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "bb": ">=0.48.1",
+    "bbPluginSdk": ">=0.6.104 <0.7.0"
+  },
+  "bb": {
+    "name": "Project Widgets",
+    "description": "A card at the New thread screen's upper right with the project's widgets: connection status, upcoming calls, key values, metrics, a short state of the project. Each widget is a JSON document that a script the plugin runs, `bb widgets push`, an HTTP push or an agent writes; the card redraws when it changes. Pin it like the thread context card.",
+    "branding": {
+      "icon": "LayoutList"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": ["skills"]
+  },
+  "files": [
+    "app.tsx",
+    "app.css",
+    "card.tsx",
+    "contract.ts",
+    "producers.ts",
+    "server.ts",
+    "store.ts",
+    "widget.ts",
+    "examples",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "dist/app.js",
+    "dist/app.css",
+    "dist/app.meta.json",
+    "dist/server.js",
+    "dist/server.meta.json"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "bb plugin build ."
+  },
+  "dependencies": {
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.104",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.1"
+  }
+}
