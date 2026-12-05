@@ -127,12 +127,12 @@ export function boundThreadId(a: Automation): string | null {
 /**
  * The existing thread an automation writes into: its target thread, or the thread a script
  * automation works through. Such a thread belongs to the schedule: it shows only there (unless
- * pinned). A one-off automation holds it only until its run (still pending: enabled, a next run,
- * not run yet); after that it is an ordinary thread again. The fresh thread of a per-run agent
+ * pinned). A one-off automation holds it while a run is still ahead (enabled, with a next run), even
+ * when it ran before and was set again; once no run is left it is an ordinary thread again. The fresh thread of a per-run agent
  * automation is a thread like any other.
  */
 export function residentThreadId(a: Automation): string | null {
-  if (a.trigger?.triggerType === "once" && (a.enabled === false || a.nextRunAt == null || a.lastRunAt != null)) return null;
+  if (a.trigger?.triggerType === "once" && (a.enabled === false || a.nextRunAt == null)) return null;
   return a.execution?.targetThreadId ?? (a.execution?.mode === "script" ? a.lastRunThreadId ?? null : null);
 }
 

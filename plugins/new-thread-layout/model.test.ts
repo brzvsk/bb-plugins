@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, residentThreadIds, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -450,5 +450,14 @@ describe("home keeps a project's thread for an hour after its last activity", ()
     const o = buildOverview(threads, [], ["a"], "home", NOW);
     expect(o.inProgress.map(r => r.thread.id)).toEqual(["fresh"]);
     expect(o.quiet!.map(r => r.thread.id).sort()).toEqual(["stale", "touched"]);
+  });
+});
+
+describe("a one-off set again after its run", () => {
+  it("keeps its thread in the schedule while the next run is ahead", () => {
+    const rearmed = { id: "ip", projectId: "p1", name: "ИП: регулярная проверка", enabled: true, nextRunAt: NOW + 5 * 24 * H, lastRunAt: NOW - 8 * 24 * H, execution: { targetThreadId: "ip" }, trigger: { triggerType: "once" } } as never;
+    expect(residentThreadIds([rearmed])).toEqual(["ip"]);
+    const b = buildBoard([thread({ id: "ip" })], [rearmed], "p1", NOW);
+    expect([...b.running, ...b.inProgress].map(r => r.thread.id)).toEqual([]);
   });
 });
