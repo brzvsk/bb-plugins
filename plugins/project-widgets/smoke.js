@@ -44,7 +44,7 @@ let s = await state();
 check("wide pane: card shown, pinned by default", s.card && !s.popover && s.toggle?.pressed === "true", JSON.stringify(s.toggle));
 check("card under the chrome row at the pane's right", s.cardTop >= 55 && s.cardTop <= 66 && s.cardRight <= 24, `${s.cardTop} ${s.cardRight}`);
 check("button just left of bb's right-panel toggle", s.toggle && s.panelToggle && s.panelToggle.left - s.toggle.left > 20 && s.panelToggle.left - s.toggle.left < 40, `${s.toggle?.left} ${s.panelToggle?.left}`);
-check("Cockpit widgets listed by order", s.titles.join("|") === "Бэкапы|Security watch|Джобы|Звонки", s.titles.join("|"));
+check("Cockpit widgets listed (the order is the author's)", [...s.titles].sort().join("|") === ["Бэкапы", "Джобы", "Звонки", "Security watch"].sort().join("|"), s.titles.join("|"));
 check("no section title from bb", !s.sectionTitle);
 check("button and card are no-drag in the desktop window row", await page.evaluate(() => [".pw-toggle", ".pw-card"].every(sel => { const st = getComputedStyle(document.querySelector(sel)); return (st.webkitAppRegion || st.getPropertyValue("app-region") || st.getPropertyValue("-webkit-app-region")) === "no-drag"; })));
 

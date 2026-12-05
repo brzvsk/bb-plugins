@@ -206,4 +206,4 @@ Not checked:
 - Below 768 px (bb's compact layout) the New thread screen shows neither the widgets button nor the card; the media query follows resizes.
 - Live: at 390×844 no button and no card; resized to 1700×950 in the same page, both back.
 - Threads on a phone were already untouched: bb shows a banner there, not the context card our thread card hangs under.
-- smoke 17/17.
+- smoke at commit: 16/17. The Cockpit check expected a fixed order and the author had reordered the card. Fixed in the next commit: the check now compares the set of widgets.
