@@ -103,6 +103,18 @@ describe("Producers", () => {
     expect(calls.at(-1)).toBe("timer");
   });
 
+  it("after a reload takes the stored data time as the last run, so a fresh widget is not rerun", async () => {
+    const { kv, producers, calls, advance } = setup([{ ok: true, stdout: JSON.stringify(status("x")) }]);
+    await writeProducer(kv, "p1", "conn", { ...producer, every: 3600 });
+    await writeDoc(kv, "p1", "conn", status("old"), 1_000);
+    advance(600_000);
+    await producers.tickWatched("p1");
+    expect(calls).toEqual([]);
+    advance(3_000_000);
+    await producers.tickWatched("p1");
+    expect(calls).toEqual(["check"]);
+  });
+
   it("keeps the last document when a run fails and clears the error on the next success", async () => {
     const { kv, producers } = setup([
       { ok: true, stdout: JSON.stringify(status("good")) },

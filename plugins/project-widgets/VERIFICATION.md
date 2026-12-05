@@ -98,3 +98,10 @@ Not checked:
 - Backups refresh at most hourly while watched.
 - Live: the Бэкапы group went from 2 rows to 9 and back; no disabled target was shown.
 - `smoke.js` 17/17.
+
+## 0.3.2 — producers remember their last run across reloads, 2026-12-05
+
+- Author's report: the hourly Бэкапы widget showed "now" right after opening the Cockpit home.
+- Cause: the last-run time lived only in memory. Every plugin reload (several that afternoon) and every manual `bb widgets run` made any producer due on the next view.
+- Fix: with nothing in memory, the stored data or error time is the last run (test).
+- Live: after a reload, opening COCKPIT left Бэкапы at its previous update ("1 min ago"), no new run.

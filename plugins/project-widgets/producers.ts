@@ -84,7 +84,10 @@ export class Producers {
 
   private due(entry: Entry): entry is Entry & { producer: Producer } {
     if (!entry.producer) return false;
-    const last = this.lastRun.get(keyOf(entry));
+    // After a plugin reload the memory is empty: the stored data or error time stands in for the last
+    // run, so opening the card does not rerun an hourly producer that ran ten minutes ago.
+    const stored = Math.max(entry.updatedAt ?? 0, entry.errorAt ?? 0) || undefined;
+    const last = this.lastRun.get(keyOf(entry)) ?? stored;
     return last === undefined || this.now() - last >= entry.producer.every * 1000;
   }
 
