@@ -83,7 +83,6 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
         {personal ? tile(personal.id, "Home", personal.href, { home: true }) : null}
         {tabs.map(t => tile(t.id, t.name, t.href, { running: t.running, news: t.unread || t.attention }))}
       </nav>
-      <div className="ph-sidebar-place">{atHome ? "Home" : splitPlaceName(sidebar.projects.find(p => p.id === current)?.name ?? "").text}</div>
       <ScheduleList projectId={current} />
       <TileDropLine />
       <DragGhost />

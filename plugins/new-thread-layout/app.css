@@ -847,7 +847,8 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-tile[data-ph-dragged] { opacity: 0.4; }
 [data-ph-drop="tiles"][data-ph-over] { background: none; outline: none; }
 .ph-tile-drop-line { position: fixed; z-index: 2147483000; width: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; }
-.ph-sidebar-place { padding: 4px 2px 0; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+/* With this list in the sidebar, bb's New thread button in its header goes: the tiles and the New thread screen start threads. */
+[data-testid="app-sidebar-body"]:has(.ph-sidebar) [data-sidebar-header-slot] button[aria-keyshortcuts="Shift+Meta+O"] { display: none; }
 .ph-sidebar .ph-schedule-panel { padding: 0 2px; }
 
 /* Home's Threads as two tabs, in the section label's style; the chosen one in full colour. */
