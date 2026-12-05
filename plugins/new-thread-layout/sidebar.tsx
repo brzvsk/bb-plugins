@@ -55,7 +55,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
     return (
       <a
         key={id}
-        className="ph-tile"
+        className={opts.home ? "ph-tile ph-tile-home" : "ph-tile"}
         href={href}
         title={opts.home ? "Home" : text}
         aria-label={opts.home ? "Home" : text}
