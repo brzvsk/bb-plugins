@@ -86,7 +86,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
       >
         {opts.home ? <Icon name="Home" className="ph-tile-icon" aria-hidden /> : <span className="ph-tile-emoji">{emoji ?? text.slice(0, 1)}</span>}
         <span className="ph-tile-name">{opts.home ? "Home" : text}</span>
-        {/* How many threads an agent is working in, in one top corner; bb's unread dot for anything unread or waiting for you in the other. */}
+        {/* How many threads an agent is working in, inside the top-right corner; bb's unread dot for anything unread or waiting for you on the corner itself. */}
         {opts.running ? (
           <span className="ph-tile-running" title={`${opts.running} running`}>
             {opts.running}

@@ -852,12 +852,13 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-tile-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10.5px; line-height: 13px; color: var(--muted-foreground); }
 .ph-tile[aria-current="page"] .ph-tile-name { color: var(--foreground); }
 .ph-tile-icon { width: 18px; height: 18px; }
-.ph-tile-badge { position: absolute; top: 6px; right: 6px; display: inline-flex; }
-/* Running threads: their count in a small pill in the other top corner, breathing while the work goes on. */
+/* The unread dot sits on the tile's top-right corner, across its rounded edge, like an app badge. */
+.ph-tile-badge { position: absolute; top: 0; right: 0; display: inline-flex; }
+/* Running threads: their count in a small pill inside the top-right corner, breathing while the work goes on. */
 .ph-tile-running {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 5px;
+  right: 5px;
   min-width: 14px;
   height: 14px;
   padding: 0 4px;
