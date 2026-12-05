@@ -880,3 +880,13 @@ body:has(.ph-sidebar) [data-sidebar-header-slot] :is(button[aria-keyshortcuts$="
 
 /* The run being dragged leaves its day while it is held, so the drop does not read as a copy. */
 .ph-row-wrap[data-ph-dragged] { display: none; }
+
+/* Switching places: the schedule's view transition. Runs and day headings carry names only while it
+   runs, so other transitions on the page are untouched; the page itself does not cross-fade. */
+html.ph-vt [data-ph-vt] { view-transition-name: var(--ph-vt); }
+html.ph-vt::view-transition-old(root), html.ph-vt::view-transition-new(root) { animation: none; }
+html.ph-vt::view-transition-group(*) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+html.ph-vt::view-transition-old(*):only-child { animation: ph-vt-out 160ms ease-in both; }
+html.ph-vt::view-transition-new(*):only-child { animation: ph-vt-in 220ms 60ms ease-out both; }
+@keyframes ph-vt-out { to { opacity: 0; transform: translateX(-8px); } }
+@keyframes ph-vt-in { from { opacity: 0; transform: translateX(8px); } }

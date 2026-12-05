@@ -1,5 +1,5 @@
-import { createPortal } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import {
   ThreadTitle,
   experimental_Icon as Icon,
@@ -339,6 +339,8 @@ function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }:
   return (
     <div
       className="ph-row-wrap"
+      data-ph-vt=""
+      style={{ "--ph-vt": `ph-run-${a.id}-${at ?? "paused"}` } as CSSProperties}
       data-ph-movable={movable || undefined}
       data-ph-dragged={held || undefined}
       onPointerDown={movable ? e => pressToDrag(e, { kind: "line", automation: a, label: a.name, from: at ?? undefined }) : undefined}
@@ -557,7 +559,20 @@ function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
  * Scheduled as a week: news first, then each day's runs, then paused automations. Follows the
  * composer's project; at home, every project's.
  */
-export function ScheduleList({ projectId }: { projectId: string | null }) {
+export function ScheduleList({ projectId: placeId }: { projectId: string | null }) {
+  // Switching places animates: the schedule changes inside a view transition, where a run both places
+  // share moves to its new spot, the others fade out or in (see .ph-vt in app.css).
+  const [projectId, setShown] = useState(placeId);
+  useEffect(() => {
+    if (placeId === projectId) return;
+    const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
+    if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return setShown(placeId);
+    const root = document.documentElement;
+    root.classList.add("ph-vt");
+    doc
+      .startViewTransition(() => flushSync(() => setShown(placeId)))
+      .finished.finally(() => root.classList.remove("ph-vt"));
+  }, [placeId, projectId]);
   const sidebar = experimental_useSidebarThreads();
   const navigate = useBbNavigate();
   const now = useNow();
@@ -590,10 +605,15 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
     <div className="ph-schedule-panel" ref={panelRef}>
       {rows.length ? (
         days.map(d => (
-          <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.lines.length || undefined}>
+          <section
+            key={d.label}
+            className="ph-group ph-day-group"
+            data-ph-drop={d.date ? `day:${d.date}` : undefined}
+            data-ph-empty={!d.lines.length || undefined}
+          >
             {d.num != null ? (
               // Like a calendar's agenda: the date first, the month and weekday small after it.
-              <h3 className="ph-day ph-day-cal" data-ph-today={d.today || undefined}>
+              <h3 className="ph-day ph-day-cal" data-ph-today={d.today || undefined} data-ph-vt="" style={{ "--ph-vt": `ph-day-${d.date}` } as CSSProperties}>
                 <span className="ph-day-num">{d.num}</span>
                 <span className="ph-day-meta">{d.meta}</span>
               </h3>
@@ -602,7 +622,7 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
             )}
             <div className="ph-rows">
               {/* Now, at the top of today: everything under it is still to come. */}
-              {d.today ? <div className="ph-now-line" aria-label="Now" /> : null}
+              {d.today ? <div className="ph-now-line" aria-label="Now" data-ph-vt="" style={{ "--ph-vt": "ph-now" } as CSSProperties} /> : null}
               {drag && d.date && drag.over === `day:${d.date}` && drag.item.kind !== "project" ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
               {d.lines.map(l => (
                 <AutomationLine
