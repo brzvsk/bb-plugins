@@ -491,45 +491,35 @@ interface DayLine {
   at: number | null;
   past: boolean;
 }
-type Day = { label: string; lines: DayLine[]; later?: boolean; date?: string; dayOfMonth?: string };
-
-const dayOfMonth = (d: Date) => `${d.getDate()} ${d.toLocaleString("en-GB", { month: "short" })}`;
+type Day = { label: string; lines: DayLine[]; later?: boolean; date?: string; num?: number; meta?: string; today?: boolean };
 
 /**
- * The schedule as a calendar: the seven days from today, empty ones too. A run that came in stands
- * at its own time on its own day, with bb's unread dot or loader while it has news; a run still to
- * come stands at its time too, so an automation with news and a next run shows twice. Today and
- * yesterday keep their past runs once read (quieter); an older day shows only while one of its runs
- * is unread.
+ * The schedule ahead as a calendar: the seven days from today, empty ones too, each run at its time.
+ * Runs that came in are not here: their threads, with the news, are on the New thread screen.
  */
 function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
-  const today = isoDay(start);
   const lines: (DayLine & { date: string })[] = [];
   for (const row of rows) {
     const a = row.automation;
-    const ran = a.lastRunAt ?? (row.news ? now : null);
-    // Today's and yesterday's runs stay all day, read or not; older ones only while unread.
-    if (ran != null && (row.news || dayDelta(ran, now) <= 1)) lines.push({ row, at: ran, past: true, date: isoDay(new Date(ran)) });
     if (a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now) {
       lines.push({ row: { ...row, news: false }, at: a.nextRunAt, past: false, date: isoDay(new Date(a.nextRunAt)) });
     }
   }
-  const byTime = (x: DayLine, y: DayLine) => (x.at ?? 0) - (y.at ?? 0);
-  // Earlier days with something unread, oldest first.
-  const earlier = [...new Set(lines.filter(l => l.date < today).map(l => l.date))].sort().map(date => {
-    const d = new Date(`${date}T12:00`);
-    const label = dayDelta(now, d.getTime()) === -1 ? "Yesterday" : d.toLocaleString("en-GB", { weekday: "long" });
-    return { label, lines: lines.filter(l => l.date === date).sort(byTime), dayOfMonth: dayOfMonth(d) };
-  });
-  const week = Array.from({ length: 7 }, (_, i) => {
+  return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
     const date = isoDay(d);
-    return { label: formatRunDay(d.getTime() + 12 * 60 * 60 * 1000, now), lines: lines.filter(l => l.date === date).sort(byTime), date, dayOfMonth: dayOfMonth(d) };
+    return {
+      label: date,
+      lines: lines.filter(l => l.date === date).sort((x, y) => (x.at ?? 0) - (y.at ?? 0)),
+      date,
+      num: d.getDate(),
+      meta: `${d.toLocaleString("en-GB", { month: "short" })}, ${d.toLocaleString("en-GB", { weekday: "short" })}`,
+      today: i === 0,
+    };
   });
-  return [...earlier, ...week];
 }
 
 /**
@@ -577,12 +567,19 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
       {rows.length ? (
         shownDays.map(d => (
           <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.lines.length || undefined}>
-            <h3 className="ph-day" data-ph-today={d.date === isoDay(new Date(now)) || undefined}>
-              {d.label}
-              {d.dayOfMonth ? <span className="ph-day-date">{d.dayOfMonth}</span> : null}
-              {d.date && !d.lines.length ? <span className="ph-day-nothing">free</span> : null}
-            </h3>
+            {d.num != null ? (
+              // Like a calendar's agenda: the date first, the month and weekday small after it.
+              <h3 className="ph-day ph-day-cal" data-ph-today={d.today || undefined}>
+                <span className="ph-day-num">{d.num}</span>
+                <span className="ph-day-meta">{d.meta}</span>
+                {!d.lines.length && !d.today ? <span className="ph-day-nothing">free</span> : null}
+              </h3>
+            ) : (
+              <h3 className="ph-day">{d.label}</h3>
+            )}
             <div className="ph-rows">
+              {/* Now, at the top of today: everything under it is still to come. */}
+              {d.today ? <div className="ph-now-line" aria-label="Now" /> : null}
               {drag && d.date && drag.over === `day:${d.date}` && drag.item.kind !== "project" ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}
               {d.lines.map(l => (
                 <AutomationLine

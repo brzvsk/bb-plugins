@@ -792,10 +792,18 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 /* Scheduled sits quieter than the center: muted days, lines a shade paler. */
 .ph-schedule-panel { padding: 0; }
 /* Rhythm: a day sits close to its runs and apart from the day before; empty days keep the same step. */
-.ph-schedule-panel .ph-day { padding: 20px 0 2px; }
+.ph-schedule-panel .ph-day { padding: 18px 0 2px; }
 .ph-schedule-panel .ph-group { gap: 2px; }
-/* Today stands out: where you are in the week. */
-.ph-schedule-panel .ph-day[data-ph-today], .ph-schedule-panel .ph-day[data-ph-today] .ph-day-date { color: #e5484d; }
+/* A day like a calendar agenda's: the date leads, the month and weekday small after it; today's date in a red circle. */
+.ph-schedule-panel .ph-day-cal { display: flex; align-items: center; gap: 8px; }
+.ph-day-num { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; margin-left: -4px; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.ph-day-cal[data-ph-today] .ph-day-num { border-radius: 50%; background: #e5484d; color: #fff; }
+.ph-day-meta { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+.ph-day-cal[data-ph-today] .ph-day-meta { color: #e5484d; }
+.ph-day-cal .ph-day-nothing { margin-left: 0; font-size: 12px; }
+/* Now: a red line with a dot at the top of today, even when nothing is left today. */
+.ph-now-line { position: relative; height: 2px; margin: 6px 0 4px 2px; border-radius: 1px; background: #e5484d; }
+.ph-now-line::before { content: ""; position: absolute; left: -2px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
 .ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 0; }
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
 /* A day with nothing scheduled: its heading alone, "free" after the date. */
