@@ -163,9 +163,13 @@ function CatalogTab({ renderers }: { renderers: (Renderer & { usedBy: string[] }
   return (
     <>
       <div className="pw-set-hint">The kinds a widget can take. Agents pick one and fill its data.</div>
-      <h4 className="pw-set-heading">Built in</h4>
-      {BUILT_IN.map(entry => (
-        <CatalogItem key={entry.kind} name={entry.kind} what={entry.what} view={sampleView(entry.kind, entry.doc, now)} now={now} source={JSON.stringify(entry.doc, null, 2)} />
+      {BUILT_IN.map(group => (
+        <section key={group.title}>
+          <h4 className="pw-set-heading">{group.title}</h4>
+          {group.samples.map(entry => (
+            <CatalogItem key={entry.kind} name={entry.kind} what={entry.what} view={sampleView(entry.kind, entry.doc, now)} now={now} source={JSON.stringify(entry.doc, null, 2)} />
+          ))}
+        </section>
       ))}
       <h4 className="pw-set-heading">Custom</h4>
       {renderers.length ? (

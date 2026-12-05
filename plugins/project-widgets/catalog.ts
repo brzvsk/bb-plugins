@@ -1,14 +1,21 @@
+import { SAMPLES as CONTENT } from "./kinds/content.samples";
+import { SAMPLES as INCIDENTS } from "./kinds/incidents.samples";
+import { SAMPLES as NUMBERS } from "./kinds/numbers.samples";
+import { SAMPLES as PROGRESS } from "./kinds/progress.samples";
 import type { WidgetDoc, WidgetView } from "./widget";
+
+/** One kind in the components gallery: what it is for, and a sample document using its features. */
+export type Sample = { kind: WidgetDoc["kind"]; what: string; doc: WidgetDoc };
 
 /**
  * The built-in kinds as the components gallery shows them: each with what it is for and a sample
  * document that uses its features (groups, separators, actions, quiet details).
  */
-const compose = (prompt: string) => ({
+export const compose = (prompt: string) => ({
   steps: [{ call: "composer.insert", args: [`${prompt}\n\n{{source}}`, { at: "end", block: true }] }, { call: "composer.focus" }],
 });
 
-export const BUILT_IN: { kind: WidgetDoc["kind"]; what: string; doc: WidgetDoc }[] = [
+const BASIC: Sample[] = [
   {
     kind: "status",
     what: "Health of things, a dot and a value per row. Problems stay on top with an action; the healthy rest folds into a group.",
@@ -66,6 +73,21 @@ export const BUILT_IN: { kind: WidgetDoc["kind"]; what: string; doc: WidgetDoc }
     doc: { kind: "markdown", title: "Project notes", data: { text: "**Focus:** onboarding flow.\n\n- signup form shipped\n- email verification next" } },
   },
 ];
+
+const byKind = new Map([...BASIC, ...NUMBERS, ...PROGRESS, ...INCIDENTS, ...CONTENT].map(s => [s.kind, s]));
+
+/** The gallery's groups: kinds that answer the same kind of question sit together. */
+export const GROUPS: { title: string; kinds: WidgetDoc["kind"][] }[] = [
+  { title: "Status and health", kinds: ["status", "health", "pipeline", "findings", "board"] },
+  { title: "Numbers and trends", kinds: ["metrics", "trend", "gauge", "chart", "segmented", "heatmap"] },
+  { title: "Progress and limits", kinds: ["progress", "quota", "steps", "countdown"] },
+  { title: "Time and events", kinds: ["list", "timeline", "calendar", "logs"] },
+  { title: "Facts and content", kinds: ["kv", "table", "markdown", "image"] },
+  { title: "Actions", kinds: ["launcher", "checklist"] },
+];
+
+/** Every built-in kind's sample, by group. */
+export const BUILT_IN: { title: string; samples: Sample[] }[] = GROUPS.map(g => ({ title: g.title, samples: g.kinds.flatMap(k => byKind.get(k) ?? []) }));
 
 /** A plate's view for a sample document: no producer, updated a minute ago. */
 export function sampleView(id: string, doc: WidgetDoc, now: number): WidgetView {

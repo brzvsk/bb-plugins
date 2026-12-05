@@ -3,6 +3,10 @@ import { Markdown, experimental_Icon as Icon, experimental_useRpcMutation, useBb
 import { describeAction, methodsOf, runAction } from "./actions";
 import { rpcContract } from "./contract";
 import { CustomWidget } from "./custom";
+import { TrendBody, GaugeBody, ChartBody, SegmentedBody, HeatmapBody } from "./kinds/numbers";
+import { ProgressBody, QuotaBody, CountdownBody, StepsBody, CalendarBody } from "./kinds/progress";
+import { HealthBody, PipelineBody, FindingsBody, BoardBody, LogsBody } from "./kinds/incidents";
+import { TimelineBody, TableBody, ImageBody, ChecklistBody, LauncherBody } from "./kinds/content";
 import { isSeparator, isStale, rowText, sourceText, updateHint, widgetKey, type Action, type Separator, type WidgetView } from "./widget";
 
 /**
@@ -218,6 +222,46 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
       );
     case "markdown":
       return <Markdown className="pw-markdown" content={doc.data.text} />;
+    case "trend":
+      return <TrendBody data={doc.data} />;
+    case "gauge":
+      return <GaugeBody data={doc.data} />;
+    case "chart":
+      return <ChartBody data={doc.data} />;
+    case "segmented":
+      return <SegmentedBody data={doc.data} />;
+    case "heatmap":
+      return <HeatmapBody data={doc.data} />;
+    case "progress":
+      return <ProgressBody data={doc.data} />;
+    case "quota":
+      return <QuotaBody data={doc.data} />;
+    case "countdown":
+      return <CountdownBody data={doc.data} />;
+    case "steps":
+      return <StepsBody data={doc.data} />;
+    case "calendar":
+      return <CalendarBody data={doc.data} />;
+    case "health":
+      return <HealthBody data={doc.data} />;
+    case "pipeline":
+      return <PipelineBody data={doc.data} />;
+    case "findings":
+      return <FindingsBody data={doc.data} />;
+    case "board":
+      return <BoardBody data={doc.data} />;
+    case "logs":
+      return <LogsBody data={doc.data} />;
+    case "timeline":
+      return <TimelineBody data={doc.data} />;
+    case "table":
+      return <TableBody data={doc.data} />;
+    case "image":
+      return <ImageBody data={doc.data} />;
+    case "checklist":
+      return <ChecklistBody data={doc.data} />;
+    case "launcher":
+      return <LauncherBody data={doc.data} />;
     case "custom":
       return ctx ? <CustomWidget widget={ctx.widget} onAct={action => ctx.act(action, ctx.widget)} /> : null;
   }
@@ -272,7 +316,7 @@ function StatusGroup({ item }: { item: StatusItem & { items?: StatusItem[] } }) 
 }
 
 /** Props that make a row with an `action` a button filling the composer. */
-function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Record<string, unknown> & { action?: Action }) {
+export function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Record<string, unknown> & { action?: Action }) {
   if (!item.action || !ctx) return {};
   const action = item.action;
   const run = () => void ctx.act(action, ctx.widget, item).catch(() => {});
@@ -295,7 +339,7 @@ function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Record<st
   } as const;
 }
 
-function ActArrow() {
+export function ActArrow() {
   return <Icon name="ArrowRight" className="pw-act-arrow" aria-hidden />;
 }
 
@@ -308,7 +352,7 @@ function HeaderAction({ action }: { action: Action & { label: string } }) {
   );
 }
 
-function SeparatorLine({ item, as: Tag = "div" }: { item: Separator; as?: "li" | "div" }) {
+export function SeparatorLine({ item, as: Tag = "div" }: { item: Separator; as?: "li" | "div" }) {
   return (
     <Tag className="pw-separator" role="separator">
       {item.label ? <span>{item.label}</span> : null}

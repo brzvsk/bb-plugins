@@ -1,52 +1,19 @@
 import { z } from "zod";
+import { trendData, gaugeData, chartData, segmentedData, heatmapData } from "./kinds/numbers.schema";
+import { progressData, quotaData, countdownData, stepsData, calendarData } from "./kinds/progress.schema";
+import { healthData, pipelineData, findingsData, boardData, logsData } from "./kinds/incidents.schema";
+import { timelineData, tableData, imageData, checklistData, launcherData } from "./kinds/content.schema";
 
 /**
  * A widget is a JSON document in one of a few kinds; the card draws it by kind. Whoever produces the
  * data (a script the plugin runs, the CLI, an HTTP push, an agent) only writes this document, so a new
  * source never needs a plugin change.
  */
-export const KINDS = ["status", "list", "kv", "metrics", "markdown", "custom"] as const;
+export const KINDS = ["status", "list", "kv", "metrics", "markdown", "trend", "gauge", "chart", "segmented", "heatmap", "progress", "quota", "countdown", "steps", "calendar", "health", "pipeline", "findings", "board", "logs", "timeline", "table", "image", "checklist", "launcher", "custom"] as const;
 export type Kind = (typeof KINDS)[number];
 
-export const TONES = ["neutral", "good", "warn", "bad", "info"] as const;
-export type Tone = (typeof TONES)[number];
-
-/** Widget id: a short slug, unique within its project. */
-export const WIDGET_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-/** Renderer name for `custom` widgets: a short slug. */
-export const RENDERER_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-/** Project scope: a bb project id, or "*" for every project. */
-export const ALL_PROJECTS = "*";
-
-const tone = z.enum(TONES);
-const text = (max: number) => z.string().max(max);
-/** A line between items, with an optional small heading for the group under it. */
-const separator = z.object({ separator: z.literal(true), label: text(80).optional() }).strict();
-export type Separator = z.infer<typeof separator>;
-const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array(z.union([separator, item])).max(50) }).strict();
-
-export const isSeparator = (item: object): item is Separator => "separator" in item;
-
-/** A call into bb by name: `sdk.<area>.<method>`, `rpc.<pluginId>.<method>`, `navigate.<method>` or `composer.<method>`. */
-export const CALL = /^(sdk|rpc|navigate|composer)\.[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
-
-/**
- * What a click does: steps that call bb's public surfaces in order (see actions.ts). Strings in
- * `args` take `{{templates}}`: row, widget, project, source, value, prev, steps[i].
- */
-export const actionSchema = z
-  .object({
-    /** Header button text; on a row, what hovering it says. */
-    label: text(60).optional(),
-    /** Asked before the first step runs. */
-    confirm: text(200).optional(),
-    steps: z.array(z.object({ call: z.string().regex(CALL).max(200), args: z.unknown().optional() }).strict()).min(1).max(8),
-  })
-  .strict();
-export type Action = z.infer<typeof actionSchema>;
-/** A button in the widget's header. */
-export const widgetActionSchema = actionSchema.extend({ label: text(40).min(1) }).strict();
-export type WidgetAction = z.infer<typeof widgetActionSchema>;
+export * from "./schema-base";
+import { actionSchema, text, tone, items, separator, widgetActionSchema, RENDERER_ID } from "./schema-base";
 
 const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
   z
@@ -89,6 +56,26 @@ export const widgetDocSchema = z.discriminatedUnion("kind", [
   member("kv", items(z.object({ label: text(120).min(1), value: text(300), action: actionSchema.optional() }).strict())),
   member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),
   member("markdown", z.object({ text: text(8000) }).strict()),
+  member("trend", trendData),
+  member("gauge", gaugeData),
+  member("chart", chartData),
+  member("segmented", segmentedData),
+  member("heatmap", heatmapData),
+  member("progress", progressData),
+  member("quota", quotaData),
+  member("countdown", countdownData),
+  member("steps", stepsData),
+  member("calendar", calendarData),
+  member("health", healthData),
+  member("pipeline", pipelineData),
+  member("findings", findingsData),
+  member("board", boardData),
+  member("logs", logsData),
+  member("timeline", timelineData),
+  member("table", tableData),
+  member("image", imageData),
+  member("checklist", checklistData),
+  member("launcher", launcherData),
   /** Drawn by an HTML renderer an agent registered (`bb widgets renderer set`), in a sandboxed frame; `value` is any JSON it reads (not a recursive schema: agent tool schemas must not recurse). */
   member("custom", z.object({ renderer: z.string().regex(RENDERER_ID), value: z.unknown() }).strict()),
 ]);
