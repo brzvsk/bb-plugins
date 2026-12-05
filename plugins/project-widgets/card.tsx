@@ -35,7 +35,9 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   const projectId = routeProjectId ?? composer.selection?.projectId ?? personal;
 
   // Thread-only placement leaves the project screen alone.
-  const onProjectScreen = useDisplay().placement !== "thread";
+  // Not on a phone: the New thread screen there is bb's own compact home, with no room for the card.
+  const phone = usePhone();
+  const onProjectScreen = useDisplay().placement !== "thread" && !phone;
   const query = experimental_useRpcQuery({ contract: rpcContract, method: "widgets", input: { projectId: projectId ?? "" }, enabled: !!projectId && onProjectScreen });
   const widgets = onProjectScreen ? (query.data?.widgets ?? []) : [];
 
@@ -222,3 +224,15 @@ function usePinned(): [boolean, (value: boolean) => void] {
   return [pinned, set];
 }
 
+/** A phone-width window (bb's compact layout starts below 768 px), following resizes. */
+function usePhone(): boolean {
+  const query = "(max-width: 767px)";
+  const [phone, setPhone] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setPhone(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return phone;
+}

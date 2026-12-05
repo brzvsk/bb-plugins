@@ -199,3 +199,11 @@ Not checked:
   - order restored with `bb widgets order`.
 - Placement setting returned to `both` after a check had set it to `project`.
 - vitest 23, smoke 17/17.
+
+## 0.8.2 — nothing on a phone's New thread screen, 2026-12-05
+
+- Author's call: on mobile, just hide the button.
+- Below 768 px (bb's compact layout) the New thread screen shows neither the widgets button nor the card; the media query follows resizes.
+- Live: at 390×844 no button and no card; resized to 1700×950 in the same page, both back.
+- Threads on a phone were already untouched: bb shows a banner there, not the context card our thread card hangs under.
+- smoke 17/17.
