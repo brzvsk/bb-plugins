@@ -58,3 +58,7 @@ bb browser-automation run "$S" --timeout 120s --script "$(cat smoke.js)"
 ```
 
 Requires Project Home's sidebar tiles for the smoke check's navigation. The card itself only needs bb's `homepageSection` slot; it reads the project from the composer's selection.
+
+## TODO
+
+- **Approve producers before they run.** Any agent with the CLI can attach an arbitrary shell command that then runs on a timer. That is acceptable on the author's own machine, but approval must come first before any publication. bb Dashboards does this: a script source runs only after the user has read and approved it. A likely shape: `bb widgets producer` stores the command as pending, and the card shows it with Approve and Reject until the author decides; changing the command makes it pending again.
