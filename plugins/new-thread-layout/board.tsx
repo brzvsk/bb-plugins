@@ -975,7 +975,8 @@ async function handleDrop({ item, target, element, x, y }: Drop, deps: DropDeps)
 
 /** Home's Threads tabs: the author's own threads (bb's personal project) or the projects'; the last choice stays. */
 type HomeTab = "personal" | "all";
-const HOME_TAB = "ph-home-tab";
+// A new key: the first default was Personal; All projects leads now, then the last choice stays.
+const HOME_TAB = "ph-home-tab-2";
 
 function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionProps) {
   // The slot's projectId is null on the plain compose route; the composer's selected project is the one in view.
@@ -1034,7 +1035,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   );
   const open: Open = t => navigate.toThread(t.id);
 
-  const [homeTab, setHomeTab] = useState<HomeTab>(() => (localStorage.getItem(HOME_TAB) === "all" ? "all" : "personal"));
+  const [homeTab, setHomeTab] = useState<HomeTab>(() => (localStorage.getItem(HOME_TAB) === "personal" ? "personal" : "all"));
   const chooseHomeTab = (t: HomeTab) => {
     setHomeTab(t);
     localStorage.setItem(HOME_TAB, t);
@@ -1186,7 +1187,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       </Group>
       {/* The archive is bb's own page, filtered to this project. */}
       <Group
-        label={overview ? <span className="ph-home-tabs">{tab("personal", "Personal", personalRows.length)}{tab("all", "All projects", projectRows.length)}</span> : "Threads"}
+        label={overview ? <span className="ph-home-tabs">{tab("all", "All projects", projectRows.length)}{tab("personal", "Personal", personalRows.length)}</span> : "Threads"}
         count={overview ? 0 : recent.length}
         // At home Threads holds only some threads: an unpinned project thread would drop out of sight.
         drop={overview ? undefined : "threads"}
