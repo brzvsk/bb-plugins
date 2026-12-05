@@ -21,8 +21,8 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
-import { formatNextRun, formatNextRunShort, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
+import { buildBoard, buildOverview, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -326,7 +326,7 @@ function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }:
     <div
       className="ph-row-wrap"
       data-ph-movable={movable || undefined}
-      onPointerDown={movable ? e => pressToDrag(e, { kind: "line", automation: a, label: a.name }) : undefined}
+      onPointerDown={movable ? e => pressToDrag(e, { kind: "line", automation: a, label: a.name, from: at ?? undefined }) : undefined}
     >
       {t ? (
         <a
@@ -493,21 +493,37 @@ interface DayLine {
 }
 type Day = { label: string; lines: DayLine[]; later?: boolean; date?: string; num?: number; meta?: string; today?: boolean };
 
+/** How far ahead the schedule reads: two weeks, scrolled rather than folded. */
+const SCHEDULE_DAYS = 14;
+
 /**
- * The schedule ahead as a calendar: the seven days from today, empty ones too, each run at its time.
- * Runs that came in are not here: their threads, with the news, are on the New thread screen.
+ * The runs of an automation from now to `to`: every run of a recurring one (its cron read here, and
+ * trusted only when its first run is the one bb reports next), else its next run.
+ */
+function runsOf(a: Automation, now: number, to: number): number[] {
+  if (a.enabled === false || a.nextRunAt == null || a.nextRunAt < now || a.nextRunAt > to) return [];
+  if (a.trigger?.triggerType !== "schedule" || !a.trigger.cron) return [a.nextRunAt];
+  const runs = cronOccurrences(a.trigger.cron, now, to);
+  return runs && runs.length && Math.abs(runs[0] - a.nextRunAt) < 60_000 ? runs : [a.nextRunAt];
+}
+
+/**
+ * The schedule ahead as a calendar: two weeks from today, empty days too, each run at its time and a
+ * recurring automation on every day it runs. Runs that came in are not here: their threads, with the
+ * news, are on the New thread screen. Paused automations are not either (Automations lists them).
  */
 function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(start.getDate() + SCHEDULE_DAYS);
   const lines: (DayLine & { date: string })[] = [];
   for (const row of rows) {
-    const a = row.automation;
-    if (a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now) {
-      lines.push({ row: { ...row, news: false }, at: a.nextRunAt, past: false, date: isoDay(new Date(a.nextRunAt)) });
+    for (const at of runsOf(row.automation, now, end.getTime() - 1)) {
+      lines.push({ row: { ...row, news: false }, at, past: false, date: isoDay(new Date(at)) });
     }
   }
-  return Array.from({ length: 7 }, (_, i) => {
+  return Array.from({ length: SCHEDULE_DAYS }, (_, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
     const date = isoDay(d);
@@ -547,25 +563,18 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
   const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
   const threadById = useMemo(() => new Map(sidebar.threads.map(t => [t.id, t] as const)), [sidebar.threads]);
   const open: Open = t => navigate.toThread(t.id);
-  const scheduled = scheduleDays(rows, now, formatRunDay);
-  // Always the whole coming week, empty days as a single quiet line, so the days keep their places.
-  // While something is dragged over the card, "Later…" stands in for the later runs as a target.
+  // Two weeks, every day in its place, scrolled rather than folded. While something is dragged over
+  // it, "Later…" at the end takes runs to any other date.
   const panelRef = useRef<HTMLDivElement>(null);
   const dragging = useDrag();
   const card = (panelRef.current?.closest(".ph-sidebar") ?? panelRef.current)?.getBoundingClientRect();
   const drag = dragging && dragging.item.kind !== "project" && card && dragging.x >= card.left && dragging.x <= card.right && dragging.y >= card.top && dragging.y <= card.bottom ? dragging : null;
-  const week = weekDays(rows, now);
-  const laterDays: Day[] = scheduled.filter(d => d.later).map(d => ({ label: d.label, later: true, lines: d.rows.map(row => ({ row, at: row.automation.enabled === false ? null : row.automation.nextRunAt ?? null, past: false })) }));
-  const days = drag ? week : [...week, ...laterDays];
-  // The coming week shows; later runs and paused automations wait behind "Show N more".
-  const [more, setMore] = useState(false);
-  const hidden = days.filter(d => d.later).reduce((n, d) => n + d.lines.length, 0);
-  const shownDays = more || drag ? days : days.filter(d => !d.later);
+  const days = weekDays(rows, now);
   if (!overview.data && !overview.error) return <div className="ph-schedule-panel"><p className="ph-empty">Loading…</p></div>;
   return (
     <div className="ph-schedule-panel" ref={panelRef}>
       {rows.length ? (
-        shownDays.map(d => (
+        days.map(d => (
           <section key={d.label} className="ph-group ph-day-group" data-ph-drop={d.date ? `day:${d.date}` : undefined} data-ph-empty={!d.lines.length || undefined}>
             {d.num != null ? (
               // Like a calendar's agenda: the date first, the month and weekday small after it.
@@ -603,11 +612,6 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
         <div className="ph-day-group ph-later" data-ph-drop="later">
           Later…
         </div>
-      ) : null}
-      {hidden && !drag ? (
-        <button type="button" className="ph-schedule-more" onClick={() => setMore(m => !m)}>
-          {more ? "show less" : `show ${hidden} more`}
-        </button>
       ) : null}
     </div>
   );
@@ -895,7 +899,8 @@ async function handleDrop({ item, target, element, x, y }: Drop, deps: DropDeps)
     const a = item.automation;
     if (target === "later") return openReschedule(a);
     if (!day || a.nextRunAt == null) return;
-    const delta = dayDelta(a.nextRunAt, atLocal(day, "12:00"));
+    // A recurring line moves by the days between the run it was dragged from and the day it landed on.
+    const delta = dayDelta(item.from ?? a.nextRunAt, atLocal(day, "12:00"));
     if (!delta) return;
     if (a.trigger?.triggerType === "schedule") {
       // A recurring automation moves as a whole: its rule shifts by the same days.

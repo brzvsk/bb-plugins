@@ -11,7 +11,7 @@ import type { Automation } from "./contracts";
  */
 
 export type DragItem =
-  | { kind: "line"; automation: Automation; label: string }
+  | { kind: "line"; automation: Automation; label: string; from?: number }
   | { kind: "thread"; threadId: string; projectId: string; pinned: boolean; label: string }
   | { kind: "project"; projectId: string; label: string };
 

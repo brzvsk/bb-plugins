@@ -437,3 +437,63 @@ export function moveProject(order: readonly string[], shown: readonly string[], 
   const slot = first >= 0 ? order.slice(0, first).filter(k => !mine.has(k)).length : rest.includes("threads") ? rest.indexOf("threads") : rest.length;
   return [...rest.slice(0, slot), ...keys, ...rest.slice(slot)];
 }
+
+/** The values one cron field allows, within [lo, hi]; null for a form this reader does not know. */
+function cronField(field: string, lo: number, hi: number): Set<number> | null {
+  const out = new Set<number>();
+  for (const part of field.split(",")) {
+    const m = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/.exec(part);
+    if (!m) return null;
+    const from = m[1] === "*" ? lo : +m[2];
+    const to = m[1] === "*" ? hi : m[3] !== undefined ? +m[3] : m[4] ? hi : from;
+    const step = m[4] ? +m[4] : 1;
+    if (from < lo || to > hi || step < 1) return null;
+    for (let v = from; v <= to; v += step) out.add(v);
+  }
+  return out;
+}
+
+/**
+ * The runs of a five-field cron between `from` and `to` (epoch ms), in local time: numbers, lists,
+ * ranges, steps, and "weekday#n" (the nth such weekday of the month). When both day of month and day
+ * of week are restricted, either matches, as cron has it. Null for a form it does not read.
+ */
+export function cronOccurrences(cron: string, from: number, to: number): number[] | null {
+  const f = cron.trim().split(/\s+/);
+  if (f.length !== 5) return null;
+  const minutes = cronField(f[0], 0, 59);
+  const hours = cronField(f[1], 0, 23);
+  const doms = cronField(f[2], 1, 31);
+  const months = cronField(f[3], 1, 12);
+  const nth: { day: number; n: number }[] = [];
+  const plain = f[4]
+    .split(",")
+    .filter(t => {
+      const m = /^([0-7])#([1-5])$/.exec(t);
+      if (m) nth.push({ day: +m[1] % 7, n: +m[2] });
+      return !m;
+    })
+    .join(",");
+  const dows = plain ? cronField(plain, 0, 7) : new Set<number>();
+  if (!minutes || !hours || !doms || !months || !dows) return null;
+  if (dows.has(7)) dows.add(0);
+  const domAny = f[2] === "*";
+  const dowAny = f[4] === "*";
+  const out: number[] = [];
+  const day = new Date(from);
+  day.setHours(0, 0, 0, 0);
+  for (; day.getTime() <= to; day.setDate(day.getDate() + 1)) {
+    if (!months.has(day.getMonth() + 1)) continue;
+    const domHit = doms.has(day.getDate());
+    const dowHit = dows.has(day.getDay()) || nth.some(x => x.day === day.getDay() && Math.ceil(day.getDate() / 7) === x.n);
+    const hit = domAny && dowAny ? true : domAny ? dowHit : dowAny ? domHit : domHit || dowHit;
+    if (!hit) continue;
+    for (const h of [...hours].sort((a, b) => a - b)) {
+      for (const m of [...minutes].sort((a, b) => a - b)) {
+        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m).getTime();
+        if (at >= from && at <= to) out.push(at);
+      }
+    }
+  }
+  return out;
+}

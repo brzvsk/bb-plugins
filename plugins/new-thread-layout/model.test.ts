@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -399,5 +399,22 @@ describe("formatNextRunShort", () => {
     expect(formatNextRunShort(new Date(2026, 11, 1, 21, 0).getTime(), now)).toBe("21:00");
     expect(formatNextRunShort(new Date(2026, 11, 3, 10, 0).getTime(), now)).toBe("Thu 10:00");
     expect(formatNextRunShort(new Date(2026, 11, 14, 9, 0).getTime(), now)).toBe("14 Dec");
+  });
+});
+
+describe("cronOccurrences", () => {
+  const from = new Date(2026, 11, 5, 15, 0).getTime(); // Sat 5 Dec 15:00
+  const to = new Date(2026, 11, 19, 23, 59).getTime();
+  const days = (cron: string) => cronOccurrences(cron, from, to)!.map(at => { const d = new Date(at); return `${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; });
+  it("expands daily, weekday lists and nth weekdays over two weeks", () => {
+    expect(days("0 2 * * *")).toHaveLength(14);
+    expect(days("0 9 * * 2,5")).toEqual(["8 9:00", "11 9:00", "15 9:00", "18 9:00"]);
+    expect(days("0 11 * * 0#4")).toEqual([]);
+    expect(cronOccurrences("0 11 * * 0#4", from, new Date(2026, 11, 31).getTime())!.map(at => new Date(at).getDate())).toEqual([27]);
+  });
+  it("reads day-of-month lists and steps, and gives up on what it does not know", () => {
+    expect(days("0 10 4,18 * *")).toEqual(["18 10:00"]);
+    expect(days("0 10 */3 * *")).toEqual(["7 10:00", "10 10:00", "13 10:00", "16 10:00", "19 10:00"]);
+    expect(cronOccurrences("0 9 L * *", from, to)).toBeNull();
   });
 });
