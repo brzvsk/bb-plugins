@@ -143,14 +143,16 @@ describe("buildBoard", () => {
       thread({ id: "child", parentThreadId: "lead" }),
       thread({ id: "grandchild", parentThreadId: "child", runtimeStatus: "active" }),
       thread({ id: "bg", activity: { workflows: 0, backgroundAgents: 1, backgroundCommands: 0 } }),
-      thread({ id: "ci", isUnread: true, activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 1 } }),
+      thread({ id: "ci", activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 1 } }),
+      thread({ id: "ci-read-me", isUnread: true, activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 1 } }),
       thread({ id: "quiet" }),
       thread({ id: "finished-kid", parentThreadId: "quiet", runtimeStatus: "active", isArchived: true, archivedAt: NOW }),
     ];
     const b = buildBoard(threads, [], "p1", NOW);
     expect(b.running.map(r => r.thread.id).sort()).toEqual(["bg", "lead"]);
-    // A background command after the turn is not work in progress: the thread waits, quietly.
-    expect(b.inProgress.map(r => [r.thread.id, r.background]).sort()).toEqual([["ci", true], ["quiet", false]]);
+    // A background command after the turn is not work in progress: the thread waits, quietly,
+    // unless its reply is unread: then it reads as unread.
+    expect(b.inProgress.map(r => [r.thread.id, r.background]).sort()).toEqual([["ci", true], ["ci-read-me", false], ["quiet", false]]);
   });
 
   it("counts running children and marks a thread working only through them", () => {

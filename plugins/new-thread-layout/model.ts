@@ -39,6 +39,7 @@ export interface BoardRow {
   /**
    * The turn is over but a background command (CI watch, a long build) still runs: the thread waits
    * on something external. It stays quiet and out of "Waiting for you" until the agent wakes again.
+   * An unread reply wins: the thread then reads as unread, not as waiting.
    */
   background: boolean;
   /** Child threads under this root. */
@@ -91,7 +92,7 @@ export const LAST_ACTIVITY_MS = 24 * 60 * 60 * 1000;
  * message is under a day old (bb's latestAttentionAt; read or pin changes do not count).
  */
 export function isLastActivity(r: BoardRow, now: number): boolean {
-  return r.attention || (r.thread.isUnread && !r.background) || now - (r.thread.latestAttentionAt || r.thread.updatedAt) < LAST_ACTIVITY_MS;
+  return r.attention || r.thread.isUnread || now - (r.thread.latestAttentionAt || r.thread.updatedAt) < LAST_ACTIVITY_MS;
 }
 
 /** Runtime states in which the thread's agent is at work. */
@@ -282,7 +283,7 @@ export function buildBoard(
       thread,
       ...status,
       working,
-      background: !working && backgroundOnly(thread),
+      background: !working && !thread.isUnread && backgroundOnly(thread),
       children: children.get(thread.id) ?? 0,
       childrenRunning: thread.isArchived ? 0 : runningBelow(thread),
       childOnly: working && !status.working && !selfWorking(thread),

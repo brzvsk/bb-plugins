@@ -101,7 +101,7 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
       data-ph-working={(row.working && !t.isArchived) || undefined}
       data-ph-pinned={(t.isPinned && !t.isArchived) || undefined}
       data-ph-background={row.background || undefined}
-      data-ph-loud={(!t.isArchived && (row.working || row.attention || (t.isUnread && !row.background))) || undefined}
+      data-ph-loud={(!t.isArchived && (row.working || row.attention || t.isUnread)) || undefined}
       onClick={e => {
         if (!plainClick(e)) return;
         e.preventDefault();
