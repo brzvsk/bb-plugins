@@ -2,6 +2,11 @@
 
 Port of [dsh-plugins/play-continue](https://github.com/brzvsk/dsh-plugins/tree/main/play-continue) to BB.
 
+<table><tr>
+<td width="50%"><img src="screenshots/play.png" alt="The Play button continues a stopped turn"></td>
+<td width="50%"><img src="screenshots/esc-hint.png" alt="The hint after the first Escape"></td>
+</tr></table>
+
 ## Stop shortcut
 
 Press Escape twice within 400 ms to press BB's native **Stop run** button in the

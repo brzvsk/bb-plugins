@@ -6,6 +6,13 @@ A card of widgets at the New thread screen's upper right, per project: connectio
 - a button left of bb's right-panel toggle pins or unpins it, and the choice stays (localStorage `project-widgets.pinned`, on by default);
 - in a narrow pane (the right panel open, a small window) the card hides and the button opens the widgets as a popover; Escape or a click outside closes it.
 
+<img src="screenshots/card.png" alt="The widget card on a project's New thread screen; a click on the failing row put a prompt in the composer" width="760">
+
+<table><tr>
+<td width="50%"><img src="screenshots/installed-widgets.png" alt="Settings: a project's widgets and where their data comes from"></td>
+<td width="50%"><img src="screenshots/components-gallery.png" alt="Settings: the components gallery, by group"></td>
+</tr></table>
+
 A project without widgets shows neither card nor button. The `placement` setting can also put the widgets in a card of their own under each thread's context card. Hidden on phone-width windows. Install it from the BB marketplace, or from a checkout with `bb plugin install . --plugin project-widgets`.
 
 ## Model

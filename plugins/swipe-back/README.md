@@ -5,6 +5,11 @@ Two-finger trackpad swipes go back and forward, like Chrome on macOS, in two pla
 - **The BB window.** A swipe steps through the window's history: the same steps as ⌘[ / ⌘] and BB's own Go back / Go forward buttons, which the swipe presses, so a rebound shortcut keeps working. Without those buttons it sends ⌘[ / ⌘].
 - **The BB desktop browser.** A swipe goes back or forward in the open browser tab.
 
+<table><tr>
+<td width="50%"><img src="screenshots/swipe-in-progress.jpg" alt="A swipe in progress: the arrow slides in from the edge"></td>
+<td width="50%"><img src="screenshots/swipe-ready.jpg" alt="The arrow turns solid when the swipe is long enough"></td>
+</tr></table>
+
 How a swipe behaves:
 
 - Swipe right to go back, left to go forward.

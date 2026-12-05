@@ -2,6 +2,11 @@
 
 Moves chosen model IDs out of BB's main model list and into **More models**. Hidden models stay selectable from **More models** and from the picker search. New models stay visible until you hide them.
 
+<table><tr>
+<td width="50%"><img src="screenshots/more-models-home.jpg" alt="Hidden models moved into More models"></td>
+<td width="50%"><img src="screenshots/settings.jpg" alt="Choosing model IDs to hide per provider"></td>
+</tr></table>
+
 Open **Settings → Plugins → Hide Models** (or the plugin's detail page) to choose model IDs per enabled provider. Hidden IDs are stored per provider, so a provider disabled later keeps its choices and restores them when re-enabled.
 
 **More models** starts with **Configure...**, which opens the plugin settings page.

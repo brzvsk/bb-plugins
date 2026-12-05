@@ -2,6 +2,8 @@
 
 Move BB secondary-panel tab close buttons to the right while keeping the original icons visible on the left. Space stays reserved so labels do not jump on hover. The active tab always shows its close button; inactive tabs show it on hover or keyboard focus. Touch screens show close buttons without hover. Pinned tabs keep their original behavior.
 
+<img src="screenshots/close-button-right.jpg" alt="Close buttons on the right of BB panel tabs, icons kept on the left" width="720">
+
 ## Requirements
 
 BB 0.46.1+ with Plugin SDK 0.6.49 in the 0.6 series. Verified visually on BB 0.46.1. Later BB releases are not automatically verified: this plugin uses DOM selectors and CSS rather than a stable tab-layout API. It only affects the right-panel tab strip.
