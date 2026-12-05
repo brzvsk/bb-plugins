@@ -34,3 +34,11 @@ Not checked:
 - the desktop app's window row (button over the traffic-light row);
 - the agent tool `project_widget_set` from a real thread (registered; tool sets apply on the next session start);
 - the Refresh spinner, which the stub finishes too fast to catch.
+
+## 0.1.1 — 2026-12-05
+
+- Author's report from the desktop app: the button did not click, and the card sat right under the frame's top edge.
+- The button lives in the window row, which Electron treats as a drag region. Button and card are now `app-region: no-drag`; they are portaled at the end of `<body>`, so they come after bb's title bar in document order.
+- The card sits 12 px under the chrome row.
+- `smoke.js` 17/17 headless: new no-drag check, card top 60.
+- A real click in the desktop window is still to be confirmed by the author.

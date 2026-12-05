@@ -7,6 +7,9 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 
 .pw-toggle {
   position: fixed;
+  /* The desktop window row is a drag region; without this the click moves the window instead. */
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   z-index: 41;
   width: 28px;
   height: 28px;
@@ -38,6 +41,8 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 
 .pw-card {
   position: fixed;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   z-index: 30;
   width: 288px;
   max-height: min(36rem, calc(100vh - 4.5rem));

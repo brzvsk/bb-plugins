@@ -226,7 +226,8 @@ function usePaneGeometry(anchor: React.RefObject<HTMLElement | null>) {
       .find(r => r.width > 0 && r.left >= box.left && r.right <= box.right + 1 && r.top < box.top + chrome);
     const size = 28;
     const button = toggle ? { left: toggle.left - size - 4, top: toggle.top } : { left: box.right - size - 16, top: box.top + (chrome - size) / 2 };
-    const next: Geometry = { top: box.top + chrome, right: window.innerWidth - box.right + 16, width: box.width, button };
+    // 12px under the chrome row, like the card's gap from the pane's right edge (the desktop's frame lip eats a few of the 16).
+    const next: Geometry = { top: box.top + chrome + 12, right: window.innerWidth - box.right + 16, width: box.width, button };
     setGeometry(prev => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }, [anchor]);
   useLayoutEffect(() => {
