@@ -314,3 +314,16 @@ describe("stored entries across format changes", () => {
     expect((await listEntries(kv, "p")).map(e => e.id)).toEqual(["jobs"]);
   });
 });
+
+describe("update hints", () => {
+  it("says how often a widget updates itself and when it greys out, in plain units", async () => {
+    const { humanDuration, updateHint } = await import("./widget");
+    expect([20, 900, 3600, 5400, 432000, 86400].map(humanDuration)).toEqual(["20 s", "15 min", "1 h", "1 h 30 min", "5 days", "1 day"]);
+    const doc = { ...status("x"), staleAfter: 3600 };
+    expect(updateHint({ updatedAt: null, schedule: { every: 900, when: "watched" }, doc }).split("\n")).toEqual([
+      "Refreshes itself every 15 min while this card is on screen.",
+      "Greys out after 1 h without new data.",
+    ]);
+    expect(updateHint({ updatedAt: null, schedule: null, doc: status("x") })).toBe("Updates when its source sends new data.");
+  });
+});

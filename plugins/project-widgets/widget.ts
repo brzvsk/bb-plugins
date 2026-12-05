@@ -131,6 +131,8 @@ export const rendererSchema = z.object({
   name: z.string().regex(RENDERER_ID),
   html: z.string().min(1).max(200_000),
   description: z.string().max(300).optional(),
+  /** A value to show the renderer with in the settings catalog. */
+  sample: z.unknown().optional(),
   updatedAt: z.number(),
 });
 export type Renderer = z.infer<typeof rendererSchema>;
@@ -152,7 +154,12 @@ export function applyOrder<T extends { id: string; project: string; createdAt?: 
 }
 
 /** What the card receives. */
-export const viewSchema = entrySchema.omit({ producer: true }).extend({ refreshable: z.boolean(), running: z.boolean() });
+export const viewSchema = entrySchema.omit({ producer: true }).extend({
+  refreshable: z.boolean(),
+  running: z.boolean(),
+  /** How the widget updates itself, for the card's tooltip; null when only pushes update it. */
+  schedule: z.object({ every: z.number(), when: z.enum(["always", "watched"]) }).nullable(),
+});
 export type WidgetView = z.infer<typeof viewSchema>;
 
 /** Parses a producer's stdout: the whole output, or failing that its last non-empty line, as a widget document. */
@@ -216,4 +223,30 @@ export function rowText(item: Record<string, unknown>): string[] {
   const pick = (k: string) => (typeof item[k] === "string" && item[k] ? String(item[k]) : null);
   const first = [pick("label") ?? pick("title"), pick("value") ?? pick("time")].filter(Boolean).join(": ");
   return [first, pick("detail"), pick("note")].filter((l): l is string => !!l);
+}
+
+/** A duration in the largest units that read naturally: "20 s", "15 min", "1 h 30 min", "2 days". */
+export function humanDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  if (seconds < 86400) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.round((seconds % 3600) / 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  }
+  const d = Math.round(seconds / 86400);
+  return `${d} ${d === 1 ? "day" : "days"}`;
+}
+
+/** The time's tooltip: when the data came, how the widget updates itself, and when it counts as stale. */
+export function updateHint(view: Pick<WidgetView, "updatedAt" | "schedule" | "doc">): string {
+  const lines: string[] = [];
+  if (view.updatedAt) lines.push(`Updated ${new Date(view.updatedAt).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`);
+  if (view.schedule) {
+    lines.push(`Refreshes itself every ${humanDuration(view.schedule.every)}${view.schedule.when === "watched" ? " while this card is on screen" : ""}.`);
+  } else {
+    lines.push("Updates when its source sends new data.");
+  }
+  if (view.doc?.staleAfter) lines.push(`Greys out after ${humanDuration(view.doc.staleAfter)} without new data.`);
+  return lines.join("\n");
 }

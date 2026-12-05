@@ -20,7 +20,7 @@ The plugin knows no data sources. A widget is one JSON document of one kind:
 
 In the first four kinds an item may also be a separator (`{"separator": true, "label"?: …}`). Each widget is its own plate in the stack. The full format is in the `project-widgets` skill; the schema is in `widget.ts`.
 
-**Order** is the author's. New widgets land at the end; the author drags them by a hover grip in the card or in Settings, and agents use `bb widgets order`. Documents carry no order. The saved order lives in kv per project.
+**Order** is the author's. New widgets land at the end; the author drags a widget by its title in the card or by its grip in Settings, and agents use `bb widgets order`. Documents carry no order. The saved order lives in kv per project.
 
 **Actions** are calls into bb by name, with no action types of the plugin's own (`actions.ts`). A row's `action` or a header button runs steps such as `{"call": "sdk.threads.spawn", "args": {...}}`. Four surfaces are available:
 - `sdk.<area>.<method>`: `useSdk()`;
@@ -41,7 +41,11 @@ How steps run:
 - they get the widget's value by postMessage and size themselves;
 - they act through `widget.do(action)` and `widget.call(name, args)`, which use the same runner.
 
-**Settings** (Settings → Project Widgets) list each project's widgets in card order, with source, last update, error, producer command and last document, and the renderers with their HTML.
+**Settings** (Settings → Project Widgets) have two tabs:
+- Widgets: one project at a time, each widget drawn from its latest data with how it updates in plain words, and its command and document behind Details;
+- Catalog: the built-in kinds on sample data, and the custom renderers on their `--sample` value.
+
+Two configuration switches set what every card shows in a widget's header: the time (its tooltip says how the widget updates and when it greys out) and the Refresh button, which appears on hover left of the time.
 
 The plugin keeps the last document per widget in its kv storage. Every write invalidates the card reads of that project (RPC tag `widgets:<project>`), so open cards redraw. A stored document that no longer fits the format is dropped; the widget, its producer and its place stay. There are two ways in.
 

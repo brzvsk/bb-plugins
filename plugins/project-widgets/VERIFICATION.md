@@ -156,3 +156,22 @@ Not checked:
   - a missing method and a disallowed surface came back as errors naming the step;
   - a renderer's `sdk.terminals.create` (`start: {mode: "command"}`, in the project's checkout via `{{project.hostId}}`/`{{project.path}}`) plus `navigate.experimental_openTerminal` opened a bb terminal showing the command's output. A terminal in /tmp is created but not opened on the New thread screen, as bb documents.
 - The test widget and renderer were removed after the checks. vitest 22, smoke 17/17.
+
+## 0.7.0 — human settings, catalog, header, 2026-12-05
+
+- Author's notes: the drag icon showed as a bolt (`GripVertical` is not a host icon) and did not fit inside widgets; the settings were too technical; a catalog of views was missing; Refresh should appear on hover left of the time, both optional, with a plain tooltip on how the widget updates.
+- Card:
+  - no grip; a widget drags by its title after 4 px of movement, so a click is still a click;
+  - Refresh is hidden until hover, left of the time;
+  - the time's tooltip says when it updated, how often it refreshes itself (the producer's interval, and whether only while on screen) and when it greys out (`staleAfter`), in s, min, h or days.
+- Configuration (`bb.settings.define`): `showTime` and `showRefresh`, both on by default.
+- Settings, two tabs:
+  - Widgets: project chips; each widget drawn as a real plate from its latest data, with its source and staleness in plain words; Details show command and document; reorder by the `DragDropVertical` grip or arrow keys.
+  - Catalog: the five built-in kinds on sample documents with their JSON; custom renderers on the `--sample` value given at registration (`bb widgets renderer set … --sample '<json>'`) with their HTML.
+- Plate rendering moved to `plate.tsx`, shared by the card, the settings and the catalog.
+- `examples/bars.html` fills its bars (the bar span had no display: block). Registered as `bars` with a sample, unused, as the catalog's custom example.
+- Live headless:
+  - the Cockpit card header holds title, Refresh (opacity 0, 1 on hover) and time, with the tooltip text above;
+  - dragging Джобы by its title moved it to the top; a plain click on a title moved nothing; order restored with `bb widgets order`;
+  - Settings showed both tabs, three project chips, four Cockpit plates with their sentences, the five built-ins and bars in a frame.
+- vitest 23, smoke 17/17.

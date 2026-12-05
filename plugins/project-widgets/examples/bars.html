@@ -6,8 +6,8 @@
   .row { display: grid; grid-template-columns: 72px 1fr 52px; align-items: center; gap: 8px; height: 22px; cursor: pointer; border-radius: 4px; }
   .row:hover { background: var(--state-hover); }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted-foreground) 20%, transparent); }
-  .bar { height: 100%; border-radius: 3px; background: var(--muted-foreground); }
+  .track { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted-foreground) 20%, transparent); }
+  .bar { display: block; height: 100%; border-radius: 3px; background: var(--muted-foreground); }
   .bar.good { background: var(--good); } .bar.warn { background: var(--warn); } .bar.bad { background: var(--bad); } .bar.info { background: var(--info); }
   .value { text-align: right; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 </style>

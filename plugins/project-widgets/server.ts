@@ -14,6 +14,11 @@ const TICK_MS = 1000;
 
 export default function plugin(bb: BbPluginApi) {
   const kv: Kv = bb.storage.kv;
+  // What every card shows in a widget's header; read by the app with useSettings().
+  bb.settings.define({
+    showTime: { type: "boolean", label: "Show when each widget was updated", default: true },
+    showRefresh: { type: "boolean", label: "Show a Refresh button on hover for widgets a script keeps current", default: true },
+  });
   // Every write also refreshes the settings page, which shows all widgets.
   const invalidate = (tags: string[]) => bb.rpc.experimental_invalidate([...tags, OVERVIEW_TAG]);
   const producers = new Producers(kv, invalidate);
@@ -166,8 +171,8 @@ export default function plugin(bb: BbPluginApi) {
     return sections.map(([head, lines]) => `${head}\n${lines.filter(keep).map(l => `  ${l}`).join("\n") || "  (none)"}`).join("\n\n") + "\n";
   }
 
-  async function setRenderer(name: string, html: string, description?: string): Promise<void> {
-    await writeRenderer(kv, { name, html, ...(description ? { description } : {}), updatedAt: Date.now() });
+  async function setRenderer(name: string, html: string, description?: string, sample?: unknown): Promise<void> {
+    await writeRenderer(kv, { name, html, ...(description ? { description } : {}), ...(sample !== undefined ? { sample } : {}), updatedAt: Date.now() });
     bb.rpc.experimental_invalidate([rendererTag(name), OVERVIEW_TAG]);
   }
 
@@ -263,11 +268,20 @@ export default function plugin(bb: BbPluginApi) {
           options: {
             html: { type: "string", required: true, description: 'The renderer document (up to 200 KB). Pass a file with --html "$(cat renderer.html)".' },
             description: { type: "string", description: "One line on what it draws (settings page)." },
+            sample: { type: "string", description: "JSON value to show the renderer with in the settings catalog: what a widget's data.value would be." },
           },
           async run({ positionals, options }) {
             if (!RENDERER_ID.test(positionals.name)) throw new PluginCliError(`bad renderer name "${positionals.name}"`, { code: "invalid_name" });
             if (options.html.length > 200_000) throw new PluginCliError("renderer over 200 KB", { code: "too_large" });
-            await setRenderer(positionals.name, options.html, options.description);
+            let sample: unknown;
+            if (options.sample !== undefined) {
+              try {
+                sample = JSON.parse(options.sample);
+              } catch {
+                throw new PluginCliError("--sample is not valid JSON", { code: "invalid_json" });
+              }
+            }
+            await setRenderer(positionals.name, options.html, options.description, sample);
             return { exitCode: 0, stdout: `renderer ${positionals.name} set (${options.html.length} bytes)\n` };
           },
         }),

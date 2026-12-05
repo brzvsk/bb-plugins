@@ -9,8 +9,8 @@ export default definePluginApp(app => {
   // Settings → Project Widgets: what each project's card shows, where it comes from, and its order.
   app.slots.settingsSection({
     id: "widgets",
-    title: "Widgets by project",
-    description: "Order is yours to change; scripts and pushes keep the data.",
+    title: "Widgets",
+    description: "What each project's card shows, and the kinds a widget can take.",
     component: WidgetsSettings,
   });
 });

@@ -32,17 +32,26 @@ export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
     return { index, lineY };
   };
 
-  const startDrag = (key: string) => (e: ReactPointerEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const move = (ev: PointerEvent) => setDrag({ key, ...target(key, ev.clientY) });
+  /** A drag starts once the pointer has moved `threshold` px, so a press on a drag area is still a click. */
+  const startDrag = (key: string, threshold: number) => (e: ReactPointerEvent) => {
+    if (e.button !== 0 || (e.target as Element).closest("button, a, input, [data-pw-act]")) return;
+    const startY = e.clientY;
+    let active = threshold === 0;
+    if (active) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const move = (ev: PointerEvent) => {
+      if (!active && Math.abs(ev.clientY - startY) < threshold) return;
+      active = true;
+      setDrag({ key, ...target(key, ev.clientY) });
+    };
     const end = (ev: PointerEvent | KeyboardEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("keydown", cancel);
       setDrag(null);
-      if (ev instanceof PointerEvent) {
+      if (active && ev instanceof PointerEvent) {
         const { index } = target(key, ev.clientY);
         const rest = order.filter(k => k !== key);
         commit([...rest.slice(0, index), key, ...rest.slice(index)]);
@@ -52,7 +61,7 @@ export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("keydown", cancel);
-    setDrag({ key, ...target(key, e.clientY) });
+    if (active) setDrag({ key, ...target(key, e.clientY) });
   };
 
   const stepKey = (key: string) => (e: ReactKeyboardEvent) => {
@@ -73,14 +82,17 @@ export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
     order,
     dragging: drag?.key ?? null,
     line: drag ? <div className="pw-drop-line" style={{ top: drag.lineY }} aria-hidden /> : null,
+    /** A grip: dragging starts at once; ArrowUp / ArrowDown move one step. */
     grip: (key: string, label: string) => ({
       role: "button" as const,
       tabIndex: 0,
       "aria-label": `Move ${label}: drag, or ArrowUp / ArrowDown`,
       title: "Drag to reorder",
-      onPointerDown: startDrag(key),
+      onPointerDown: startDrag(key, 0),
       onKeyDown: stepKey(key),
       onClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
     }),
+    /** A larger area (a widget's header) that drags after a few pixels of movement and stays clickable. */
+    handle: (key: string) => ({ onPointerDown: startDrag(key, 4) }),
   };
 }

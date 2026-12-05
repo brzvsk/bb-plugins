@@ -15,8 +15,9 @@ Each project's New thread screen has a card of widgets at its upper right, pinne
   - `bb widgets push`;
   - HTTP `POST /api/v1/plugins/project-widgets/http/push` with `x-bb-plugin-token` (`bb plugin token project-widgets`), body `{project, id, widget}`;
   - the agent tool `project_widget_set`.
-- **Order** belongs to the author: new widgets land at the end; the author drags them in the card or in Settings → Project Widgets. An agent sets it with `bb widgets order --project <p> --ids a,b,c`. Documents carry no order.
-- **Staleness**: `staleAfter` (seconds) greys a widget whose data is older. Set it for anything live.
+- **Order** belongs to the author: new widgets land at the end; the author drags a widget by its title in the card, or by its grip in Settings → Project Widgets. An agent sets it with `bb widgets order --project <p> --ids a,b,c`. Documents carry no order.
+- **Staleness**: `staleAfter` (seconds) greys a widget whose data is older. Set it for anything live. It is not how often the widget updates; the producer's `--every` is. Hovering the time on the card says both in plain words.
+- **Header**: Refresh appears on hover, left of the time. The author can hide the time or the button in the plugin's configuration (`showTime`, `showRefresh`).
 - A run that fails keeps the last document and shows the error under it. A stored document that no longer fits the format is dropped; the widget and its producer stay.
 
 ## Document
@@ -121,7 +122,8 @@ Keep producers read-only and fast, and print one document. Write the actions the
 ## Custom renderers
 
 ```sh
-bb widgets renderer set hosts-map --html "$(cat hosts-map.html)" --description "Hosts on a map"
+bb widgets renderer set hosts-map --html "$(cat hosts-map.html)" --description "Hosts on a map" \
+  --sample '{"hosts": [{"name": "msk-1", "x": 0.4, "y": 0.3}]}'   # what data.value looks like; shown in the catalog
 bb widgets renderer list | remove <name>
 ```
 
@@ -141,12 +143,9 @@ Treat a renderer as code with the author's permissions: it can call anything an 
 
 ## Settings page
 
-Settings → Project Widgets lists each project's widgets in card order:
-- source (script and schedule, or push), last update and error;
-- the producer command and the last document;
-- the custom renderers.
-
-The author reorders there by dragging, or with ArrowUp and ArrowDown on a row's grip.
+Settings → Project Widgets has two tabs:
+- **Widgets**: one project at a time. Each widget is drawn as on its card from the latest data, with where its data comes from and how often it updates in plain words. Details show the producer command and the last document. The author reorders by the grip, or with ArrowUp and ArrowDown on it.
+- **Catalog**: the built-in kinds on sample data with their JSON, and every custom renderer on its `--sample` value with its HTML. Give every renderer a sample, or the catalog shows it empty.
 
 ## Troubleshooting
 

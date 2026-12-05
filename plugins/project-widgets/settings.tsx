@@ -1,154 +1,199 @@
 import { useState } from "react";
 import { experimental_Icon as Icon, experimental_useRpcMutation, experimental_useRpcQuery } from "@get-bb/plugin-sdk/app";
+import { BUILT_IN, sampleView } from "./catalog";
 import { rpcContract } from "./contract";
+import { ActContext, WidgetPlate, useNow } from "./plate";
 import { useReorder } from "./reorder";
-import type { Producer, Renderer, WidgetView } from "./widget";
+import { humanDuration, type Producer, type Renderer, type WidgetDoc, type WidgetView } from "./widget";
 
 /**
- * The plugin's settings page: per project, the widgets its card shows in the card's order, where each
- * one's data comes from (a script and its schedule, or pushes), when it last came and its last error;
- * the order is the author's to change. Each widget opens to its producer command and its last document;
- * the custom renderers are listed below with their HTML.
+ * The plugin's settings page, in two tabs. Widgets: one project at a time (a tab per project), each
+ * widget drawn as on the card from its latest data, with where the data comes from in plain words;
+ * drag to reorder; details open to the producer command and the document. Catalog: the built-in kinds
+ * on sample data, and the custom renderers on the sample their author gave.
  */
 type SettingsWidget = WidgetView & { key: string; producer: Producer | null };
+type Project = { projectId: string; name: string; widgets: SettingsWidget[] };
+
+/** Plates here are previews: a click on an action row does nothing outside the project's card. */
+const preview = async () => null;
 
 export function WidgetsSettings() {
+  const [tab, setTab] = useState<"widgets" | "catalog">("widgets");
   const overview = experimental_useRpcQuery({ contract: rpcContract, method: "overview", input: null });
-  if (overview.isLoading) return <div className="pw-set-empty">Loading…</div>;
   const data = overview.data;
-  if (!data || (!data.projects.length && !data.renderers.length)) {
-    return <div className="pw-set-empty">No widgets yet. Agents add them with `bb widgets push` or `bb widgets producer`; see the project-widgets skill.</div>;
-  }
   return (
     <div className="pw-set">
-      {data.projects.map(project => (
-        <ProjectWidgets key={project.projectId} projectId={project.projectId} name={project.name} widgets={project.widgets} />
-      ))}
-      {data.renderers.length ? (
-        <section className="pw-set-project">
-          <h4>Custom renderers</h4>
-          {data.renderers.map(r => (
-            <RendererRow key={r.name} renderer={r} />
-          ))}
-        </section>
-      ) : null}
+      <div className="pw-tabs" role="tablist">
+        {(["widgets", "catalog"] as const).map(t => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+            {t === "widgets" ? "Widgets" : "Catalog"}
+          </button>
+        ))}
+      </div>
+      {overview.isLoading ? (
+        <div className="pw-set-empty">Loading…</div>
+      ) : tab === "widgets" ? (
+        <WidgetsTab projects={data?.projects ?? []} />
+      ) : (
+        <CatalogTab renderers={data?.renderers ?? []} />
+      )}
     </div>
   );
 }
 
-function ProjectWidgets({ projectId, name, widgets }: { projectId: string; name: string; widgets: SettingsWidget[] }) {
-  const setOrder = experimental_useRpcMutation({ contract: rpcContract, method: "setOrder" });
-  const byKey = new Map(widgets.map(w => [w.key, w]));
-  const reorder = useReorder([...byKey.keys()], keys => void setOrder.mutate({ projectId, keys }).catch(() => {}));
+function WidgetsTab({ projects }: { projects: Project[] }) {
+  const [selected, setSelected] = useState<string | null>(null);
+  if (!projects.length) {
+    return <div className="pw-set-empty">No widgets yet. Ask an agent to add one: the project-widgets skill explains how.</div>;
+  }
+  const project = projects.find(p => p.projectId === selected) ?? projects[0]!;
   return (
-    <section className="pw-set-project">
-      <h4>
-        {name}
-        <button type="button" className="pw-set-link" title="Back to the order the widgets were added in" onClick={() => void setOrder.mutate({ projectId, keys: [] }).catch(() => {})}>
-          Reset order
+    <>
+      <div className="pw-chips" role="tablist" aria-label="Projects">
+        {projects.map(p => (
+          <button key={p.projectId} type="button" role="tab" aria-selected={p.projectId === project.projectId} onClick={() => setSelected(p.projectId)}>
+            {p.name}
+            <span className="pw-chip-count">{p.widgets.length}</span>
+          </button>
+        ))}
+      </div>
+      <ProjectWidgets key={project.projectId} project={project} />
+    </>
+  );
+}
+
+function ProjectWidgets({ project }: { project: Project }) {
+  const setOrder = experimental_useRpcMutation({ contract: rpcContract, method: "setOrder" });
+  const now = useNow(30_000);
+  const byKey = new Map(project.widgets.map(w => [w.key, w]));
+  const reorder = useReorder([...byKey.keys()], keys => void setOrder.mutate({ projectId: project.projectId, keys }).catch(() => {}));
+  return (
+    <>
+      <div className="pw-set-hint">
+        The card shows them in this order. Drag by the grip, or focus it and use the arrow keys.
+        <button type="button" className="pw-set-link" onClick={() => void setOrder.mutate({ projectId: project.projectId, keys: [] }).catch(() => {})}>
+          Back to the order they were added in
         </button>
-      </h4>
+      </div>
       <div ref={reorder.container} className="pw-set-list">
         {reorder.order.map(key => {
           const w = byKey.get(key)!;
-          return <WidgetRow key={key} widget={w} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} />;
+          return <WidgetRow key={key} widget={w} now={now} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} />;
         })}
         {reorder.line}
       </div>
-    </section>
+    </>
   );
 }
 
-function WidgetRow({ widget, grip, dragging }: { widget: SettingsWidget; grip: ReturnType<ReturnType<typeof useReorder>["grip"]>; dragging: boolean }) {
+function WidgetRow({ widget, now, grip, dragging }: { widget: SettingsWidget; now: number; grip: ReturnType<ReturnType<typeof useReorder>["grip"]>; dragging: boolean }) {
   const [open, setOpen] = useState(false);
-  const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
-  const doc = widget.doc;
-  const kind = doc?.kind === "custom" ? `custom · ${doc.data.renderer}` : (doc?.kind ?? "no data");
   return (
-    <div className="pw-set-widget" data-pw-key={widget.key} data-pw-dragging={dragging || undefined} data-pw-open={open || undefined}>
-      <div className="pw-set-row">
-        <span className="pw-grip pw-set-grip" {...grip}>
-          <Icon name="GripVertical" aria-hidden />
-        </span>
-        <button type="button" className="pw-set-name" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-          <Icon name="ChevronRight" className="pw-chevron" aria-hidden />
-          <span className="pw-set-title">{doc?.title ?? widget.id}</span>
-          <span className="pw-set-meta">
-            {kind} · {source(widget.producer)}
-            {widget.project === "*" ? " · all projects" : ""}
-          </span>
+    <div className="pw-set-item" data-pw-key={widget.key} data-pw-dragging={dragging || undefined}>
+      <span className="pw-set-grip" {...grip}>
+        <Icon name="DragDropVertical" aria-hidden />
+      </span>
+      <div className="pw-set-plate">
+        <ActContext.Provider value={{ act: preview, widget }}>
+          <WidgetPlate widget={widget} now={now} />
+        </ActContext.Provider>
+      </div>
+      <div className="pw-set-about">
+        <p>{sourceSentence(widget)}</p>
+        {widget.doc?.staleAfter ? <p>Greys out after {humanDuration(widget.doc.staleAfter)} without new data.</p> : null}
+        {widget.project === "*" ? <p>Shown on every project&apos;s card.</p> : null}
+        <button type="button" className="pw-set-link" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          {open ? "Hide details" : "Details"}
         </button>
-        <span className="pw-set-meta" title={widget.updatedAt ? new Date(widget.updatedAt).toLocaleString() : undefined}>
-          {widget.updatedAt ? new Date(widget.updatedAt).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "never"}
-        </span>
-        {widget.producer ? (
-          <button
-            type="button"
-            className="pw-refresh"
-            aria-label={`Refresh ${doc?.title ?? widget.id}`}
-            data-pw-running={widget.running || refresh.isPending || undefined}
-            disabled={widget.running || refresh.isPending}
-            onClick={() => void refresh.mutate({ project: widget.project, id: widget.id }).catch(() => {})}
-          >
-            <Icon name="RotateCw" fallback="RotateCcw" aria-hidden />
-          </button>
+        {open ? <Details widget={widget} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function Details({ widget }: { widget: SettingsWidget }) {
+  return (
+    <div className="pw-set-details">
+      <div className="pw-set-label">Widget</div>
+      <code>{widget.key}</code>
+      {widget.producer ? (
+        <>
+          <div className="pw-set-label">Script</div>
+          <pre>{widget.producer.command}</pre>
+          {widget.producer.refreshCommand ? (
+            <>
+              <div className="pw-set-label">Refresh runs</div>
+              <pre>{widget.producer.refreshCommand}</pre>
+            </>
+          ) : null}
+        </>
+      ) : null}
+      <div className="pw-set-label">Last document</div>
+      <pre>{widget.doc ? JSON.stringify(widget.doc, null, 2) : "—"}</pre>
+    </div>
+  );
+}
+
+function sourceSentence(widget: SettingsWidget): string {
+  const p = widget.producer;
+  if (!p) return "Updated when a script, an agent or another machine sends new data.";
+  return `A script keeps it current: every ${humanDuration(p.every)}${p.when === "watched" ? ", only while the project's card is on screen" : ""}, and on Refresh.`;
+}
+
+function CatalogTab({ renderers }: { renderers: (Renderer & { usedBy: string[] })[] }) {
+  const now = useNow(60_000);
+  return (
+    <>
+      <div className="pw-set-hint">What a widget can look like. Agents pick a kind and fill its data; the project-widgets skill has the full format.</div>
+      <h4 className="pw-set-heading">Built in</h4>
+      {BUILT_IN.map(entry => (
+        <CatalogItem key={entry.kind} name={entry.kind} what={entry.what} view={sampleView(entry.kind, entry.doc, now)} now={now} source={JSON.stringify(entry.doc, null, 2)} />
+      ))}
+      <h4 className="pw-set-heading">Custom</h4>
+      {renderers.length ? (
+        renderers.map(r => {
+          const doc: WidgetDoc = { kind: "custom", title: r.name, data: { renderer: r.name, value: r.sample ?? null } };
+          return (
+            <CatalogItem
+              key={r.name}
+              name={r.name}
+              what={`${r.description ?? "A custom renderer."}${r.usedBy.length ? ` Used by ${r.usedBy.join(", ")}.` : " Not used yet."}${r.sample === undefined ? " No sample value: register it with --sample to preview here." : ""}`}
+              view={sampleView(r.name, doc, now)}
+              now={now}
+              source={r.html}
+            />
+          );
+        })
+      ) : (
+        <div className="pw-set-empty">None yet. An agent registers one with `bb widgets renderer set`.</div>
+      )}
+    </>
+  );
+}
+
+function CatalogItem({ name, what, view, now, source }: { name: string; what: string; view: WidgetView; now: number; source: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="pw-set-item pw-set-item-catalog">
+      <div className="pw-set-plate">
+        <ActContext.Provider value={{ act: preview, widget: view }}>
+          <WidgetPlate widget={view} now={now} />
+        </ActContext.Provider>
+      </div>
+      <div className="pw-set-about">
+        <p>
+          <code>{name}</code> · {what}
+        </p>
+        <button type="button" className="pw-set-link" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          {open ? "Hide source" : "Source"}
+        </button>
+        {open ? (
+          <div className="pw-set-details">
+            <pre>{source}</pre>
+          </div>
         ) : null}
       </div>
-      {widget.error ? <div className="pw-error pw-set-indent">{widget.error}</div> : null}
-      {open ? (
-        <div className="pw-set-details pw-set-indent">
-          <div className="pw-set-label">id</div>
-          <code>{widget.key}</code>
-          {widget.producer ? (
-            <>
-              <div className="pw-set-label">Script</div>
-              <pre>{widget.producer.command}</pre>
-              {widget.producer.refreshCommand ? (
-                <>
-                  <div className="pw-set-label">Refresh script</div>
-                  <pre>{widget.producer.refreshCommand}</pre>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <div className="pw-set-label">Source</div>
-              <div>Pushed: `bb widgets push`, HTTP `/push` or an agent's project_widget_set.</div>
-            </>
-          )}
-          <div className="pw-set-label">Last document</div>
-          <pre>{doc ? JSON.stringify(doc, null, 2) : "—"}</pre>
-        </div>
-      ) : null}
     </div>
   );
-}
-
-function RendererRow({ renderer }: { renderer: Renderer & { usedBy: string[] } }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="pw-set-widget">
-      <div className="pw-set-row">
-        <button type="button" className="pw-set-name" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-          <Icon name="ChevronRight" className="pw-chevron" aria-hidden />
-          <span className="pw-set-title">{renderer.name}</span>
-          <span className="pw-set-meta">
-            {renderer.description ? `${renderer.description} · ` : ""}
-            {(renderer.html.length / 1024).toFixed(1)} KB · {renderer.usedBy.length ? renderer.usedBy.join(", ") : "unused"}
-          </span>
-        </button>
-      </div>
-      {open ? (
-        <div className="pw-set-details pw-set-indent">
-          <pre>{renderer.html}</pre>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function source(producer: Producer | null): string {
-  if (!producer) return "push";
-  const every = producer.every >= 3600 && producer.every % 3600 === 0 ? `${producer.every / 3600} h` : producer.every >= 60 ? `${Math.round(producer.every / 60)} min` : `${producer.every} s`;
-  return `script every ${every}${producer.when === "watched" ? " while on screen" : ""}`;
 }
