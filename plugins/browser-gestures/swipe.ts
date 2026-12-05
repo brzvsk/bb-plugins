@@ -1,6 +1,6 @@
 /**
- * Two-finger trackpad swipe right → back, left → forward, ported from browser-gestures for
- * the app shell: a dark arrow slides in from the edge of `area` the swipe comes from (left for
+ * Two-finger trackpad swipe right → back, left → forward in the BB window itself (page-script.ts
+ * does the same inside browser tabs): a dark arrow slides in from the edge of `area` the swipe comes from (left for
  * back, right for forward); lifting with the arrow fully out calls `onBack` / `onForward`,
  * pulling back cancels. Wheel events are the
  * only signal (a page cannot see fingers lift): the first event of a touch is

@@ -30,7 +30,8 @@
     "dist/app.meta.json",
     "dist/server.js",
     "dist/server.meta.json",
-    "skills/"
+    "skills/",
+    "PLUGIN_OVERVIEW.md"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -48,5 +49,16 @@
     "react-dom": "^19.2.0",
     "typescript": "5.9.3",
     "vitest": "^4.1.1"
+  },
+  "keywords": [
+    "bb-plugin",
+    "side-chat",
+    "slash-command",
+    "composer",
+    "side-panel",
+    "questions"
+  ],
+  "bbMarketplace": {
+    "category": "thread-management"
   }
 }

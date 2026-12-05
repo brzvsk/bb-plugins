@@ -44,12 +44,12 @@
       "source": "./plugins/model-visibility"
     },
     {
-      "name": "sidebar-focus",
-      "source": "./plugins/sidebar-focus"
-    },
-    {
       "name": "project-widgets",
       "source": "./plugins/project-widgets"
+    },
+    {
+      "name": "side-slash",
+      "source": "./plugins/side-slash"
     }
   ]
 }

@@ -23,3 +23,10 @@ Recorded 506 real trackpad wheel events from the BB desktop browser (`fixtures/t
 Now: a gesture starts only on a cancelable (touch-begin) event, so leftover momentum on a freshly loaded page cannot start one; release = new touch, 220ms of silence, or 5 smooth `deltaY === 0` steps of at least 6px. The recorded session replays as a test: every touch past 160px navigates exactly once and both 1.2–1.4s holds wait for lift. Cooldown plumbing removed; injection poll 250ms.
 
 Second session (user: "much more stable"): a finger that comes to a complete stop sends no wheel events, which is indistinguishable in the page from a lift without momentum. Quiet release now waits 600ms when the arrow is full (220ms otherwise). The second recording is appended to the fixture; segments that begin without a touch-begin event (momentum carried across navigation) must not navigate.
+
+# 0.2.0, 2026-12-05: Swipe Back merged in
+
+- The window-history swipe from the Swipe Back plugin (0.2.3, with that day's fix: a fixed 350 ms settle after a navigation instead of one stretched by every skipped event) now lives here as `swipe.ts` / `back.ts`, mounted as an app overlay. The browser-tab script is unchanged.
+- Two boolean settings, `app` and `browser`, both on by default.
+- `npm run typecheck` clean; `npm test`: 9 node tests (browser script, recorded traces) and 17 Vitest tests (window swipe, Go back / Go forward buttons) pass. Built and installed from the checkout as 0.2.0, running; Swipe Back uninstalled.
+- Physical trackpad check of the merged build is still pending.

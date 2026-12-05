@@ -1,16 +1,16 @@
 {
   "name": "bb-plugin-browser-gestures",
-  "version": "0.1.1",
-  "description": "Two-finger trackpad swipes go back and forward in the BB desktop browser.",
+  "version": "0.2.0",
+  "description": "Two-finger trackpad swipes go back and forward: in the BB window's history and in the BB desktop browser.",
   "license": "MIT",
   "type": "module",
   "engines": {
-    "bb": ">=0.46.1",
-    "bbPluginSdk": ">=0.6.49 <0.7.0"
+    "bb": ">=0.51.0",
+    "bbPluginSdk": ">=0.6.216 <0.7.0"
   },
   "bb": {
     "name": "Browser Gestures",
-    "description": "Swipe two fingers on the trackpad to go back or forward in the BB desktop browser, with a Chrome-style arrow that commits when you lift your fingers.",
+    "description": "Swipe two fingers on the trackpad to go back or forward, in the BB window and in its browser, with a Chrome-style arrow that commits when you lift your fingers.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
@@ -20,6 +20,8 @@
   },
   "files": [
     "app.tsx",
+    "back.ts",
+    "swipe.ts",
     "page-script.ts",
     "server.ts",
     "assets/",
@@ -35,11 +37,29 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "bb plugin build .",
-    "test": "node --test gesture.test.mjs"
+    "test": "node --test gesture.test.mjs && vitest run --exclude gesture.test.mjs"
   },
   "devDependencies": {
-    "@get-bb/plugin-sdk": "0.6.49",
+    "@get-bb/plugin-sdk": "0.6.216",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.0",
+    "jsdom": "^29.0.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "typescript": "5.9.3",
-    "@types/react": "19.2.2"
+    "vitest": "^4.1.1"
+  },
+  "keywords": [
+    "bb-plugin",
+    "gestures",
+    "trackpad",
+    "swipe",
+    "navigation",
+    "history",
+    "macos"
+  ],
+  "bbMarketplace": {
+    "category": "utilities"
   }
 }
