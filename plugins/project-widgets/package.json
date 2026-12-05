@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-project-widgets",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Live project widgets beside your threads: status, lists, metrics, notes and custom views that scripts and agents keep current.",
   "keywords": [
     "bb-plugin",
@@ -10,7 +10,10 @@
     "monitoring",
     "project-context",
     "scripts",
-    "agents"
+    "agents",
+    "charts",
+    "kanban",
+    "ci"
   ],
   "license": "MIT",
   "type": "module",
@@ -50,6 +53,7 @@
     "app.tsx",
     "card.tsx",
     "catalog.ts",
+    "compose.ts",
     "contract.ts",
     "custom.tsx",
     "dist/app.css",

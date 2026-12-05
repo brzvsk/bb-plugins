@@ -1,1 +1,269 @@
-/* content kinds */
+/* Content kinds: timeline, table, image, checklist, launcher. Tone colours as app.css has them. */
+
+/* timeline: a dot per event on a vertical line; the line runs from one dot to the next. */
+.pw-tl {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pw-tl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  column-gap: 6px;
+  /* Always padded as an action row is, so the line sits under the dots in both. */
+  margin-inline: -4px;
+  padding: 0 4px 7px;
+  border-radius: 4px;
+}
+.pw-tl-item:last-child {
+  padding-bottom: 0;
+}
+.pw-tl-item::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 13px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--border);
+}
+.pw-tl-item:last-child::before,
+.pw-tl-item:has(+ .pw-separator)::before {
+  display: none;
+}
+.pw-tl-item .pw-dot {
+  align-self: start;
+  margin-top: 5px;
+}
+.pw-tl-item .pw-act-arrow {
+  align-self: center;
+}
+.pw-tl-item .pw-detail {
+  grid-column: 2 / -1;
+}
+
+/* table: a header row, numbers right and tabular, hairlines between rows. */
+.pw-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-variant-numeric: tabular-nums;
+}
+.pw-table th {
+  padding: 0 0 3px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-table td {
+  padding: 3px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-table th + th,
+.pw-table td + td {
+  padding-left: 8px;
+}
+/* The first column takes what is left and cuts with an ellipsis; the others keep their full value. */
+.pw-table th:first-child,
+.pw-table td:first-child {
+  width: 100%;
+  max-width: 0;
+}
+.pw-table th + th,
+.pw-table td + td {
+  text-overflow: clip;
+}
+.pw-table tr + tr td {
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+.pw-table [data-pw-align="left"] {
+  text-align: left;
+}
+.pw-table [data-pw-align="right"] {
+  text-align: right;
+}
+.pw-table td[data-pw-mono] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+.pw-table td[data-pw-tone="neutral"] { color: var(--muted-foreground); }
+.pw-table td[data-pw-tone="good"] { color: #30a46c; }
+.pw-table td[data-pw-tone="warn"] { color: #d9822b; }
+.pw-table td[data-pw-tone="bad"] { color: #e5484d; }
+.pw-table td[data-pw-tone="info"] { color: #3b82f6; }
+/* A row with an action: no negative margin on a table row; the arrow floats over the last cell. */
+.pw-table tr[data-pw-act] {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+.pw-table tr[data-pw-act] td:last-child {
+  position: relative;
+}
+.pw-table tr[data-pw-act] .pw-act-arrow {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  margin: -6px 0 0;
+  background: var(--popover);
+  box-shadow: -4px 0 4px var(--popover);
+}
+
+/* image: kept at its aspect, at most a tall screenshot's height, with a corner badge and a caption. */
+.pw-img-fig {
+  margin: 2px 0 0;
+}
+.pw-img {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--state-hover);
+}
+.pw-img a {
+  display: block;
+}
+.pw-img img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+}
+.pw-img-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 10.5px;
+  line-height: 16px;
+  pointer-events: none;
+}
+.pw-img-caption {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* checklist: the count with a thin bar, then the items; done ones struck through and greyed. */
+.pw-ck-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pw-ck-bar {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted-foreground) 18%, transparent);
+}
+.pw-ck-bar i {
+  display: block;
+  height: 100%;
+  background: #30a46c;
+}
+.pw-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.pw-box {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  border-radius: 3px;
+}
+.pw-box svg {
+  display: none;
+  width: 9px;
+  height: 9px;
+  color: #fff;
+}
+.pw-check[data-pw-done] .pw-box {
+  border-color: #30a46c;
+  background: #30a46c;
+}
+.pw-check[data-pw-done] .pw-box svg {
+  display: block;
+}
+.pw-check[data-pw-done] .pw-label {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+.pw-check .pw-value {
+  font-size: 11px;
+}
+.pw-check .pw-value[data-pw-tone="good"] { color: #30a46c; }
+.pw-check .pw-value[data-pw-tone="info"] { color: #3b82f6; }
+.pw-ck-owner {
+  opacity: 0.8;
+}
+
+/* launcher: three buttons per row, an icon over a label. */
+.pw-launch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 2px;
+}
+.pw-launch button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.pw-launch button:hover:not(:disabled),
+.pw-launch button:focus-visible {
+  background: var(--state-hover);
+  outline: none;
+}
+.pw-launch button:disabled {
+  cursor: default;
+}
+.pw-launch button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-launch svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
+}
+.pw-launch button[data-pw-tone="good"] svg { color: #30a46c; }
+.pw-launch button[data-pw-tone="warn"] svg { color: #d9822b; }
+.pw-launch button[data-pw-tone="bad"] svg { color: #e5484d; }
+.pw-launch button[data-pw-tone="info"] svg { color: #3b82f6; }

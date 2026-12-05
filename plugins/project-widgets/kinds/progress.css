@@ -1,1 +1,263 @@
-/* progress kinds */
+/* Progress kinds: progress, quota, countdown, steps, calendar. */
+
+.pw-bars,
+.pw-countdown,
+.pw-steps,
+.pw-cal {
+  --pw-track: color-mix(in srgb, var(--muted-foreground) 18%, transparent);
+  --pw-neutral-fill: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+}
+
+/* progress, quota: a row line with a thin bar under it, and an optional small line under the bar. */
+.pw-bar-item + .pw-bar-item {
+  margin-top: 8px;
+}
+.pw-bar-item .pw-row {
+  min-height: 18px;
+}
+.pw-bar {
+  position: relative;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--pw-track);
+}
+.pw-bar > i {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  border-radius: 2px;
+  background: var(--pw-neutral-fill);
+}
+.pw-bar > i[data-pw-tone="good"] { background: #30a46c; }
+.pw-bar > i[data-pw-tone="warn"] { background: #f5a524; }
+.pw-bar > i[data-pw-tone="bad"] { background: #e5484d; }
+.pw-bar > i[data-pw-tone="info"] { background: #3b82f6; }
+.pw-bar .pw-mark {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 8px;
+  background: var(--muted-foreground);
+  opacity: 0.7;
+}
+.pw-bar-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+}
+.pw-bar-sub span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-bar-sub span:last-child {
+  flex-shrink: 0;
+}
+
+/* countdown: three boxes, the target with how much of the span is gone, then other times relative to now. */
+.pw-count {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.pw-count div {
+  flex: 1;
+  padding: 6px 0 5px;
+  border-radius: 4px;
+  background: var(--state-hover);
+  text-align: center;
+}
+.pw-count b {
+  display: block;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.pw-count span {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.pw-countdown[data-pw-past] .pw-count b {
+  color: var(--muted-foreground);
+}
+.pw-countdown[data-pw-past="bad"] .pw-count b {
+  color: #e5484d;
+}
+.pw-count-target {
+  color: var(--muted-foreground);
+}
+.pw-count-span {
+  margin-bottom: 6px;
+}
+
+/* steps: nodes on a line; the line into a reached stage is green. */
+.pw-steps {
+  display: flex;
+  margin: 6px 0;
+}
+.pw-step {
+  position: relative;
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.pw-step[data-pw-act] {
+  margin-inline: 0;
+  padding: 2px 0;
+}
+.pw-step::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--pw-track);
+}
+.pw-step[data-pw-act]::before {
+  top: 10px;
+}
+.pw-step:first-child::before {
+  display: none;
+}
+.pw-step[data-pw-status="done"]::before,
+.pw-step[data-pw-status="current"]::before,
+.pw-step[data-pw-status="blocked"]::before {
+  background: #30a46c;
+}
+.pw-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--pw-track);
+  border-radius: 50%;
+  background: var(--popover);
+  color: #fff;
+}
+.pw-node svg {
+  width: 10px;
+  height: 10px;
+}
+.pw-step[data-pw-status="done"] .pw-node {
+  border-color: #30a46c;
+  background: #30a46c;
+}
+.pw-step[data-pw-status="current"] .pw-node {
+  border-color: #3b82f6;
+}
+.pw-step[data-pw-status="current"] .pw-node::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b82f6;
+}
+.pw-step[data-pw-status="blocked"] .pw-node {
+  border-color: #e5484d;
+  background: #e5484d;
+}
+.pw-step > span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-step[data-pw-status="current"] > span {
+  color: var(--foreground);
+}
+.pw-step[data-pw-status="blocked"] > span {
+  color: #e5484d;
+}
+.pw-step-note {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, #3b82f6 10%, transparent);
+  color: var(--foreground);
+}
+.pw-step-note b {
+  font-weight: 500;
+  color: #3b82f6;
+}
+.pw-step-note[data-pw-tone="bad"] {
+  background: color-mix(in srgb, #e5484d 10%, transparent);
+}
+.pw-step-note[data-pw-tone="bad"] b {
+  color: #e5484d;
+}
+.pw-step-note[data-pw-act] {
+  margin-inline: 0;
+  padding-inline: 8px;
+}
+.pw-step-note[data-pw-act]:hover {
+  background: color-mix(in srgb, #e5484d 16%, transparent);
+}
+.pw-step-note[data-pw-act]:not([data-pw-tone="bad"]):hover {
+  background: color-mix(in srgb, #3b82f6 16%, transparent);
+}
+
+/* calendar: a Monday-first month grid, today inverted, a dot under marked days; upcoming events under it. */
+.pw-cal {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 1px 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pw-cal-h {
+  padding-bottom: 2px;
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+}
+.pw-cal-d {
+  position: relative;
+  height: 26px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  line-height: 22px;
+}
+.pw-cal-d[data-pw-day="out"] {
+  color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+}
+.pw-cal-d[data-pw-day="past"] {
+  color: var(--muted-foreground);
+}
+.pw-cal-d[data-pw-day="today"] {
+  background: var(--foreground);
+  color: var(--popover);
+  font-weight: 600;
+}
+.pw-cal-d i {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--pw-neutral-fill);
+}
+.pw-cal-d i[data-pw-tone="good"] { background: #30a46c; }
+.pw-cal-d i[data-pw-tone="warn"] { background: #f5a524; }
+.pw-cal-d i[data-pw-tone="bad"] { background: #e5484d; }
+.pw-cal-d i[data-pw-tone="info"] { background: #3b82f6; }
+.pw-cal-d[data-pw-day="today"] i {
+  background: var(--popover);
+}
+.pw-cal-ev {
+  margin-top: 6px;
+}

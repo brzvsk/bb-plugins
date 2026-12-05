@@ -1,1 +1,244 @@
-/* incidents kinds */
+/* incidents kinds: health, pipeline, findings, board, logs. Tone colours as app.css has them. */
+.pw-health,
+.pw-pipeline,
+.pw-findings,
+.pw-board,
+.pw-logs {
+  --pw-good: #30a46c;
+  --pw-warn: #f5a524;
+  --pw-warn-text: #d9822b;
+  --pw-bad: #e5484d;
+  --pw-info: #3b82f6;
+  --pw-track: color-mix(in srgb, var(--muted-foreground) 18%, transparent);
+  --pw-faint: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+  --pw-hairline: color-mix(in srgb, var(--border) 55%, transparent);
+  --pw-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* A pill: health state, severity count. */
+.pw-health .pw-pill,
+.pw-findings .pw-pill {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 17px;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background: var(--state-hover);
+}
+:is(.pw-health, .pw-findings) .pw-pill[data-pw-tone="good"] { color: var(--pw-good); background: color-mix(in srgb, var(--pw-good) 14%, transparent); }
+:is(.pw-health, .pw-findings) .pw-pill[data-pw-tone="warn"],
+:is(.pw-health, .pw-findings) .pw-pill[data-pw-sev="high"] { color: var(--pw-warn-text); background: color-mix(in srgb, var(--pw-warn) 16%, transparent); }
+:is(.pw-health, .pw-findings) .pw-pill[data-pw-tone="bad"],
+:is(.pw-health, .pw-findings) .pw-pill[data-pw-sev="critical"] { color: var(--pw-bad); background: color-mix(in srgb, var(--pw-bad) 14%, transparent); }
+:is(.pw-health, .pw-findings) .pw-pill[data-pw-tone="info"],
+:is(.pw-health, .pw-findings) .pw-pill[data-pw-sev="info"] { color: var(--pw-info); background: color-mix(in srgb, var(--pw-info) 14%, transparent); }
+
+/* health: dot, name, state pill; owner · due · note under it. */
+.pw-health-row {
+  padding: 3px 0;
+}
+.pw-health-row + .pw-health-row {
+  border-top: 1px solid var(--pw-hairline);
+}
+.pw-health-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+}
+.pw-health .pw-detail {
+  padding-left: 15px;
+  font-size: 11.5px;
+}
+
+/* pipeline: what runs, then a job per row with an icon, a thin duration bar and the time. */
+.pw-pipe-sum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  margin-bottom: 2px;
+}
+.pw-pipe-sum .pw-label {
+  color: var(--muted-foreground);
+}
+.pw-job {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.pw-job-ico {
+  flex-shrink: 0;
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.pw-job-spin {
+  animation: pw-spin 0.9s linear infinite;
+  transform-origin: 50% 50%;
+}
+.pw-job-bar {
+  flex-shrink: 0;
+  width: 52px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--pw-track);
+}
+.pw-job-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--pw-faint);
+}
+.pw-job-bar i[data-pw-tone="good"] { background: var(--pw-good); }
+.pw-job-bar i[data-pw-tone="bad"] { background: var(--pw-bad); }
+.pw-job-bar i[data-pw-tone="info"] { background: var(--pw-info); }
+.pw-job .pw-time {
+  width: 44px;
+  text-align: right;
+}
+.pw-job[data-pw-status="failed"] .pw-label,
+.pw-job[data-pw-status="failed"] .pw-time {
+  color: var(--pw-bad);
+}
+.pw-job[data-pw-status="queued"] .pw-label,
+.pw-job[data-pw-status="skipped"] .pw-label {
+  color: var(--muted-foreground);
+}
+
+/* findings: counts per severity, then a badge and a title per finding, its location under it. */
+.pw-sev-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.pw-find {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 4px 0;
+}
+.pw-find + .pw-find {
+  border-top: 1px solid var(--pw-hairline);
+}
+.pw-find-body {
+  min-width: 0;
+}
+.pw-sev {
+  align-self: start;
+  margin-top: 1px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.03em;
+  text-align: center;
+  color: var(--muted-foreground);
+  background: var(--state-hover);
+}
+.pw-sev[data-pw-sev="critical"] { color: var(--pw-bad); background: color-mix(in srgb, var(--pw-bad) 16%, transparent); }
+.pw-sev[data-pw-sev="high"] { color: var(--pw-warn-text); background: color-mix(in srgb, var(--pw-warn) 18%, transparent); }
+.pw-sev[data-pw-sev="low"] { color: var(--pw-faint); }
+.pw-sev[data-pw-sev="info"] { color: var(--pw-info); background: color-mix(in srgb, var(--pw-info) 14%, transparent); }
+.pw-find .pw-detail {
+  font: 10.5px/1.5 var(--pw-mono);
+}
+
+/* board: a tile per column with its count; a column over its WIP limit gets a top rule in its tone. */
+.pw-board-cols {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+.pw-board-col {
+  min-width: 0;
+  padding: 6px 4px 7px;
+  border-radius: 4px;
+  background: var(--state-hover);
+}
+.pw-board-col[data-pw-act] {
+  margin-inline: 0;
+  padding-inline: 4px;
+}
+.pw-board-col[data-pw-act]:hover,
+.pw-board-col[data-pw-act]:focus-visible {
+  background: color-mix(in srgb, var(--muted-foreground) 18%, transparent);
+}
+.pw-board-n {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.pw-board-l {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-board-col[data-pw-tone="good"] .pw-board-n { color: var(--pw-good); }
+.pw-board-col[data-pw-tone="info"] .pw-board-n { color: var(--pw-info); }
+.pw-board-col[data-pw-tone="warn"] .pw-board-n { color: var(--pw-warn-text); }
+.pw-board-col[data-pw-tone="bad"] .pw-board-n { color: var(--pw-bad); }
+.pw-board-col[data-pw-over][data-pw-tone="warn"] { box-shadow: inset 0 2px 0 var(--pw-warn); }
+.pw-board-col[data-pw-over][data-pw-tone="bad"] { box-shadow: inset 0 2px 0 var(--pw-bad); }
+.pw-board-foot {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted-foreground);
+}
+.pw-board-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* logs: a monospace tail, newest at the bottom; warnings coloured, errors on a red wash. */
+.pw-logs {
+  max-height: 200px;
+  margin: 2px -4px 0;
+  padding: 6px 4px;
+  overflow-y: auto;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--background) 70%, transparent);
+  font: 10.5px/1.6 var(--pw-mono);
+  scrollbar-width: thin;
+}
+.pw-log {
+  display: flex;
+  gap: 6px;
+  padding: 0 4px;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+.pw-log-time {
+  flex-shrink: 0;
+  color: var(--pw-faint);
+  font-variant-numeric: tabular-nums;
+}
+.pw-log-level {
+  flex-shrink: 0;
+  width: 34px;
+  color: var(--muted-foreground);
+}
+.pw-log-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pw-log[data-pw-level="debug"] .pw-log-level,
+.pw-log[data-pw-level="debug"] .pw-log-text { color: var(--pw-faint); }
+.pw-log[data-pw-level="warn"] .pw-log-level { color: var(--pw-warn-text); }
+.pw-log[data-pw-level="error"] { background: color-mix(in srgb, var(--pw-bad) 13%, transparent); }
+.pw-log[data-pw-level="error"] .pw-log-level,
+.pw-log[data-pw-level="error"] .pw-log-text { color: var(--pw-bad); }

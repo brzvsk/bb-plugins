@@ -2,6 +2,7 @@ import { SAMPLES as CONTENT } from "./kinds/content.samples";
 import { SAMPLES as INCIDENTS } from "./kinds/incidents.samples";
 import { SAMPLES as NUMBERS } from "./kinds/numbers.samples";
 import { SAMPLES as PROGRESS } from "./kinds/progress.samples";
+import { compose } from "./compose";
 import type { WidgetDoc, WidgetView } from "./widget";
 
 /** One kind in the components gallery: what it is for, and a sample document using its features. */
@@ -11,9 +12,6 @@ export type Sample = { kind: WidgetDoc["kind"]; what: string; doc: WidgetDoc };
  * The built-in kinds as the components gallery shows them: each with what it is for and a sample
  * document that uses its features (groups, separators, actions, quiet details).
  */
-export const compose = (prompt: string) => ({
-  steps: [{ call: "composer.insert", args: [`${prompt}\n\n{{source}}`, { at: "end", block: true }] }, { call: "composer.focus" }],
-});
 
 const BASIC: Sample[] = [
   {

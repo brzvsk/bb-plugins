@@ -466,8 +466,36 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   gap: 12px;
   align-items: start;
 }
+/* The gallery: each group's kinds side by side, the plate over its caption. */
+.pw-set-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 288px);
+  gap: 18px 16px;
+  align-items: start;
+}
 .pw-set-item-catalog {
-  grid-template-columns: 288px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+/* Plates are as wide as on the card, whatever their content. */
+.pw-set-item-catalog .pw-set-plate,
+.pw-set-item .pw-set-plate {
+  width: 288px;
+  min-width: 0;
+}
+.pw-set-plate > .pw-widget {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.pw-set-item-catalog .pw-set-about {
+  padding-top: 0;
+}
+.pw-set-item-catalog .pw-set-details pre {
+  max-height: 240px;
+  overflow: auto;
 }
 /* The plate looks exactly as on the card. */
 .pw-set-plate {

@@ -32,16 +32,48 @@ Each project's New thread screen has a card of widgets at its upper right, pinne
  ]}}
 ```
 
-Kinds and their `data`:
+Kinds and their `data`, in the groups the components gallery shows them:
+
+**Status and health**
 - `status`: `{items: [{label, value?, detail?, tone?, action?, items?}]}`. A row with `items` is a group that opens on click; groups do not nest.
-- `list`: `{items: [{title, detail?, quietDetail?, time?, tone?, url?, action?}]}`. `quietDetail: true` greys the second line.
-- `kv`: `{items: [{label, value, action?}]}`.
+- `health`: `{items: [{label, state, owner?, due?, note?, action?}]}`. A portfolio: `state` is on-track, at-risk, off-track or done, drawn as a tone dot and a pill; owner, due and note make the second line.
+- `pipeline`: `{branch?, commit?, message?, status?, jobs: [{label, status, duration?, detail?, action?}]}`. One CI run: `status` is passed, failed, running, queued or skipped; `duration` is seconds (so far, for a running job) and draws a thin bar against the longest job; the run's status defaults to one derived from its jobs. Put the action on the failed job.
+- `findings`: `{items: [{severity, title, location?, count?, note?, action?}], totals?}`. Alerts, errors, vulnerabilities: `severity` is critical, high, medium, low or info; pills count each severity over the rows, or `totals: {critical?, high?, …}` when the rows are only the top of a longer list; `count` shows as "3×", `note` takes its place otherwise ("in 19 d"). Rows keep your order: put the worst first.
+- `board`: `{columns: [{label, count, limit?, tone?, action?}], note?, aside?}`. A kanban at a glance, up to 6 columns: one over its WIP `limit` turns warn and, without a `note`, the footer names it; `aside` is the footer's right side ("6 days left").
+
+**Numbers and trends**
 - `metrics`: `{items: [{label, value, note?, tone?, action?}]}`, two per row.
+- `trend`: `{value, series: [n, …], delta?, tone?, vs?, previous?: [n, …], start?, end?, action?}`. One metric with its direction: `value` and `delta` are text as they should read ("1,284", "▲ 12.4%"), `tone` colours the delta and the sparkline, `previous` draws last period dashed behind it, `start`/`end` label the line's ends.
+- `gauge`: `{value, min?, max?, unit?, label?, warn?, bad?, better?, tone?, action?}`. One number on a dial (default 0–100) whose colour comes from the thresholds, marked on the arc; high counts as worse unless `warn > bad` or `better: "high"` (budgets, free space); `tone` overrides.
+- `chart`: `{series: [{name, values: [n, …], tone?}], type?, labels?, stacked?, reference?: {value, label?}, unit?}`. A small bar (default), `line` or `area` chart of up to 5 series; `labels` (one per point) feed the tooltips and the axis ends, `stacked` stacks bars, `reference` draws a dashed line such as an average and puts its label in the legend.
+- `segmented`: `{items: [{label, value, display?, tone?, action?}], total?}`. Shares of one whole as a stacked bar plus a row per part with its value (`display` if the number should read otherwise) and percent; with `total` above the sum, the rest of the bar stays empty.
+- `heatmap`: `{days: {"YYYY-MM-DD": n} | [{date, count}], end?, weeks?, unit?, tone?}`. Activity per day as weeks Monday to Sunday up to `end` (default today), 1–26 weeks (default the data's span, at least 12); the footer shows the total and the current streak, each cell's tooltip its date and count.
+
+**Progress and limits**
+- `progress`: `{items: [{label, done, total?, value?, detail?, eta?, tone?, action?}]}`. Long-running jobs as bars: `done` of `total` (100 when absent, shown as a percent, else "41 / 60"); `value` replaces that text ("stalled · 1.2 / 3 GB"); `detail` and `eta` form a small line under the bar. Tone defaults to info, good once complete; set warn for a stall.
+- `quota`: `{items: [{label, used, limit, unit?, value?, warnAt?, badAt?, note?, reset?, tone?, action?}]}`. Used of a limit with a mark at `warnAt` percent (80); the tone is good below it, warn from it, bad from `badAt` (90) unless given. A currency `unit` ("$") goes before the number. The line under the bar (percent, `note`, `reset`) shows when there is a note or reset or the mark is passed.
+- `steps`: `{items: [{label, status?, note?, action?}]}`. Up to 8 stages left to right; `status` is done, current, blocked or pending (default). The first blocked stage's `note` (else the current one's) shows under them, red or blue.
+- `countdown`: `{target, label?, start?, span?, past?, items?: [{label, at, tone?, action?}]}`. Days/hours/min to an ISO date-time (hours/min/sec in the last day), ticking live; `start` adds a bar of how much of the span is gone ("sprint 62% gone"); `items` are other times read relative to now ("in 41 min"). A passed target reads "passed … ago", or "overdue by …" in red with `past: "overdue"`. Times without an offset are the viewer's local time.
+
+**Time and events**
+- `list`: `{items: [{title, detail?, quietDetail?, time?, tone?, url?, action?}]}`. `quietDetail: true` greys the second line.
+- `timeline`: `{items: [{title, time?, detail?, tone?, action?}]}`. What happened recently, newest first: a toned dot per event on a vertical line, the detail as a quiet second line; separators split days.
+- `calendar`: `{month?, upcoming?, events: [{date, title, time?, tone?, action?}]}`. A Monday-first month grid (`yyyy-mm`, the viewer's current month when absent) with today highlighted and a dot on each event day in its loudest tone; the next `upcoming` (3) events from today are listed under it as rows. `date` is `yyyy-mm-dd`.
+- `logs`: `{lines: [{time?, level?, text}]}`. The tail of a log, oldest first, up to 200 lines: `level` is debug, info, warn or error (errors on a red wash); long lines are cut with the full line on hover, and the box stays scrolled to the newest line. An "Explain errors" button is a widget `actions` entry.
+
+**Facts and content**
+- `kv`: `{items: [{label, value, action?}]}`.
+- `table`: `{columns: [{label, align?, mono?}], rows: [{cells: [value | {value, tone?}], action?}]}`. A few rows by up to 6 columns under a header row; the first column aligns left and the rest right unless `align` says otherwise, `tone: "neutral"` greys a cell, and a row's action sees the first cell as `{{row.label}}`, the others as `{{row.value}}` ("p95 1.24 s · rps 18") and all as `{{row.cells}}`.
 - `markdown`: `{text}`, up to 8000 characters.
+- `image`: `{src, alt?, caption?, badge?, url?}`. One screenshot or preview at its own aspect (at most 360 px tall); `src` is an `https:` URL or a `data:image/…` URL (png, jpeg, gif, webp, avif, svg+xml, up to 400 KB), `badge` sits in the corner ("1280 × 800"), `url` opens on click.
+
+**Actions**
+- `launcher`: `{items: [{label, icon?, tone?, action}]}`. Up to 12 buttons, three per row, each with a BB icon name ("Cloud", "Beaker", "FileText", "GitBranch"; unknown names show a generic glyph) tinted by `tone`, for the project's usual moves; every button needs an action.
+- `checklist`: `{items: [{label, done?, note?, tone?, owner?, action?}]}`. Items to tick under a "4 / 7" count; `note` is a short toned state ("overdue"), `owner` a name. The document is the truth: a click runs the item's action (ask an agent, run a script that ticks it and pushes the widget again) and never toggles the box itself.
+
 - `custom`: `{renderer, value}`: drawn by a registered HTML renderer (below); `value` is any JSON.
 
-Rules:
-- In `status`, `list`, `kv` and `metrics`, an item may be `{separator: true, label?}`.
+- In `status`, `list`, `kv`, `metrics`, `timeline`, `checklist`, `health`, `findings`, `progress` and `quota`, an item may be `{separator: true, label?}`.
 - `tone` is neutral, good, warn, bad or info.
 - Up to 50 items.
 - Put actions on rows that need someone to act, not on healthy ones. Fold the healthy rest into a group, freshest first.

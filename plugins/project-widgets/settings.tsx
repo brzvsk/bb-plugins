@@ -166,14 +166,17 @@ function CatalogTab({ renderers }: { renderers: (Renderer & { usedBy: string[] }
       {BUILT_IN.map(group => (
         <section key={group.title}>
           <h4 className="pw-set-heading">{group.title}</h4>
-          {group.samples.map(entry => (
-            <CatalogItem key={entry.kind} name={entry.kind} what={entry.what} view={sampleView(entry.kind, entry.doc, now)} now={now} source={JSON.stringify(entry.doc, null, 2)} />
-          ))}
+          <div className="pw-set-grid">
+            {group.samples.map(entry => (
+              <CatalogItem key={entry.kind} name={entry.kind} what={entry.what} view={sampleView(entry.kind, entry.doc, now)} now={now} source={JSON.stringify(entry.doc, null, 2)} />
+            ))}
+          </div>
         </section>
       ))}
       <h4 className="pw-set-heading">Custom</h4>
       {renderers.length ? (
-        renderers.map(r => {
+        <div className="pw-set-grid">
+        {renderers.map(r => {
           const doc: WidgetDoc = { kind: "custom", title: r.name, data: { renderer: r.name, value: r.sample ?? null } };
           return (
             <CatalogItem
@@ -185,7 +188,8 @@ function CatalogTab({ renderers }: { renderers: (Renderer & { usedBy: string[] }
               source={r.html}
             />
           );
-        })
+        })}
+        </div>
       ) : (
         <div className="pw-set-empty">None yet. An agent registers one with `bb widgets renderer set`.</div>
       )}

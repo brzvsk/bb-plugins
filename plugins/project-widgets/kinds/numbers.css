@@ -1,1 +1,258 @@
-/* numbers kinds */
+/* Numbers kinds: trend, gauge, chart, segmented, heatmap. Marks take their colour as `currentColor` from `.pw-ink`. */
+
+.pw-trend,
+.pw-gauge,
+.pw-chart,
+.pw-segmented,
+.pw-heatmap {
+  --pw-track: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --pw-faint: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  position: relative;
+}
+
+/* Tones as app.css draws them; untoned series and parts take the categorical palette by position. */
+.pw-ink { color: color-mix(in srgb, var(--muted-foreground) 60%, transparent); }
+.pw-ink[data-pw-tone="good"] { color: #30a46c; }
+.pw-ink[data-pw-tone="warn"] { color: #f5a524; }
+.pw-ink[data-pw-tone="bad"] { color: #e5484d; }
+.pw-ink[data-pw-tone="info"] { color: #3b82f6; }
+.pw-ink[data-pw-c="0"] { color: #3b82f6; }
+.pw-ink[data-pw-c="1"] { color: #8e4ec6; }
+.pw-ink[data-pw-c="2"] { color: #12a594; }
+.pw-ink[data-pw-c="3"] { color: #f76b15; }
+.pw-ink[data-pw-c="4"] { color: #d6409f; }
+.pw-dot.pw-ink { background: currentColor; }
+
+/* A whole body with an action: the arrow sits in its corner. */
+.pw-trend > .pw-act-arrow,
+.pw-gauge > .pw-act-arrow {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.pw-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  color: var(--pw-faint);
+  font-size: 11px;
+}
+
+/* trend */
+.pw-trend-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.pw-trend-value {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.pw-delta {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.pw-delta[data-pw-tone="good"] { color: #30a46c; }
+.pw-delta[data-pw-tone="warn"] { color: #d9822b; }
+.pw-delta[data-pw-tone="bad"] { color: #e5484d; }
+.pw-delta[data-pw-tone="info"] { color: #3b82f6; }
+.pw-trend-vs {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-spark {
+  display: block;
+  margin-top: 6px;
+  overflow: visible;
+}
+.pw-spark-prev {
+  stroke: var(--muted-foreground);
+  stroke-opacity: 0.55;
+}
+
+/* gauge */
+.pw-gauge {
+  display: grid;
+  justify-items: center;
+  margin-top: 2px;
+}
+.pw-gauge svg {
+  display: block;
+}
+.pw-track-stroke {
+  stroke: var(--pw-track);
+}
+.pw-gauge-value {
+  margin-top: -38px;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.pw-gauge-value[data-pw-tone="warn"] { color: #d9822b; }
+.pw-gauge-value[data-pw-tone="neutral"] { color: var(--foreground); }
+.pw-gauge-label {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-gauge-scale {
+  width: 172px;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  color: var(--pw-faint);
+  font-size: 11px;
+}
+
+/* chart */
+.pw-chart svg {
+  display: block;
+  margin-top: 2px;
+  overflow: visible;
+}
+.pw-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.pw-chart-max {
+  fill: var(--muted-foreground);
+  font-size: 10px;
+}
+.pw-chart-ref {
+  stroke: var(--foreground);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+}
+.pw-chart-hit {
+  fill: transparent;
+}
+.pw-chart-hit:hover {
+  fill: var(--state-hover);
+}
+.pw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  color: var(--muted-foreground);
+}
+.pw-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pw-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.pw-legend-ref {
+  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+
+/* segmented */
+.pw-seg {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 4px 0 8px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.pw-seg > i {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  flex-basis: 0;
+  background: currentColor;
+}
+.pw-seg > .pw-seg-rest {
+  background: var(--pw-track);
+}
+.pw-pct {
+  flex-shrink: 0;
+  width: 40px;
+  color: var(--pw-faint);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* heatmap */
+.pw-heatmap { --pw-heat: #30a46c; }
+.pw-heatmap[data-pw-tone="warn"] { --pw-heat: #f5a524; }
+.pw-heatmap[data-pw-tone="bad"] { --pw-heat: #e5484d; }
+.pw-heatmap[data-pw-tone="info"] { --pw-heat: #3b82f6; }
+.pw-heatmap[data-pw-tone="neutral"] { --pw-heat: var(--muted-foreground); }
+.pw-heat {
+  display: grid;
+  gap: 3px;
+  margin-top: 2px;
+}
+.pw-heat[data-pw-dense] {
+  gap: 2px;
+}
+.pw-heat-day {
+  color: var(--pw-faint);
+  font-size: 10px;
+  line-height: 1;
+  align-self: center;
+}
+.pw-heat-cell {
+  aspect-ratio: 1;
+  max-height: 15px;
+  border-radius: 3px;
+  background: var(--pw-track);
+}
+.pw-heat[data-pw-dense] .pw-heat-cell {
+  border-radius: 2px;
+}
+.pw-heat-cell[data-l="1"] { background: color-mix(in srgb, var(--pw-heat) 30%, var(--pw-track)); }
+.pw-heat-cell[data-l="2"] { background: color-mix(in srgb, var(--pw-heat) 55%, var(--pw-track)); }
+.pw-heat-cell[data-l="3"] { background: color-mix(in srgb, var(--pw-heat) 80%, var(--pw-track)); }
+.pw-heat-cell[data-l="4"] { background: var(--pw-heat); }
+.pw-heat-cell[data-today] {
+  outline: 1px solid var(--foreground);
+  outline-offset: 1px;
+}
+.pw-heat-cell[data-future] {
+  visibility: hidden;
+}
+.pw-heat-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.pw-heat-foot b {
+  color: var(--foreground);
+  font-weight: 400;
+}
+.pw-heat-gap {
+  flex: 1;
+}
+.pw-heat-keys {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+.pw-heat-key {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}

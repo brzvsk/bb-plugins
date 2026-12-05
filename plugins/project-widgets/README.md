@@ -10,15 +10,16 @@ A project without widgets shows neither card nor button. The `placement` setting
 
 ## Model
 
-The plugin knows no data sources. A widget is one JSON document of one kind:
-- `status`: rows with a coloured dot; a row with `items` folds into a group that opens on click;
-- `list`: events, calls, meetings, with time, detail (optionally quiet) and link;
-- `kv`: labels and values;
-- `metrics`: big numbers, two per row;
-- `markdown`: free text;
+The plugin knows no data sources. A widget is one JSON document of one of 25 built-in kinds, or `custom`:
+- status and health: `status` (rows with a coloured dot; a row with `items` folds into a group), `health`, `pipeline`, `findings`, `board`;
+- numbers and trends: `metrics`, `trend`, `gauge`, `chart`, `segmented`, `heatmap`;
+- progress and limits: `progress`, `quota`, `steps`, `countdown`;
+- time and events: `list`, `timeline`, `calendar`, `logs`;
+- facts and content: `kv`, `table`, `markdown`, `image`;
+- actions: `launcher`, `checklist`;
 - `custom`: drawn by an HTML renderer an agent registered.
 
-In the first four kinds an item may also be a separator (`{"separator": true, "label"?: …}`). Each widget is its own plate in the stack. The full format is in the `project-widgets` skill; the schema is in `widget.ts`.
+Kinds made of rows also take separators (`{"separator": true, "label"?: …}`). Each widget is its own plate in the stack. Each kind is in `kinds/<group>.*` (schema, renderer, styles, gallery sample); the full format is in the `project-widgets` skill.
 
 **Order** is the author's. New widgets land at the end; the author drags a widget by its title in the card or by its grip in Settings, and agents use `bb widgets order`. Documents carry no order. The saved order lives in kv per project.
 

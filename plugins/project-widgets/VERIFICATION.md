@@ -221,3 +221,9 @@ Not checked:
 - README: Security section. Producers are not approval-gated: only `bb widgets producer` sets one, which needs shell access anyway; they are shown in Settings instead. This replaces the earlier TODO, which treated approval as a must before publication.
 - `bb plugin publish --check`: no errors. The warnings are the missing release tag, uncommitted changes (before this commit) and the repository topic.
 - vitest 23.
+
+# 1.0.0, 2026-12-05: 20 more built-in kinds, a grouped gallery
+
+- New kinds in `kinds/<group>.{schema.ts,tsx,css,samples.ts,test.ts}` (numbers: trend, gauge, chart, segmented, heatmap; progress: progress, quota, countdown, steps, calendar; incidents: health, pipeline, findings, board, logs; content: timeline, table, image, checklist, launcher), built from the author-approved mockup. Shared schema pieces in `schema-base.ts`, the sample action helper in `compose.ts`.
+- The components gallery shows every kind by group (Status and health, Numbers and trends, Progress and limits, Time and events, Facts and content, Actions, Custom) as a grid of 288 px plates.
+- `tsc --noEmit` clean; vitest 85/85. Built and installed; the gallery rendered in a headless bb with 26 plates and no errors, checked visually (launcher icons use bb's own icon names; table and board labels fit).
