@@ -132,7 +132,7 @@ export function mountSwitcher(options: {
     });
     const footer = document.createElement('div'); footer.className = 'sessions-switcher-footer';
     const arrows = layout === 'vertical' ? '↑↓' : '←→';
-    footer.textContent = hold ? `Release ${hold === 'Meta' ? '⌘' : hold} to open · ${arrows} move · Esc cancel` : `${arrows} move · Enter open · Esc close`;
+    footer.textContent = hold ? `Release ${hold === 'Meta' ? '⌘' : hold} to open · ${arrows} move · ${hold === 'Meta' ? '⌘.' : 'Esc'} cancel` : `${arrows} move · Enter open · Esc close`;
     panel.append(cards, footer); root.replaceChildren(panel); options.setStatusTargets?.(statusTargets); select(0); panel.focus({ preventScroll: true });
   }
   async function open(persistent = false) {
@@ -167,7 +167,9 @@ export function mountSwitcher(options: {
     // BB may invoke its command after a microtask checkpoint.
     activeModifier = heldKey(e);
     if (!root) return;
-    if (e.key === 'Escape') { consume(e); close(); }
+    // macOS never delivers Escape to the page while ⌘ is held, so a held switcher also cancels on
+    // ⌘. (the system's own Cancel shortcut); Escape still cancels without a held modifier.
+    if (e.key === 'Escape' || (hold && e.key === '.')) { consume(e); close(); }
     else if (e.key === 'Enter' && rows.length) { consume(e); commit(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') {
       consume(e); select(e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1);

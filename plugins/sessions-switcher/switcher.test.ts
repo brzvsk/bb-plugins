@@ -139,3 +139,9 @@ it('follows the sidebar provider-icons preference and keeps the last value on fa
  providerIcons.mockResolvedValueOnce(false); await c.open(true); expect(document.querySelector('.sessions-switcher-provider')).toBeNull(); key('keydown', 'Escape');
  providerIcons.mockRejectedValueOnce(new Error('offline')); await c.open(true); expect(document.querySelector('.sessions-switcher-provider')).toBeNull();
 });
+it('⌘. cancels while ⌘ is held: macOS never delivers Escape to the page then', async () => {
+ const c = setup(); key('keydown', '`', { metaKey: true }); await c.open();
+ expect(document.querySelector('.sessions-switcher-footer')?.textContent).toContain('⌘. cancel');
+ key('keydown', '.', { metaKey: true }); key('keyup', 'Meta');
+ expect(c.navigate).not.toHaveBeenCalled(); expect(document.querySelector('.sessions-switcher')).toBeNull();
+});
