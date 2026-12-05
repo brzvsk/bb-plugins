@@ -2,6 +2,7 @@ import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import "./app.css";
 import { ProjectBoard } from "./board";
 import { ThreadProjectCrumb } from "./crumb";
+import { ScheduleSidebar } from "./sidebar";
 import { SnoozeDialog, snoozeAction } from "./snooze";
 
 // Wide New thread layout only; the compact (mobile) home has its own structure.
@@ -19,6 +20,13 @@ export default definePluginApp(app => {
   app.slots.homepageSection({ id: "board", title: "Project home", component: ProjectBoard });
   app.slots.experimental_appOverlay({ id: "thread-crumb", component: ThreadProjectCrumb });
   app.slots.experimental_appOverlay({ id: "snooze", component: SnoozeDialog });
+  // The sidebar's list: the places as tiles and the schedule (picked in Settings → Appearance → Sidebar).
+  app.slots.experimental_threadList({
+    id: "schedule",
+    title: "Project Home",
+    description: "Projects as tiles on top, the schedule of the place in view under them",
+    component: ScheduleSidebar,
+  });
   app.slots.experimental_threadAction(snoozeAction);
 
   app.contentScripts.register({

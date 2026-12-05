@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, cronSetTime, cronShiftDays, dayDelta, moveProject, placeProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -392,25 +392,6 @@ describe("moveProject", () => {
   });
 });
 
-describe("placeProject", () => {
-  const order = ["pinned", "project:a", "project:b", "project:x", "project:y", "threads"];
-  const cards = [{ id: "a", hidden: false }, { id: "b", hidden: false }, { id: "x", hidden: true }, { id: "y", hidden: true }];
-  it("hides a shown project dropped behind show more", () => {
-    expect(placeProject(order, ["project:x", "project:y"], cards, "a", true, "y")).toEqual({
-      order: ["pinned", "project:b", "project:x", "project:a", "project:y", "threads"],
-      hidden: ["project:x", "project:y", "project:a"],
-    });
-  });
-  it("shows a hidden project dropped at the end of the shown ones", () => {
-    expect(placeProject(order, ["project:x", "project:y"], cards, "y", false, null)).toEqual({
-      order: ["pinned", "project:a", "project:b", "project:y", "project:x", "threads"],
-      hidden: ["project:x"],
-    });
-  });
-  it("hides a project dropped on the folded show more, last among the hidden", () => {
-    expect(placeProject(order, ["project:x", "project:y"], cards, "b", true, null).order).toEqual(["pinned", "project:a", "project:x", "project:y", "project:b", "threads"]);
-  });
-});
 
 describe("formatNextRunShort", () => {
   const now = new Date(2026, 11, 1, 14, 0).getTime(); // Tue 1 Dec

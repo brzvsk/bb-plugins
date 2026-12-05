@@ -50,11 +50,18 @@ check("composer project picker found ([data-promptbox-project-control])", home.p
 check("heading menu lists the other places", home.chips.length > 0 && !home.chips.includes("Home"), home.chips.join(" | "));
 check("status line under the heading", !!home.status, home.status);
 check("Archived link in Idle's heading (opens /settings/archived)", home.archivedLink);
-// The Projects column hides while bb's left sidebar is open (its ⌘\\ toggle's aria-expanded).
-const sidebarOpen = await page.evaluate(() => [...document.querySelectorAll("button[aria-keyshortcuts]")].some(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? "") && b.getAttribute("aria-expanded") === "true"));
-// Shown as a column (its list may be folded by the author under its "Scheduled" title).
-check("schedule column", await q(".ph-schedule-card .ph-schedule-panel"));
-check("projects column on the left, hidden while the sidebar is open", sidebarOpen ? !(await q(".ph-places")) : true, sidebarOpen ? "sidebar open: hidden" : "no room check");
+// Open bb's left sidebar (its ⌘\\ toggle) to see the list.
+await page.evaluate(() => { const b = [...document.querySelectorAll("button[aria-keyshortcuts]")].find(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? "")); if (b && b.getAttribute("aria-expanded") !== "true") b.click(); });
+await wait(800);
+// The sidebar's list (experimental_threadList): place tiles and the schedule; Home's composer keeps its project picker.
+const side = await page.evaluate(() => ({
+  tiles: [...document.querySelectorAll(".ph-sidebar .ph-tile")].map(t => t.getAttribute("aria-label")),
+  schedule: !!document.querySelector(".ph-sidebar .ph-schedule-panel"),
+  picker: getComputedStyle(document.querySelector('[data-testid="root-compose-compact-composer"] [data-promptbox-project-control]') ?? document.body).display !== "none",
+}));
+check("sidebar list: place tiles, Home first (experimental_threadList)", side.tiles[0] === "Home" && side.tiles.length > 1, side.tiles.join(" | "));
+check("sidebar list: the schedule under the tiles", side.schedule);
+check("project picker shown under Home's composer", side.picker);
 
 // Into a project in place: the board stays mounted (no bb skeleton) and bb's own row returns.
 const switched = await page.evaluate(async () => {

@@ -266,20 +266,6 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
   background: var(--primary, #3b82f6);
 }
 
-/* Scheduled at the top right of the main area, over the page, borderless. */
-.ph-schedule-card {
-  position: fixed;
-  z-index: 30;
-  width: 18rem;
-  padding: 0.5rem;
-  border-radius: 0.375rem;
-  /* No border: the page's own background, so it sits over the lists as part of the screen. */
-  background: var(--background);
-  color: var(--foreground);
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-}
 .ph-schedule-panel { font-size: 13px; line-height: 1.35; }
 .ph-schedule-more {
   margin: 0.5rem 0 0;
@@ -719,9 +705,7 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-drop-preview .ph-auto-when { color: var(--foreground); font-weight: 500; }
 /* Where a thread lands among the pins. */
 .ph-pin-drop-line { position: fixed; z-index: 2147483000; height: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; }
-[data-ph-drop="pinned"][data-ph-over],
-[data-ph-drop="places"][data-ph-over] { background: none; outline: none; }
-.ph-place-card[data-ph-dragged] { opacity: 0.4; }
+[data-ph-drop="pinned"][data-ph-over] { background: none; outline: none; }
 
 /* The heading over the composer: the place you are in. */
 [data-testid="root-compose-compact-home"]:has([data-ph-board]) .ph-heading-holder { order: 0; }
@@ -782,7 +766,8 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-heading-switch:hover .ph-heading-chevron { color: var(--foreground); }
 .ph-heading-status { margin-top: 4px; font-size: 13px; color: var(--muted-foreground); }
 /* bb's own project picker under the composer: the heading names the project now. */
-[data-testid="root-compose-compact-home"]:has([data-ph-board]) [data-testid="root-compose-compact-composer"] [data-promptbox-project-control] { display: none; }
+/* In a project the heading names it; at home the composer's own picker stays, so a new thread's place is in plain sight. */
+[data-testid="root-compose-compact-home"]:has([data-ph-board]:not([data-ph-home])) [data-testid="root-compose-compact-composer"] [data-promptbox-project-control] { display: none; }
 
 /* Sections in the center. */
 .ph-board { gap: 32px; padding: 0; margin-top: 32px; }
@@ -792,11 +777,9 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 /* The row's glyph column sits in the gutter, so titles share the column's left edge. */
 .ph-board a.ph-row { margin: 0 -8px 0 calc(-16px - 8px - 8px); }
 
-/* One label style: section titles, schedule days, side column titles. */
+/* One label style: section titles and schedule days. */
 .ph-group-title,
-.ph-day,
-.ph-side-label,
-.ph-side-title {
+.ph-day {
   margin: 0;
   padding: 0;
   font-size: 12px;
@@ -806,34 +789,6 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 }
 .ph-group-title .ph-count { margin-left: 4px; }
 
-/* Side columns. */
-.ph-side {
-  position: fixed;
-  z-index: 30;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-  font-size: 13px;
-  line-height: 1.35;
-  background: var(--background);
-}
-.ph-schedule-card { width: auto; padding: 0; border-radius: 0; }
-.ph-side-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  height: 32px;
-  border: 0;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-.ph-side-label { display: flex; align-items: center; height: 32px; }
-.ph-side-title:hover { color: var(--foreground); }
-.ph-side-chevron { width: 14px; height: 14px; margin-left: auto; transition: transform 120ms; }
-.ph-side-title[aria-expanded="false"] .ph-side-chevron { transform: rotate(-90deg); }
-.ph-side-news { color: var(--primary); }
 /* Scheduled sits quieter than the center: muted days, lines a shade paler. */
 .ph-schedule-panel { padding: 0; }
 .ph-schedule-panel .ph-day { padding: 16px 0 4px; }
@@ -849,69 +804,41 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-schedule-panel .ph-auto-row { padding-left: 0; padding-right: 0; }
 .ph-schedule-panel .ph-auto-row:not([data-ph-unread]) { opacity: 0.6; }
 
-/* Projects. */
-.ph-place-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 8px;
-  margin: 0 -8px;
-  border-radius: 6px;
-  color: var(--muted-foreground);
-  text-decoration: none;
-}
-.ph-place-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foreground) 6%, transparent)); color: var(--foreground); }
-.ph-place-row[aria-current="page"] { background: var(--state-active, color-mix(in oklab, var(--foreground) 10%, transparent)); color: var(--foreground); font-weight: 500; }
-.ph-place-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ph-place-count { flex: none; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
-.ph-place-news { color: var(--primary); }
-/* "show N more" under a side column: centered under it. */
+/* "show N more" under the schedule: centered under it. */
 .ph-schedule-panel .ph-schedule-more { display: block; margin-left: auto; margin-right: auto; }
 
-/* Projects as cards: name with what is going on, the latest thread, the next run. */
-.ph-place-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 0; }
-.ph-place-card {
+
+/* A thread's schedule under its text: one chip per automation writing into it, with its next run. */
+.ph-run-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ph-run-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 11.5px; line-height: 18px; color: var(--muted-foreground); }
+.ph-run-chip-icon { flex: none; width: 11px; height: 11px; }
+.ph-run-chip-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--foreground); opacity: 0.8; }
+.ph-run-chip-at { flex: none; font-variant-numeric: tabular-nums; }
+
+/* ── The sidebar (experimental_threadList): place tiles, then the schedule ─────────────────────── */
+.ph-sidebar { display: flex; flex-direction: column; gap: 12px; padding: 4px 8px 16px; font-size: 13px; line-height: 1.35; }
+.ph-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ph-tile {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   color: var(--foreground);
   text-decoration: none;
-  transition: background-color 120ms, border-color 120ms;
+  transition: background 120ms, box-shadow 120ms;
 }
-.ph-place-card:hover { background: var(--state-hover, color-mix(in oklab, var(--foreground) 4%, transparent)); }
-.ph-place-card[aria-current="page"] {
-  border-color: color-mix(in oklab, var(--foreground) 35%, transparent);
-  background: var(--state-active, color-mix(in oklab, var(--foreground) 6%, transparent));
-}
-.ph-place-card[data-ph-quiet]:not([aria-current]) { opacity: 0.75; }
-.ph-place-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 500; }
-.ph-place-emoji { flex: none; font-size: 13px; }
-.ph-place-head .ph-place-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ph-place-badge { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
-.ph-place-badge [data-icon-root] { width: 12px; height: 12px; }
-.ph-place-badge.ph-place-news { color: var(--primary); }
-.ph-place-latest { display: flex; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
-.ph-place-latest-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ph-place-latest-at { flex: none; font-variant-numeric: tabular-nums; }
-.ph-place-next { font-variant-numeric: tabular-nums; }
-.ph-place-clock { width: 12px; height: 12px; }
-.ph-places .ph-place-more { display: block; margin: 0 auto; }
-
-/* In a project the left column is about it: back to Home, then widgets. */
-.ph-back { position: fixed; z-index: 30; height: 32px; gap: 6px; }
-.ph-back-icon { width: 14px; height: 14px; }
-.ph-widgets { display: flex; flex-direction: column; gap: 24px; }
-/* Borderless, on the page: the spacing between them separates the widgets. */
-.ph-widget { display: flex; flex-direction: column; gap: 6px; }
-.ph-widget-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--foreground); }
-.ph-widget-label { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
-.ph-widget-line { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--foreground); }
-.ph-widget-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ph-widget-icon { flex: none; width: 13px; height: 13px; color: var(--muted-foreground); }
-.ph-widget-muted { color: var(--muted-foreground); }
-.ph-widget-warn { color: #d97706; }
-.ph-widget-flag { flex: none; font-size: 11px; color: #d97706; }
-.ph-widget-ok { flex: none; font-size: 11px; color: var(--muted-foreground); }
+.ph-tile:hover { background: color-mix(in oklab, var(--foreground) 10%, transparent); }
+.ph-tile[aria-current="page"] { background: var(--background); box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--foreground) 35%, transparent); }
+.ph-tile-emoji { font-size: 20px; line-height: 1; }
+.ph-tile-icon { width: 18px; height: 18px; }
+.ph-tile-badge { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; }
+.ph-tile-badge[data-ph-kind="running"] { background: #16a34a; }
+.ph-tile-badge[data-ph-kind="news"] { background: var(--primary); }
+.ph-tile[data-ph-dragged] { opacity: 0.4; }
+[data-ph-drop="tiles"][data-ph-over] { background: none; outline: none; }
+.ph-tile-drop-line { position: fixed; z-index: 2147483000; width: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; }
+.ph-sidebar-place { padding: 4px 2px 0; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+.ph-sidebar .ph-schedule-panel { padding: 0 2px; }

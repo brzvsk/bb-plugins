@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ThreadTitle,
   experimental_Icon as Icon,
@@ -9,7 +9,6 @@ import {
   experimental_useRpcMutation,
   experimental_useThreadActions,
   experimental_useAppPanel,
-  experimental_useCheckoutState,
   experimental_usePanelTabs,
   experimental_useRpcQuery,
   experimental_useSidebarThreads,
@@ -21,11 +20,11 @@ import {
   type PluginHomepageSectionProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { automationActionsContract, automationsContract, threadListWriteContract, type Automation } from "./contracts";
+import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatNextRun, formatNextRunShort, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, cronShiftDays, dayDelta, placeProject, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, cronShiftDays, dayDelta, residentThreadIds, scheduleDays, WORKING, type BoardRow, type BoardThread, type ScheduleDay, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
-import { DragGhost, DropToast, pressToDrag, showToast, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
+import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
 import { frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
 import { attachSwipeBack } from "./swipe";
@@ -80,8 +79,8 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
   const rowStatus = useSidebarThreadRowStatus(t.id);
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(t.id);
   const hasStatus = t.isArchived || t.indicator !== "none" || !!rowStatus || hasUnsubmittedDraft;
-  // Left slot priority: bb's status, then a pinned row's pin, then the clock of an upcoming run.
-  const nextRun = !t.isArchived && !t.isPinned ? formatNextRun(row.nextRunAt, now) : null;
+  // The thread's schedule, as chips under its text: it is long-running work, and when it runs next.
+  const runs = t.isArchived ? [] : row.runs;
   // Like a messenger: an unsent draft takes the second line, "Draft:" in red.
   const draft = hasUnsubmittedDraft && !t.isArchived ? readDraft(t.projectId, t.id) : null;
   const second = previewText(preview);
@@ -110,7 +109,7 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
         onOpen(t);
       }}
     >
-      <span className="ph-glyph" data-ph-status={hasStatus || !!nextRun || row.childOnly || row.background || undefined}>
+      <span className="ph-glyph" data-ph-status={hasStatus || row.childOnly || row.background || undefined}>
         <span className="ph-glyph-status">
           {row.childOnly && !row.attention ? (
             // Only a child thread works, the thread itself is idle: bb's child-thread icon shining
@@ -119,13 +118,8 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
           ) : row.background ? (
             // bb's own glyph for a background command: the reply is in, something external still runs.
             <StatusGlyph indicator="background-command" rowStatus={rowStatus} hideIdleDraftLabel />
-          ) : hasStatus || !nextRun ? (
-            <StatusGlyph indicator={t.indicator} rowStatus={rowStatus} archived={t.isArchived} hideIdleDraftLabel />
           ) : (
-            // Lowest-priority status: an automation will run in this thread next.
-            <span className="ph-next-run" title={`Next run ${nextRun}${row.automationNames.length ? ` · ${row.automationNames.join(", ")}` : ""}`}>
-              <Icon name="Clock" className="ph-clock" aria-hidden />
-            </span>
+            <StatusGlyph indicator={t.indicator} rowStatus={rowStatus} archived={t.isArchived} hideIdleDraftLabel />
           )}
         </span>
         {!t.isArchived ? <PinToggle thread={t} /> : null}
@@ -153,6 +147,18 @@ function Row({ row, preview, now, onOpen, actionKeys, project }: { row: BoardRow
               <AgentMark providerId={t.providerId} />
             ) : null}
             {second}
+          </span>
+        ) : null}
+        {runs.length ? (
+          <span className="ph-run-chips">
+            {runs.slice(0, 3).map(r => (
+              <span key={r.id} className="ph-run-chip" title={r.nextRunAt ? `Next run ${formatNextRun(r.nextRunAt, now) ?? ""}` : "No run scheduled"}>
+                <Icon name="Clock" className="ph-run-chip-icon" aria-hidden />
+                <span className="ph-run-chip-name">{r.name}</span>
+                {r.nextRunAt && r.nextRunAt >= now ? <span className="ph-run-chip-at">{formatNextRunShort(r.nextRunAt, now)}</span> : null}
+              </span>
+            ))}
+            {runs.length > 3 ? <span className="ph-run-chip ph-run-chip-more">+{runs.length - 3}</span> : null}
           </span>
         ) : null}
       </span>
@@ -405,10 +411,6 @@ function openArchived(projectName: string | null): void {
   pickProject();
 }
 
-/** bb's left sidebar toggle (⌘\ / Ctrl+\): `aria-expanded` says whether the sidebar is open. */
-function sidebarToggle(): Element | undefined {
-  return Array.from(document.querySelectorAll("button[aria-keyshortcuts]")).find(b => /^(Meta|Control)\+\\$/.test(b.getAttribute("aria-keyshortcuts") ?? ""));
-}
 
 
 /** The author's own latest turn in each thread an automation writes into (see takenOver). */
@@ -467,7 +469,7 @@ function weekDays(scheduled: ScheduleDay[], rows: readonly ScheduledRow[], now: 
  * Scheduled as a week: news first, then each day's runs, then paused automations. Follows the
  * composer's project; at home, every project's.
  */
-function ScheduleList({ projectId }: { projectId: string | null }) {
+export function ScheduleList({ projectId }: { projectId: string | null }) {
   const sidebar = experimental_useSidebarThreads();
   const navigate = useBbNavigate();
   const now = useNow();
@@ -495,7 +497,7 @@ function ScheduleList({ projectId }: { projectId: string | null }) {
   // While something is dragged over the card, "Later…" stands in for the later runs as a target.
   const panelRef = useRef<HTMLDivElement>(null);
   const dragging = useDrag();
-  const card = panelRef.current?.closest(".ph-schedule-card")?.getBoundingClientRect();
+  const card = (panelRef.current?.closest(".ph-sidebar") ?? panelRef.current)?.getBoundingClientRect();
   const drag = dragging && dragging.item.kind !== "project" && card && dragging.x >= card.left && dragging.x <= card.right && dragging.y >= card.top && dragging.y <= card.bottom ? dragging : null;
   const week = weekDays(scheduled, rows, now);
   const days = drag ? week : [...week, ...scheduled.filter(d => d.later)];
@@ -661,302 +663,13 @@ function useCloseOldScheduleTab() {
   }, [tabs, panel]);
 }
 
-/** The page's grid: side columns this wide, this far from the main area's edges, from this top line. */
-const SIDE_WIDTH = 260;
-const SIDE_GAP = 24;
-const CENTER_WIDTH = 760;
-/** "← Home" over a project's widgets (app.css .ph-back). */
-const BACK_HEIGHT = 32;
-/** The heading's top: the top bar's row plus 16 px. */
-const CONTENT_TOP = 64;
-
-interface PanelBox {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  width: number;
-  sidebarOpen: boolean;
-  composerBottom: number | null;
-  /** The composer's top when the page is not scrolled: where the side columns start. */
-  composerTop: number;
-}
-
-/** The New thread screen's main area, measured while it moves (panels, sidebar, window). */
-function usePanelBox(): PanelBox | null {
-  const [box, setBox] = useState<PanelBox | null>(null);
-  useEffect(() => {
-    let frame = 0;
-    let until = 0;
-    const measure = () => {
-      frame = 0;
-      const r = document.querySelector('[data-panel-id="root-compose-main-panel"]')?.getBoundingClientRect();
-      const composer = document.querySelector('[data-testid="root-compose-compact-composer"]')?.getBoundingClientRect();
-      const heading = document.querySelector(".ph-heading-holder")?.getBoundingClientRect();
-      const next: PanelBox | null =
-        r && r.width
-          ? {
-              left: Math.round(r.left),
-              right: Math.round(r.right),
-              top: Math.round(r.top),
-              bottom: Math.round(window.innerHeight - r.bottom),
-              width: Math.round(r.width),
-              sidebarOpen: sidebarToggle()?.getAttribute("aria-expanded") === "true",
-              composerBottom: composer && composer.height ? Math.round(composer.bottom) : null,
-              // Measured from the heading, so scrolling the center does not move the sides.
-              composerTop: Math.round(r.top) + CONTENT_TOP + (composer && heading?.height ? Math.round(composer.top - heading.top) : 0),
-            }
-          : null;
-      setBox(prev => (prev && next && (Object.keys(next) as (keyof PanelBox)[]).every(k => prev[k] === next[k]) ? prev : next));
-      if (performance.now() < until) frame = requestAnimationFrame(measure);
-    };
-    const follow = () => {
-      until = performance.now() + 500;
-      if (!frame) frame = requestAnimationFrame(measure);
-    };
-    follow();
-    const observer = new MutationObserver(follow);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "aria-expanded"] });
-    window.addEventListener("resize", follow);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", follow);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return box;
-}
-
-/** Room for a side column on both sides of the centered column. */
-const roomForSides = (box: PanelBox) => box.width >= CENTER_WIDTH + 2 * (SIDE_WIDTH + SIDE_GAP) + 16;
-/** The side columns widen with the screen: what is left beside the center, keeping 48 px from it, up to 400. */
-const SIDE_MAX = 400;
-const sideWidth = (box: PanelBox) => Math.max(SIDE_WIDTH, Math.min(SIDE_MAX, Math.floor((box.width - CENTER_WIDTH) / 2) - SIDE_GAP - 48));
-
-/**
- * The left column: Scheduled, from the composer's line, untitled (its days say what it is). On a
- * narrow screen it starts below the composer, over the lists.
- */
-function ScheduleCard({ projectId }: { projectId: string | null }) {
-  const box = usePanelBox();
-  if (!box) return null;
-  const top = roomForSides(box) || box.composerBottom === null ? box.composerTop : box.composerBottom + 16;
-  return createPortal(
-    <div className="ph-schedule-card ph-side" style={{ top, left: box.left + SIDE_GAP, width: sideWidth(box), maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` }}>
-      <ScheduleList projectId={projectId} />
-    </div>,
-    document.body,
-  );
-}
-
-interface PlaceItem {
-  id: string;
-  name: string;
-  href: string;
-  current: boolean;
-  running: number;
-  news: number;
-  /** The thread with the latest activity, and when. */
-  latest: { title: string; at: number } | null;
-  /** The place's next scheduled run. */
-  nextRun: number | null;
-}
-
-
-/**
- * The right column: every project to work in, with what is going on in each (threads at work,
- * threads with news, the next run). A click switches in place. Shown when the screen has room beside
- * the centered column and bb's left sidebar (the other way to navigate) is closed.
- */
-function ProjectsColumn({ places, hidden, onPick, now, project, onHome }: {
-  places: PlaceItem[];
-  hidden: PlaceItem[];
-  onPick: (id: string) => void;
-  now: number;
-  /** In a project, the column is about that project: back to Home, then its context. */
-  project: ProjectContextData | null;
-  onHome: () => void;
-}) {
-  const box = usePanelBox();
-  const [more, setMore] = useState(false);
-  const drag = useDrag();
-  const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
-  // A card held over the folded "show N more" opens it, so it can land among the hidden ones.
-  const overFold = !!dragged && !more && drag?.over === "places" && (() => {
-    const fold = document.querySelector(".ph-place-more")?.getBoundingClientRect();
-    return !!fold && drag.y >= fold.top && drag.y <= fold.bottom;
-  })();
-  useEffect(() => {
-    if (!overFold) return;
-    const timer = setTimeout(() => setMore(true), 500);
-    return () => clearTimeout(timer);
-  }, [overFold]);
-  if (!box || box.sidebarOpen || !roomForSides(box)) return null;
-  const top = box.composerTop;
-  const width = sideWidth(box);
-  const left = box.right - SIDE_GAP - width;
-  const style = { top, left, width, maxHeight: `calc(100vh - ${top + box.bottom + 16}px)` };
-  if (project) {
-    // The project's widgets from the composer's line, Back to Home just above them.
-    return createPortal(
-      <>
-        <button type="button" className="ph-side-title ph-back" style={{ top: top - BACK_HEIGHT - 8, left }} onClick={onHome}>
-          <Icon name="ArrowLeft" className="ph-back-icon" aria-hidden />
-          Home
-        </button>
-        <aside className="ph-side ph-places ph-project-context" aria-label="Project" style={style}>
-          <ProjectContext data={project} />
-        </aside>
-      </>,
-      document.body,
-    );
-  }
-  // A card per place: its name with what is going on, the latest thread, the next run.
-  const card = (p: PlaceItem, hiddenCard: boolean) => {
-    const { emoji, text } = splitPlaceName(p.name);
-    const quiet = !p.running && !p.news;
-    return (
-      <a
-        key={p.id}
-        className="ph-place-card"
-        href={p.href}
-        aria-current={p.current ? "page" : undefined}
-        data-ph-quiet={quiet || undefined}
-        data-ph-place-id={p.id}
-        data-ph-hidden={hiddenCard || undefined}
-        data-ph-dragged={dragged === p.id || undefined}
-        draggable={false}
-        onPointerDown={e => pressToDrag(e, { kind: "project", projectId: p.id, label: p.name })}
-        onClick={e => {
-          if (!plainClick(e)) return;
-          e.preventDefault();
-          onPick(p.id);
-        }}
-      >
-        <span className="ph-place-head">
-          {emoji ? <span className="ph-place-emoji">{emoji}</span> : null}
-          <span className="ph-place-name">{text}</span>
-          {p.news ? <span className="ph-place-badge ph-place-news" title={`${p.news} with news`}>{p.news} new</span> : null}
-          {/* The corner: threads at work, else the next run. */}
-          {p.running ? (
-            <span className="ph-place-badge" title={`${p.running} at work`}>
-              <StatusGlyph indicator="runtime" />
-              {p.running}
-            </span>
-          ) : p.nextRun ? (
-            <span className="ph-place-badge ph-place-next" title={`Next run ${formatNextRun(p.nextRun, now)}`}>
-              <Icon name="Clock" className="ph-place-clock" aria-hidden />
-              {formatNextRunShort(p.nextRun, now)}
-            </span>
-          ) : null}
-        </span>
-        {p.latest ? (
-          <span className="ph-place-latest">
-            <span className="ph-place-latest-title">{p.latest.title}</span>
-            <span className="ph-place-latest-at">{formatStamp(p.latest.at, now)}</span>
-          </span>
-        ) : (
-          <span className="ph-place-latest">No threads yet</span>
-        )}
-      </a>
-    );
-  };
-  return createPortal(
-    <nav className="ph-side ph-places" aria-label="Projects" style={style}>
-      <div className="ph-place-cards" data-ph-drop="places">
-        {places.map(p => card(p, false))}
-        {hidden.length ? (
-          <>
-            <button type="button" className="ph-schedule-more ph-place-more" aria-expanded={more} onClick={() => setMore(m => !m)}>
-              {more ? "show less" : `show ${hidden.length} more`}
-            </button>
-            {more ? hidden.map(p => card(p, true)) : null}
-          </>
-        ) : null}
-      </div>
-    </nav>,
-    document.body,
-  );
-}
-
-interface ProjectContextData {
-  id: string;
-  name: string;
-  /** The project checkout's folder and the machine it is on, from the project's threads. */
-  path: string | null;
-  hostId: string | null;
-  hostName: string | null;
-  /** Threads working in their own worktree right now. */
-  worktrees: number;
-}
-
-/** "/Users/x/projects/creators_crm" → "~/projects/creators_crm". */
-const shortPath = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
-
-/**
- * Widgets about the project in view: where it lives (folder, machine), the state of its checkout
- * (branch, uncommitted changes, a merge or rebase in progress, worktrees at work), and its activity.
- */
-function ProjectContext({ data }: { data: ProjectContextData }) {
-  const checkout = experimental_useCheckoutState({ hostId: data.hostId, projectId: data.id });
-  const { emoji, text } = splitPlaceName(data.name);
-  // A merge, rebase or the like left half done in the checkout.
-  const op = checkout.operation as { kind?: string; hasConflicts?: boolean } | null | undefined;
-  const operation = op?.kind && op.kind !== "none" ? `${op.kind[0].toUpperCase()}${op.kind.slice(1)}${op.hasConflicts ? " with conflicts" : ""}` : null;
-  return (
-    <div className="ph-widgets">
-      <section className="ph-widget">
-        <div className="ph-widget-title">
-          {emoji ? <span className="ph-place-emoji">{emoji}</span> : null}
-          {text}
-        </div>
-        {data.path ? (
-          <div className="ph-widget-line" title={data.path}>
-            <Icon name="Folder" className="ph-widget-icon" aria-hidden />
-            <span className="ph-widget-text">{shortPath(data.path)}</span>
-          </div>
-        ) : null}
-        {data.hostName ? (
-          <div className="ph-widget-line">
-            {/* Lucide laptop; bb's icon set has none. */}
-            <svg className="ph-widget-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16" />
-            </svg>
-            <span className="ph-widget-text">{data.hostName}</span>
-          </div>
-        ) : null}
-      </section>
-      <section className="ph-widget">
-        <div className="ph-widget-label">Checkout</div>
-        {checkout.isGit === false ? (
-          <div className="ph-widget-line ph-widget-muted">Not a git repository</div>
-        ) : (
-          <>
-            <div className="ph-widget-line">
-              <Icon name="GitBranch" className="ph-widget-icon" aria-hidden />
-              <span className="ph-widget-text">{checkout.detached ? "Detached HEAD" : checkout.currentBranch ?? "…"}</span>
-              {checkout.dirty ? <span className="ph-widget-flag" title="Uncommitted changes">changes</span> : <span className="ph-widget-ok">clean</span>}
-            </div>
-            {operation ? <div className="ph-widget-line ph-widget-warn">{operation} in progress</div> : null}
-            {data.worktrees ? (
-              <div className="ph-widget-line ph-widget-muted">
-                {data.worktrees} thread{data.worktrees === 1 ? "" : "s"} in worktrees
-              </div>
-            ) : null}
-          </>
-        )}
-      </section>
-    </div>
-  );
-}
-
 /** "🎬 CREATORS" → emoji and the rest. */
-function splitPlaceName(name: string): { emoji: string | null; text: string } {
+export function splitPlaceName(name: string): { emoji: string | null; text: string } {
   const m = /^(\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f]*\s*)/u.exec(name);
   return m ? { emoji: m[1].trim(), text: name.slice(m[1].length) } : { emoji: null, text: name };
 }
 
-function useNow(): number {
+export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000);
@@ -1039,38 +752,46 @@ interface DropDeps {
   createSnooze: (threadId: string, projectId: string, runAt: number) => Promise<void>;
   reschedule: ReturnType<typeof useReschedule>;
   threads: { pin(a: { threadId: string }): Promise<unknown>; unpin(a: { threadId: string }): Promise<unknown>; reorderPinned(a: { threadId: string; previousThreadId: string | null; nextThreadId: string | null }): Promise<unknown> };
-  /** Move a project card before another (null: last on its side of "show N more"), in the thread list's own order and hidden set. */
-  moveProject: (projectId: string, toHidden: boolean, before: string | null) => Promise<void>;
 }
 
 /**
- * Where a project card dropped among the cards lands. "show N more" splits the one list: above it the
- * shown projects, below it (or on it, folded) the hidden ones. Within a side, before the first card
- * whose middle is below the pointer.
+ * The place the New thread screen shows, while it is shown (null otherwise): the sidebar follows it,
+ * since bb's route does not change when the composer switches projects.
  */
-function placeSlot(list: Element, y: number, draggedId: string): { hidden: boolean; before: string | null; lineY: number } {
-  const fold = list.querySelector(".ph-place-more")?.getBoundingClientRect();
-  const hidden = !!fold && y >= fold.top;
-  const cards = Array.from(list.querySelectorAll<HTMLElement>(".ph-place-card[data-ph-place-id]")).filter(
-    c => c.dataset.phPlaceId !== draggedId && c.hasAttribute("data-ph-hidden") === hidden,
+let placeInView: string | null = null;
+const placeListeners = new Set<() => void>();
+function setPlaceInView(id: string | null) {
+  if (placeInView === id) return;
+  placeInView = id;
+  for (const l of placeListeners) l();
+}
+export function usePlaceInView(): string | null {
+  return useSyncExternalStore(
+    l => {
+      placeListeners.add(l);
+      return () => placeListeners.delete(l);
+    },
+    () => placeInView,
   );
-  const boxes = cards.map(c => c.getBoundingClientRect());
-  const index = boxes.findIndex(b => y < b.top + b.height / 2);
-  const before = index < 0 ? null : cards[index].dataset.phPlaceId ?? null;
-  const end = boxes.length ? boxes[boxes.length - 1].bottom + 4 : hidden && fold ? fold.bottom + 2 : list.getBoundingClientRect().top;
-  const lineY = index < 0 ? (!hidden && fold && !boxes.length ? fold.top - 4 : end) : boxes[index].top - 4;
-  return { hidden, before, lineY };
 }
 
-/** The gap a dragged project card would land in, as a line. */
-function PlaceDropLine() {
-  const drag = useDrag();
-  if (!drag || drag.item.kind !== "project" || drag.over !== "places") return null;
-  const list = document.querySelector("[data-ph-drop=places]");
-  if (!list) return null;
-  const { lineY } = placeSlot(list, drag.y, drag.item.projectId);
-  const box = list.getBoundingClientRect();
-  return createPortal(<div className="ph-pin-drop-line" style={{ top: lineY - 1, left: box.left, width: box.width }} />, document.body);
+/** How a project tile dropped among the tiles moves the project; the sidebar sets it while it is shown. */
+export const tileMover: { current: ((projectId: string, before: string | null) => Promise<void>) | null } = { current: null };
+
+/**
+ * One drop handler for every surface that shows draggable things (the board and the sidebar): schedule
+ * lines move to another day; threads go into the schedule (a snooze), into Pinned at a place, between
+ * pins, or out of Pinned; project tiles move among the tiles.
+ */
+export function useBoardDrop() {
+  const sdk = useSdk();
+  const createSnooze = useCreateSnooze();
+  const reschedule = useReschedule();
+  const onDrop = useCallback(
+    (drop: Drop) => void handleDrop(drop, { createSnooze, reschedule, threads: sdk.threads }).catch(e => showToast({ text: e instanceof Error ? e.message : String(e) })),
+    [createSnooze, reschedule, sdk.threads],
+  );
+  useDropHandler(onDrop);
 }
 
 /**
@@ -1098,11 +819,10 @@ function PinDropLine() {
   return createPortal(<div className="ph-pin-drop-line" style={{ top: lineY - 1, left: box.left + 4, width: box.width - 8 }} />, document.body);
 }
 
-async function handleDrop({ item, target, element, y }: Drop, deps: DropDeps): Promise<void> {
+async function handleDrop({ item, target, element, x, y }: Drop, deps: DropDeps): Promise<void> {
   if (item.kind === "project") {
-    if (target !== "places") return;
-    const slot = placeSlot(element, y, item.projectId);
-    return deps.moveProject(item.projectId, slot.hidden, slot.before);
+    if (target !== "tiles") return;
+    return tileMover.current?.(item.projectId, tileSlot(element, x, y, item.projectId).before);
   }
   const day = target.startsWith("day:") ? target.slice(4) : null;
   if (item.kind === "line") {
@@ -1166,21 +886,12 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const topBar = useComposeTopBar();
   useChromeRowPlacement(topBar);
   const actionKeys = useRowActionKeys();
-  const automationActions = useAutomationActions(automations.refetch);
   useCloseOldScheduleTab();
-  // What a drop means (see dnd.tsx): schedule lines move to another day; threads go into the schedule
-  // (a snooze), into Pinned at a place, between pins, or out of Pinned.
-  const createSnooze = useCreateSnooze();
-  const reschedule = useReschedule();
-  // Set once the project cards are known (below).
-  const moveProjectRef = useRef<DropDeps["moveProject"]>(async () => {});
-  const moveProject = useCallback<DropDeps["moveProject"]>((id, toHidden, before) => moveProjectRef.current(id, toHidden, before), []);
-  const onDrop = useCallback(
-    (drop: Drop) =>
-      void handleDrop(drop, { createSnooze, reschedule, threads: sdk.threads, moveProject }).catch(e => showToast({ text: e instanceof Error ? e.message : String(e) })),
-    [createSnooze, reschedule, sdk.threads, moveProject],
-  );
-  useDropHandler(onDrop);
+  useBoardDrop();
+  useEffect(() => {
+    setPlaceInView(projectId);
+    return () => setPlaceInView(null);
+  }, [projectId]);
 
   // Every automation with its project: home's schedule and which threads automations drive.
   const allAutomations = experimental_useRpcQuery({
@@ -1306,63 +1017,12 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   };
   // The heading over the composer: where you are. At home, the projects to go into, one click each;
   // in a project, its name, which lists the other places to switch to.
-  // Each place's live counts, for the right column and the heading's status line.
-  const everyAutomationList = useMemo(() => allAutomations.data?.automations.map(e => e.automation) ?? [], [allAutomations.data]);
-  const countsOf = useCallback(
-    (id: string) => {
-      const b = buildBoard(sidebar.threads, everyAutomationList.filter(a => a.projectId === id), id, now, authorTurns);
-      const all = [...b.pinned, ...b.running, ...b.inProgress];
-      const at = (r: BoardRow) => Math.max(r.thread.updatedAt, r.thread.latestAttentionAt ?? 0);
-      const latest = all.reduce<BoardRow | null>((best, r) => (!best || at(r) > at(best) ? r : best), null);
-      const nextRun = b.scheduled
-        .map(r => r.automation.nextRunAt)
-        .filter((x): x is number => x != null && x >= now)
-        .sort((x, y) => x - y)[0] ?? null;
-      return {
-        running: all.filter(r => r.working).length,
-        news: all.filter(r => r.attention || (r.thread.isUnread && !r.background)).length,
-        latest: latest ? { title: latest.thread.displayTitle, at: at(latest) } : null,
-        nextRun,
-      };
-    },
-    [sidebar.threads, everyAutomationList, now, authorTurns],
-  );
-  const placeItem = (id: string, name: string, href: string): PlaceItem => ({ id, name, href, current: atHome ? id === personal?.id : id === projectId, ...countsOf(id) });
-  // The project cards at home; Home itself is the page they are on, so it has no card. The heading's
-  // menu still offers Home from inside a project.
-  const places: PlaceItem[] = tabs.map(t => placeItem(t.id, t.name, t.href));
-  const homeItem: PlaceItem | null = personal ? placeItem(personal.id, "Home", personal.href) : null;
-  // Behind "show N more": the projects hidden in the thread list, in its order like the shown ones.
-  const rank = new Map(arrangement.order.map((k, i) => [k, i] as const));
-  const hiddenPlaces: PlaceItem[] = more
-    .filter(m => !tabs.some(t => t.id === m.id))
-    .sort((a, b) => (rank.get(`project:${a.id}`) ?? Infinity) - (rank.get(`project:${b.id}`) ?? Infinity))
-    .map(m => placeItem(m.id, m.name, m.href));
+  // The places for the heading's menu: Home, the projects in the thread list's order, the hidden ones.
+  const place = (id: string, name: string, href: string) => ({ id, name, href, current: atHome ? id === personal?.id : id === projectId });
+  const places = tabs.map(t => place(t.id, t.name, t.href));
+  const homeItem = personal ? place(personal.id, "Home", personal.href) : null;
+  const hiddenPlaces = more.filter(m => !tabs.some(t => t.id === m.id)).map(m => place(m.id, m.name, m.href));
   const pick = (id: string) => (id === personal?.id ? goHome() : goProject(id));
-  // A card dragged among the others moves the project in the thread list's own order (the sidebar's too).
-  const setPreference = experimental_useRpcMutation({ pluginId: "thread-list", contract: threadListWriteContract, method: "setPreference" });
-  // Across "show N more" it also hides or shows the project in the thread list.
-  moveProjectRef.current = async (id, toHidden, before) => {
-    const cards = [...places.map(p => ({ id: p.id, hidden: false })), ...hiddenPlaces.map(p => ({ id: p.id, hidden: true }))];
-    const next = placeProject(arrangement.order, arrangement.hidden, cards, id, toHidden, before);
-    if (next.order.join() !== arrangement.order.join()) await setPreference.mutate({ key: "sectionOrder", value: next.order });
-    if (next.hidden.join() !== arrangement.hidden.join()) await setPreference.mutate({ key: "hiddenGroups", value: next.hidden });
-    arrangement.refetch();
-  };
-  // In a project, the left column describes it: its checkout from the project's own threads.
-  const projectContext: ProjectContextData | null = (() => {
-    if (atHome || !project) return null;
-    const mine = sidebar.threads.filter(t => t.projectId === project.id && !t.isArchived);
-    const local = mine.find(t => t.environment?.path && t.environment.isWorktree === false) ?? mine.find(t => t.environment?.path);
-    return {
-      id: project.id,
-      name: project.name,
-      path: local?.environment?.isWorktree === false ? local.environment.path : null,
-      hostId: local?.host?.id ?? null,
-      hostName: local?.host?.name ?? null,
-      worktrees: mine.filter(t => t.environment?.isWorktree && WORKING.has(t.runtimeStatus)).length,
-    };
-  })();
 
   // The heading over the composer: the place in view (its name lists the other places to switch
   // to), and one quiet line of what is going on in it.
@@ -1404,14 +1064,11 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
   const recent = byRecency([...view.running, ...view.inProgress]);
   return (
-    <div className="ph-board" data-ph-board="">
+    <div className="ph-board" data-ph-board="" data-ph-home={atHome || undefined}>
       {crumb}
       {headingHolder ? createPortal(heading, headingHolder) : null}
-      <ScheduleCard projectId={projectId} />
-      <ProjectsColumn places={places} hidden={hiddenPlaces} onPick={pick} now={now} project={projectContext} onHome={goHome} />
       <DragGhost />
       <PinDropLine />
-      <PlaceDropLine />
       <DropToast />
       {sidebar.status === "loading" ? <p className="ph-empty">Loading…</p> : null}
       {/* Under the composer: Pinned in pin order, then every other thread newest first, like a

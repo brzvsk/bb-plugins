@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { Automation } from "./contracts";
 
@@ -21,6 +21,7 @@ export interface Drop {
   target: string;
   /** The target element and the pointer, for positions within it (pin order). */
   element: Element;
+  x: number;
   y: number;
 }
 
@@ -49,12 +50,15 @@ export function useDrag(): DragState | null {
   );
 }
 
-let handler: ((drop: Drop) => void) | null = null;
+// The board and the sidebar each register the same handler; the latest mounted one answers, and
+// unmounting one leaves the other in place.
+const handlers: ((drop: Drop) => void)[] = [];
 export function useDropHandler(fn: (drop: Drop) => void) {
   useEffect(() => {
-    handler = fn;
+    handlers.push(fn);
     return () => {
-      if (handler === fn) handler = null;
+      const i = handlers.lastIndexOf(fn);
+      if (i >= 0) handlers.splice(i, 1);
     };
   }, [fn]);
 }
@@ -107,7 +111,7 @@ export function pressToDrag(e: React.PointerEvent, item: DragItem) {
     window.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => window.removeEventListener("click", swallow, true), 0);
     const target = el?.getAttribute("data-ph-drop");
-    if (drop && el && target && ev) handler?.({ item, target, element: el, y: ev.clientY });
+    if (drop && el && target && ev) handlers[handlers.length - 1]?.({ item, target, element: el, x: ev.clientX, y: ev.clientY });
   };
   const up = (ev: PointerEvent) => end(true, ev);
   // A link's or a selection's own browser drag would swallow the pointer events.
@@ -125,10 +129,33 @@ export function pressToDrag(e: React.PointerEvent, item: DragItem) {
   window.addEventListener("keydown", key, true);
 }
 
+// The board and the sidebar both draw the ghost and the toast; only the first one mounted shows them.
+const owners: object[] = [];
+const ownerListeners = new Set<() => void>();
+function useFirstOwner(): boolean {
+  const me = useRef({}).current;
+  useEffect(() => {
+    owners.push(me);
+    for (const l of ownerListeners) l();
+    return () => {
+      owners.splice(owners.indexOf(me), 1);
+      for (const l of ownerListeners) l();
+    };
+  }, [me]);
+  return useSyncExternalStore(
+    l => {
+      ownerListeners.add(l);
+      return () => ownerListeners.delete(l);
+    },
+    () => owners[0] === me,
+  );
+}
+
 /** The dragged thing's name following the pointer. */
 export function DragGhost() {
   const drag = useDrag();
-  if (!drag) return null;
+  const first = useFirstOwner();
+  if (!drag || !first) return null;
   return createPortal(
     <div className="ph-drag-ghost" style={{ left: drag.x + 12, top: drag.y + 8 }}>
       {drag.item.label}
@@ -160,7 +187,8 @@ export function DropToast() {
     },
     () => toast,
   );
-  if (!current) return null;
+  const first = useFirstOwner();
+  if (!current || !first) return null;
   return createPortal(
     <div className="ph-toast" role="status">
       {current.text}
@@ -178,4 +206,18 @@ export function DropToast() {
     </div>,
     document.body,
   );
+}
+
+/**
+ * Where a tile dropped in a grid of tiles lands: before the first tile, in reading order, whose middle
+ * is past the pointer. Its neighbour and the gap, for the line drawn while dragging.
+ */
+export function tileSlot(grid: Element, x: number, y: number, draggedId: string): { before: string | null; line: { left: number; top: number; height: number } | null } {
+  const tiles = Array.from(grid.querySelectorAll<HTMLElement>("[data-ph-tile-id]")).filter(t => t.dataset.phTileId !== draggedId);
+  const boxes = tiles.map(t => t.getBoundingClientRect());
+  const index = boxes.findIndex(b => y < b.top || (y <= b.bottom && x < b.left + b.width / 2));
+  const before = index < 0 ? null : tiles[index].dataset.phTileId ?? null;
+  const at = index < 0 ? boxes[boxes.length - 1] : boxes[index];
+  const line = at ? { left: index < 0 ? at.right + 2 : at.left - 3, top: at.top, height: at.height } : null;
+  return { before, line };
 }
