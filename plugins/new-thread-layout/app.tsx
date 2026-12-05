@@ -28,12 +28,12 @@ export default definePluginApp(app => {
     component: ScheduleSidebar,
   });
   app.slots.experimental_threadAction(snoozeAction);
-  // ⌘1…⌘9: the places in the tiles' order, Home first (the sidebar replaces bb's thread list, whose
-  // own ⌘N jumped to the nth thread in it).
+  // ⌘1…⌘9: the projects in the tiles' order, Home not counted (the sidebar replaces bb's thread list,
+  // whose own ⌘N jumped to the nth thread in it).
   for (let n = 1; n <= 9; n++) {
     app.commands.register({
       id: `place-${n}`,
-      title: n === 1 ? "Go to Home" : `Go to place ${n}`,
+      title: `Go to project ${n}`,
       defaultShortcut: { key: String(n), mod: true },
       isAvailable: () => !!placeJump.current,
       run: () => void placeJump.current?.(n),

@@ -21,7 +21,7 @@ import { ScheduleList, placeSwitcher, splitPlaceName, tileMover, useBoardDrop, u
  * switches the New thread screen to that place; dragged among the others it reorders the projects in
  * the thread list's own order. The threads themselves live on the New thread screen.
  */
-/** Opens the nth place in the tiles' order (1 is Home); set while the sidebar is shown, for ⌘1…⌘9. */
+/** Opens the nth project in the tiles' order (Home is not counted); set while the sidebar is shown, for ⌘1…⌘9. */
 export const placeJump: { current: ((n: number) => boolean) | null } = { current: null };
 
 export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }: PluginThreadListProps) {
@@ -52,7 +52,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
     onNavigate();
   };
 
-  const order = [...(personal ? [personal.id] : []), ...tabs.map(t => t.id)];
+  const order = tabs.map(t => t.id);
   placeJump.current = n => {
     const id = order[n - 1];
     if (!id) return false;
