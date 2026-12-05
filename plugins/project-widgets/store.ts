@@ -11,7 +11,7 @@ const PREFIX = "w:";
 const keyOf = (project: string, id: string) => `${PREFIX}${project}:${id}`;
 
 function blank(project: string, id: string): Entry {
-  return { id, project, doc: null, updatedAt: null, error: null, errorAt: null, producer: null };
+  return { id, project, doc: null, updatedAt: null, error: null, errorAt: null, producer: null, createdAt: Date.now() };
 }
 
 export async function readEntry(kv: Kv, project: string, id: string): Promise<Entry | null> {
@@ -96,4 +96,32 @@ export async function listRenderers(kv: Kv): Promise<Renderer[]> {
   const keys = await kv.list(RENDERER);
   const all = await Promise.all(keys.map(key => kv.get<unknown>(key)));
   return all.map(raw => rendererSchema.safeParse(raw)).flatMap(p => (p.success ? [p.data] : []));
+}
+
+
+/**
+ * One-time move of the order producers used to put in their documents (`doc.order`, now gone) into each
+ * project's saved order, so cards keep their layout; the field is stripped so the documents parse again.
+ */
+export async function migrateDocOrder(kv: Kv): Promise<number> {
+  const keys = await kv.list(PREFIX);
+  const byProject = new Map<string, { key: string; order: number; title: string }[]>();
+  let moved = 0;
+  for (const key of keys) {
+    const raw = await kv.get<Record<string, unknown>>(key);
+    const doc = raw?.doc as Record<string, unknown> | null | undefined;
+    if (!raw || !doc || !("order" in doc)) continue;
+    const project = String(raw.project);
+    const list = byProject.get(project) ?? [];
+    list.push({ key: `${project}/${raw.id}`, order: typeof doc.order === "number" ? doc.order : 1e9, title: String(doc.title ?? "") });
+    byProject.set(project, list);
+    const { order: _drop, ...rest } = doc;
+    await kv.set(key, { ...raw, doc: rest });
+    moved++;
+  }
+  for (const [project, list] of byProject) {
+    if ((await readOrder(kv, project)).length) continue;
+    await writeOrder(kv, project, list.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)).map(l => l.key));
+  }
+  return moved;
 }

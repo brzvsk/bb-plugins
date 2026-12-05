@@ -1,13 +1,13 @@
 {
   "name": "bb-plugin-project-widgets",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Project widgets on the New thread screen: a card of status, lists, values, metrics and notes that scripts, the CLI, HTTP pushes and agents keep current.",
   "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
-    "bb": ">=0.48.1",
-    "bbPluginSdk": ">=0.6.104 <0.7.0"
+    "bb": ">=0.51.0",
+    "bbPluginSdk": ">=0.6.216 <0.7.0"
   },
   "bb": {
     "name": "Project Widgets",
@@ -31,6 +31,7 @@
     "store.ts",
     "widget.ts",
     "settings.tsx",
+    "reorder.tsx",
     "custom.tsx",
     "examples",
     "skills",
@@ -51,7 +52,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@get-bb/plugin-sdk": "0.6.104",
+    "@get-bb/plugin-sdk": "0.6.216",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.0",

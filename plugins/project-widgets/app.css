@@ -414,32 +414,6 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   gap: 8px;
   min-height: 34px;
 }
-.pw-set-move {
-  display: flex;
-  flex-direction: column;
-}
-.pw-set-move button {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 14px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.pw-set-move button:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-.pw-set-move button:not(:disabled):hover {
-  color: var(--foreground);
-}
-.pw-set-move svg {
-  width: 12px;
-  height: 12px;
-}
 .pw-set-name {
   flex: 1;
   min-width: 0;
@@ -471,9 +445,6 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pw-set-indent {
-  margin-left: 46px;
-}
 .pw-set-details {
   padding: 2px 0 12px;
   font-size: 12px;
@@ -495,4 +466,58 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   border-radius: 6px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Reorder: a grip shows on hover; the dragged item fades and a line marks where it will land. */
+.pw-widget {
+  position: relative;
+}
+.pw-grip {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 20px;
+  color: var(--muted-foreground);
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  outline: none;
+  transition: opacity 120ms;
+}
+.pw-grip svg {
+  width: 12px;
+  height: 12px;
+}
+.pw-grip:active {
+  cursor: grabbing;
+}
+.pw-widget > .pw-grip {
+  position: absolute;
+  top: 9px;
+  left: -1px;
+}
+.pw-widget:hover > .pw-grip,
+.pw-set-widget:hover .pw-grip,
+.pw-grip:focus-visible {
+  opacity: 1;
+}
+[data-pw-dragging] {
+  opacity: 0.4;
+}
+.pw-set-list {
+  position: relative;
+}
+.pw-drop-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--primary, #3b82f6);
+  pointer-events: none;
+}
+.pw-set-indent {
+  margin-left: 22px;
 }

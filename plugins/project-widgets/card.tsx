@@ -11,7 +11,8 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
 import { CustomWidget } from "./custom";
-import { composePrompt, isSeparator, isStale, rowText, type Action, type Separator, type WidgetView } from "./widget";
+import { useReorder } from "./reorder";
+import { composePrompt, isSeparator, isStale, rowText, widgetKey, type Action, type Separator, type WidgetView } from "./widget";
 
 /**
  * The project's widgets as a card at the New thread screen's upper right, like bb's thread context
@@ -79,6 +80,7 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
           </button>
           {cardShown || (layout === "popover" && popover) ? (
             <WidgetsCard
+              projectId={projectId!}
               act={act}
               widgets={widgets}
               popover={layout === "popover"}
@@ -98,12 +100,14 @@ type Act = (action: Action, widget: WidgetView, row?: string[]) => void;
 const ActContext = createContext<{ act: Act; widget: WidgetView } | null>(null);
 
 function WidgetsCard({
+  projectId,
   act,
   widgets,
   popover,
   style,
   onClose,
 }: {
+  projectId: string;
   act: Act;
   widgets: WidgetView[];
   popover: boolean;
@@ -126,23 +130,43 @@ function WidgetsCard({
     };
   }, [popover, onClose]);
   const now = useNow(widgets.some(w => w.doc?.staleAfter) ? 5000 : 30000);
+  const setOrder = experimental_useRpcMutation({ contract: rpcContract, method: "setOrder" });
+  const byKey = new Map(widgets.map(w => [widgetKey(w), w]));
+  const reorder = useReorder([...byKey.keys()], keys => void setOrder.mutate({ projectId, keys }).catch(() => {}));
   return (
-    <div ref={ref} className="pw-card" data-pw-popover={popover || undefined} role="group" aria-label="Project widgets" style={style}>
-      {widgets.map(w => (
-        <ActContext.Provider key={`${w.project}/${w.id}`} value={{ act, widget: w }}>
-          <Widget widget={w} now={now} />
-        </ActContext.Provider>
-      ))}
+    <div
+      ref={el => {
+        ref.current = el;
+        reorder.container.current = el;
+      }}
+      className="pw-card"
+      data-pw-popover={popover || undefined}
+      role="group"
+      aria-label="Project widgets"
+      style={style}
+    >
+      {reorder.order.map(key => {
+        const w = byKey.get(key)!;
+        return (
+          <ActContext.Provider key={key} value={{ act, widget: w }}>
+            <Widget widget={w} now={now} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} />
+          </ActContext.Provider>
+        );
+      })}
+      {reorder.line}
     </div>
   );
 }
 
-function Widget({ widget, now }: { widget: WidgetView; now: number }) {
+function Widget({ widget, now, grip, dragging }: { widget: WidgetView; now: number; grip: ReturnType<ReturnType<typeof useReorder>["grip"]>; dragging: boolean }) {
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
   const busy = widget.running || refresh.isPending;
   const stale = isStale(widget, now);
   return (
-    <section className="pw-widget" data-pw-stale={stale || undefined} data-pw-kind={widget.doc?.kind}>
+    <section className="pw-widget" data-pw-key={widgetKey(widget)} data-pw-dragging={dragging || undefined} data-pw-stale={stale || undefined} data-pw-kind={widget.doc?.kind}>
+      <span className="pw-grip" {...grip}>
+        <Icon name="GripVertical" aria-hidden />
+      </span>
       <header className="pw-head">
         <span className="pw-title">{widget.doc?.title ?? widget.id}</span>
         {widget.updatedAt !== null ? (

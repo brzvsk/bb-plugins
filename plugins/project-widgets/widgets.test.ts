@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { projectTag } from "./contract";
 import { Producers, runShell, type CommandResult } from "./producers";
 import { entriesFor, listEntries, readEntry, removeEntry, writeDoc, writeProducer, type Kv } from "./store";
-import { isStale, parseProducerOutput, sortViews, type Producer, type WidgetDoc } from "./widget";
+import { isStale, parseProducerOutput, type Producer, type WidgetDoc } from "./widget";
 
 function memoryKv(): Kv {
   const rows = new Map<string, unknown>();
@@ -160,9 +160,7 @@ describe("runShell", () => {
 });
 
 describe("views", () => {
-  it("orders by order then title, and marks data older than staleAfter", () => {
-    const view = (id: string, title: string, order?: number) => ({ id, doc: { ...status("x"), title, order } });
-    expect(sortViews([view("c", "C"), view("b", "B", 2), view("a", "A")]).map(v => v.id)).toEqual(["b", "a", "c"]);
+  it("marks data older than staleAfter", () => {
     const doc = { ...status("x"), staleAfter: 60 };
     expect(isStale({ doc, updatedAt: 0 }, 59_000)).toBe(false);
     expect(isStale({ doc, updatedAt: 0 }, 61_000)).toBe(true);
@@ -205,12 +203,25 @@ describe("actions", () => {
 });
 
 describe("order and custom renderers", () => {
-  it("puts the author's order first and the rest after it as the widgets order themselves", async () => {
+  it("puts the saved order first and the rest after it as they were added, oldest first", async () => {
     const { applyOrder } = await import("./widget");
-    const v = (project: string, id: string, order?: number) => ({ project, id, doc: { ...status(id), title: id, order } });
-    const views = [v("p", "a", 1), v("p", "b", 2), v("*", "c", 0), v("p", "d")];
-    expect(applyOrder(views, ["p/d", "p/b"]).map(x => x.id)).toEqual(["d", "b", "c", "a"]);
-    expect(applyOrder(views, ["gone/x"]).map(x => x.id)).toEqual(["c", "a", "b", "d"]);
+    const v = (project: string, id: string, createdAt?: number) => ({ project, id, createdAt });
+    const views = [v("p", "a", 30), v("p", "b", 10), v("*", "c", 20), v("p", "d")];
+    expect(applyOrder(views, ["p/a", "*/c"]).map(x => x.id)).toEqual(["a", "c", "d", "b"]);
+    expect(applyOrder(views, ["gone/x"]).map(x => x.id)).toEqual(["d", "b", "c", "a"]);
+  });
+
+  it("moves the order documents used to carry into the project's saved order and strips it", async () => {
+    const { migrateDocOrder, readOrder, listEntries } = await import("./store");
+    const kv = memoryKv();
+    const old = (id: string, order: number) => ({ id, project: "p", doc: { ...status(id), title: id, order }, updatedAt: 1, error: null, errorAt: null, producer: null });
+    await kv.set("w:p:calls", old("calls", 4));
+    await kv.set("w:p:backups", old("backups", 1));
+    await kv.set("w:p:jobs", old("jobs", 3));
+    expect(await migrateDocOrder(kv)).toBe(3);
+    expect(await readOrder(kv, "p")).toEqual(["p/backups", "p/jobs", "p/calls"]);
+    expect((await listEntries(kv, "p")).length).toBe(3);
+    expect(await migrateDocOrder(kv)).toBe(0);
   });
 
   it("accepts a custom widget with any JSON value and a renderer name", async () => {

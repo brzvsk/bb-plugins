@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { experimental_Icon as Icon, experimental_useRpcMutation, experimental_useRpcQuery } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
+import { useReorder } from "./reorder";
 import type { Producer, Renderer, WidgetView } from "./widget";
 
 /**
@@ -37,43 +38,37 @@ export function WidgetsSettings() {
 
 function ProjectWidgets({ projectId, name, widgets }: { projectId: string; name: string; widgets: SettingsWidget[] }) {
   const setOrder = experimental_useRpcMutation({ contract: rpcContract, method: "setOrder" });
-  const keys = widgets.map(w => w.key);
-  const move = (index: number, by: number) => {
-    const next = [...keys];
-    const [key] = next.splice(index, 1);
-    next.splice(index + by, 0, key!);
-    void setOrder.mutate({ projectId, keys: next }).catch(() => {});
-  };
+  const byKey = new Map(widgets.map(w => [w.key, w]));
+  const reorder = useReorder([...byKey.keys()], keys => void setOrder.mutate({ projectId, keys }).catch(() => {}));
   return (
     <section className="pw-set-project">
       <h4>
         {name}
-        <button type="button" className="pw-set-link" title="Back to the order the widgets set themselves" onClick={() => void setOrder.mutate({ projectId, keys: [] }).catch(() => {})}>
+        <button type="button" className="pw-set-link" title="Back to the order the widgets were added in" onClick={() => void setOrder.mutate({ projectId, keys: [] }).catch(() => {})}>
           Reset order
         </button>
       </h4>
-      {widgets.map((w, i) => (
-        <WidgetRow key={w.key} widget={w} first={i === 0} last={i === widgets.length - 1} onMove={by => move(i, by)} />
-      ))}
+      <div ref={reorder.container} className="pw-set-list">
+        {reorder.order.map(key => {
+          const w = byKey.get(key)!;
+          return <WidgetRow key={key} widget={w} grip={reorder.grip(key, w.doc?.title ?? w.id)} dragging={reorder.dragging === key} />;
+        })}
+        {reorder.line}
+      </div>
     </section>
   );
 }
 
-function WidgetRow({ widget, first, last, onMove }: { widget: SettingsWidget; first: boolean; last: boolean; onMove: (by: number) => void }) {
+function WidgetRow({ widget, grip, dragging }: { widget: SettingsWidget; grip: ReturnType<ReturnType<typeof useReorder>["grip"]>; dragging: boolean }) {
   const [open, setOpen] = useState(false);
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
   const doc = widget.doc;
   const kind = doc?.kind === "custom" ? `custom · ${doc.data.renderer}` : (doc?.kind ?? "no data");
   return (
-    <div className="pw-set-widget" data-pw-open={open || undefined}>
+    <div className="pw-set-widget" data-pw-key={widget.key} data-pw-dragging={dragging || undefined} data-pw-open={open || undefined}>
       <div className="pw-set-row">
-        <span className="pw-set-move">
-          <button type="button" aria-label="Move up" disabled={first} onClick={() => onMove(-1)}>
-            <Icon name="ChevronUp" aria-hidden />
-          </button>
-          <button type="button" aria-label="Move down" disabled={last} onClick={() => onMove(1)}>
-            <Icon name="ChevronDown" aria-hidden />
-          </button>
+        <span className="pw-grip pw-set-grip" {...grip}>
+          <Icon name="GripVertical" aria-hidden />
         </span>
         <button type="button" className="pw-set-name" aria-expanded={open} onClick={() => setOpen(o => !o)}>
           <Icon name="ChevronRight" className="pw-chevron" aria-hidden />

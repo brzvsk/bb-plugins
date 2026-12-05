@@ -46,8 +46,6 @@ const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
       data,
       /** Seconds after which the card greys the widget out: its source has stopped reporting. */
       staleAfter: z.number().int().min(1).max(7 * 24 * 3600).optional(),
-      /** Sort key within the card; unset sorts last, then by title. */
-      order: z.number().int().min(-1000).max(1000).optional(),
       /** Header buttons that fill the composer with a prompt about the whole widget. */
       actions: z.array(widgetActionSchema).max(3).optional(),
     })
@@ -110,6 +108,8 @@ export const entrySchema = z.object({
   error: z.string().max(500).nullable(),
   errorAt: z.number().nullable(),
   producer: producerSchema.nullable(),
+  /** When the widget first appeared; a card lists unordered widgets oldest first. */
+  createdAt: z.number().nullable().optional(),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -128,11 +128,17 @@ export type Renderer = z.infer<typeof rendererSchema>;
 /** Widget key across scopes, as the user's order stores it. */
 export const widgetKey = (v: { project: string; id: string }) => `${v.project}/${v.id}`;
 
-/** The author's order first (keys in it, in its order), then the rest as `sortViews` orders them. */
-export function applyOrder<T extends { doc: WidgetDoc | null; id: string; project: string }>(views: T[], order: readonly string[]): T[] {
+/**
+ * A card's order: the widgets in the project's saved order first, then the rest as they were added
+ * (oldest first), so a new widget lands at the end until the author or an agent moves it.
+ */
+export function applyOrder<T extends { id: string; project: string; createdAt?: number | null }>(views: T[], order: readonly string[]): T[] {
   const rank = new Map(order.map((key, i) => [key, i]));
   const placed = views.filter(v => rank.has(widgetKey(v))).sort((a, b) => rank.get(widgetKey(a))! - rank.get(widgetKey(b))!);
-  return [...placed, ...sortViews(views.filter(v => !rank.has(widgetKey(v))))];
+  const rest = views
+    .filter(v => !rank.has(widgetKey(v)))
+    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || widgetKey(a).localeCompare(widgetKey(b)));
+  return [...placed, ...rest];
 }
 
 /** What the card receives. */
@@ -180,12 +186,6 @@ function innermost(issue: Issue): { path: PropertyKey[]; message: string } {
   if (!item.length) return issue;
   const inner = innermost(item[0]!);
   return { path: [...issue.path, ...inner.path], message: inner.message };
-}
-
-/** Orders widgets by `order` (unset last), then title. */
-export function sortViews<T extends { doc: WidgetDoc | null; id: string }>(views: T[]): T[] {
-  const key = (v: T) => v.doc?.order ?? Number.POSITIVE_INFINITY;
-  return [...views].sort((a, b) => key(a) - key(b) || (a.doc?.title ?? a.id).localeCompare(b.doc?.title ?? b.id));
 }
 
 /** True when the widget's data is older than its `staleAfter`. */

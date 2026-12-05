@@ -2,7 +2,7 @@ import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb
 import { z } from "zod";
 import { OVERVIEW_TAG, projectTag, rendererTag, rpcContract } from "./contract";
 import { Producers, sleep } from "./producers";
-import { entriesFor, listEntries, listRenderers, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
+import { entriesFor, listEntries, listRenderers, migrateDocOrder, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
 import { ALL_PROJECTS, RENDERER_ID, WIDGET_ID, applyOrder, describeIssues, producerSchema, widgetDocSchema, widgetKey, type Entry, type Producer, type WidgetDoc } from "./widget";
 
 
@@ -14,6 +14,11 @@ export default function plugin(bb: BbPluginApi) {
   // Every write also refreshes the settings page, which shows all widgets.
   const invalidate = (tags: string[]) => bb.rpc.experimental_invalidate([...tags, OVERVIEW_TAG]);
   const producers = new Producers(kv, invalidate);
+  // Old documents carried their own `order`; move it into the saved order once, before anything reads.
+  const ready = migrateDocOrder(kv).then(
+    moved => void (moved && bb.log.info(`moved the order of ${moved} widget documents into saved project orders`)),
+    error => bb.log.warn(`order migration: ${error}`),
+  );
 
   async function push(project: string, id: string, doc: WidgetDoc): Promise<Entry> {
     const entry = await writeDoc(kv, project, id, doc, Date.now());
@@ -92,6 +97,7 @@ export default function plugin(bb: BbPluginApi) {
 
   bb.rpc.register(rpcContract, {
     async widgets({ projectId }) {
+      await ready;
       const [entries, order] = await Promise.all([entriesFor(kv, projectId), readOrder(kv, projectId)]);
       return { widgets: applyOrder(entries.map(e => toView(e, producers.isRunning(e))), order) };
     },
@@ -99,6 +105,7 @@ export default function plugin(bb: BbPluginApi) {
       return { error: await refresh(project, id) };
     },
     async overview() {
+      await ready;
       const [all, names, renderers] = await Promise.all([listEntries(kv), projectNames(), listRenderers(kv)]);
       const scopes = [...new Set(all.map(e => e.project))].filter(p => p !== ALL_PROJECTS);
       // A project's list is its card: its own widgets and the ones for every project, in the card's order.
@@ -251,6 +258,24 @@ export default function plugin(bb: BbPluginApi) {
             if (!(await removeRenderer(kv, positionals.name))) throw new PluginCliError(`no renderer ${positionals.name}`, { code: "not_found" });
             bb.rpc.experimental_invalidate([rendererTag(positionals.name), OVERVIEW_TAG]);
             return { exitCode: 0, stdout: `removed renderer ${positionals.name}\n` };
+          },
+        }),
+        order: cliCommand({
+          summary: "Set the order of a project's card: the given widgets first, in this order; the rest keep theirs after them",
+          options: {
+            project: projectOption,
+            ids: { type: "string", required: true, repeatable: true, split: ",", description: "Widget ids in the order wanted, comma-separated (a widget for every project as */id)." },
+          },
+          async run({ options }, ctx) {
+            const project = await resolveProject(options.project, ctx.projectId);
+            const present = new Map((await entriesFor(kv, project)).map(e => [e.id, widgetKey(e)]));
+            const keys = options.ids.map(id => (id.includes("/") ? id : (present.get(id) ?? `${project}/${id}`)));
+            const unknown = keys.filter(k => ![...present.values()].includes(k));
+            if (unknown.length) throw new PluginCliError(`not on this card: ${unknown.join(", ")}`, { code: "not_found", hint: "Run `bb widgets list --project …` for ids." });
+            const rest = (await readOrder(kv, project)).filter(k => !keys.includes(k));
+            await writeOrder(kv, project, [...keys, ...rest]);
+            invalidate([projectTag(project)]);
+            return { exitCode: 0, stdout: `order of ${project}: ${keys.join(", ")}${rest.length ? `, then ${rest.join(", ")}` : ""}\n` };
           },
         }),
         list: cliCommand({
