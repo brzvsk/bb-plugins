@@ -2,7 +2,7 @@ import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import "./app.css";
 import { ProjectBoard } from "./board";
 import { ThreadProjectCrumb } from "./crumb";
-import { ScheduleSidebar } from "./sidebar";
+import { ScheduleSidebar, placeJump } from "./sidebar";
 import { SnoozeDialog, snoozeAction } from "./snooze";
 
 // Wide New thread layout only; the compact (mobile) home has its own structure.
@@ -28,6 +28,17 @@ export default definePluginApp(app => {
     component: ScheduleSidebar,
   });
   app.slots.experimental_threadAction(snoozeAction);
+  // ⌘1…⌘9: the places in the tiles' order, Home first (the sidebar replaces bb's thread list, whose
+  // own ⌘N jumped to the nth thread in it).
+  for (let n = 1; n <= 9; n++) {
+    app.commands.register({
+      id: `place-${n}`,
+      title: n === 1 ? "Go to Home" : `Go to place ${n}`,
+      defaultShortcut: { key: String(n), mod: true },
+      isAvailable: () => !!placeJump.current,
+      run: () => void placeJump.current?.(n),
+    });
+  }
 
   app.contentScripts.register({
     id: "new-thread-layout",

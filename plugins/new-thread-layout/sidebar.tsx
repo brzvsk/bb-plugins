@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { useEffect } from "react";
 import {
   experimental_Icon as Icon,
   experimental_ThreadStatusGlyph as StatusGlyph,
@@ -20,6 +21,9 @@ import { ScheduleList, placeSwitcher, splitPlaceName, tileMover, useBoardDrop, u
  * switches the New thread screen to that place; dragged among the others it reorders the projects in
  * the thread list's own order. The threads themselves live on the New thread screen.
  */
+/** Opens the nth place in the tiles' order (1 is Home); set while the sidebar is shown, for ⌘1…⌘9. */
+export const placeJump: { current: ((n: number) => boolean) | null } = { current: null };
+
 export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }: PluginThreadListProps) {
   useBoardDrop();
   const sidebar = experimental_useSidebarThreads();
@@ -47,6 +51,15 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
     else navigate.toCompose({ projectId });
     onNavigate();
   };
+
+  const order = [...(personal ? [personal.id] : []), ...tabs.map(t => t.id)];
+  placeJump.current = n => {
+    const id = order[n - 1];
+    if (!id) return false;
+    pick(id);
+    return true;
+  };
+  useEffect(() => () => void (placeJump.current = null), []);
 
   const drag = useDrag();
   const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
