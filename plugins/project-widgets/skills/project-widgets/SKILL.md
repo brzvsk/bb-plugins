@@ -16,6 +16,8 @@ Kinds and their `data`:
 - `metrics`: `{items: [{label, value, note?, tone?}]}`, two per row.
 - `markdown`: `{text}`, up to 8000 characters.
 
+In `status`, `list`, `kv` and `metrics`, an item may be a separator instead: `{"separator": true, "label"?: "Today"}`, a line with an optional small heading for the group under it.
+
 `tone` is neutral, good, warn, bad or info. `staleAfter` (seconds) greys the widget when no new data came in time; set it for anything live. Up to 50 items.
 
 Scope: `--project` takes a project id, `home` (bb's personal project), a unique part of the name, or `*` for every project. Inside a thread it defaults to the thread's project.

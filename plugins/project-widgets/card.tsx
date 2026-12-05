@@ -10,7 +10,7 @@ import {
   type PluginHomepageSectionProps,
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
-import { isStale, type WidgetView } from "./widget";
+import { isSeparator, isStale, type Separator, type WidgetView } from "./widget";
 
 /**
  * The project's widgets as a card at the New thread screen's upper right, like bb's thread context
@@ -82,7 +82,17 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   );
 }
 
-function WidgetsCard({ widgets, popover, style, onClose }: { widgets: WidgetView[]; popover: boolean; style: { top: number; right: number }; onClose: () => void }) {
+function WidgetsCard({
+  widgets,
+  popover,
+  style,
+  onClose,
+}: {
+  widgets: WidgetView[];
+  popover: boolean;
+  style: { top: number; right: number };
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!popover) return;
@@ -150,19 +160,28 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
     case "status":
       return (
         <ul className="pw-rows">
-          {doc.data.items.map((item, i) => (
-            <li key={i} className="pw-row" title={item.detail}>
-              <span className="pw-dot" data-pw-tone={item.tone ?? "neutral"} aria-hidden />
-              <span className="pw-label">{item.label}</span>
-              {item.value ? <span className="pw-value" data-pw-tone={item.tone}>{item.value}</span> : null}
-            </li>
-          ))}
+          {doc.data.items.map((item, i) =>
+            isSeparator(item) ? (
+              <SeparatorLine key={i} item={item} as="li" />
+            ) : (
+              <li key={i} className="pw-row" title={item.detail}>
+                <span className="pw-dot" data-pw-tone={item.tone ?? "neutral"} aria-hidden />
+                <span className="pw-label">{item.label}</span>
+                {item.value ? (
+                  <span className="pw-value" data-pw-tone={item.tone}>
+                    {item.value}
+                  </span>
+                ) : null}
+              </li>
+            ),
+          )}
         </ul>
       );
     case "list":
       return (
         <ul className="pw-rows pw-list">
           {doc.data.items.map((item, i) => {
+            if (isSeparator(item)) return <SeparatorLine key={i} item={item} as="li" />;
             const title = item.url ? (
               <a href={item.url} target="_blank" rel="noreferrer">
                 {item.title}
@@ -185,30 +204,46 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
     case "kv":
       return (
         <dl className="pw-kv">
-          {doc.data.items.map((item, i) => (
-            <div key={i} className="pw-kv-row">
-              <dt>{item.label}</dt>
-              <dd>{item.value}</dd>
-            </div>
-          ))}
+          {doc.data.items.map((item, i) =>
+            isSeparator(item) ? (
+              <SeparatorLine key={i} item={item} />
+            ) : (
+              <div key={i} className="pw-kv-row">
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
+            ),
+          )}
         </dl>
       );
     case "metrics":
       return (
         <div className="pw-metrics">
-          {doc.data.items.map((item, i) => (
-            <div key={i} className="pw-metric" title={item.note}>
-              <div className="pw-metric-value" data-pw-tone={item.tone}>
-                {item.value}
+          {doc.data.items.map((item, i) =>
+            isSeparator(item) ? (
+              <SeparatorLine key={i} item={item} />
+            ) : (
+              <div key={i} className="pw-metric" title={item.note}>
+                <div className="pw-metric-value" data-pw-tone={item.tone}>
+                  {item.value}
+                </div>
+                <div className="pw-metric-label">{item.label}</div>
               </div>
-              <div className="pw-metric-label">{item.label}</div>
-            </div>
-          ))}
+            ),
+          )}
         </div>
       );
     case "markdown":
       return <Markdown className="pw-markdown" content={doc.data.text} />;
   }
+}
+
+function SeparatorLine({ item, as: Tag = "div" }: { item: Separator; as?: "li" | "div" }) {
+  return (
+    <Tag className="pw-separator" role="separator">
+      {item.label ? <span>{item.label}</span> : null}
+    </Tag>
+  );
 }
 
 /** Where the card and its button go: under the pane's chrome row at its right edge; the button just left of bb's right-panel toggle when that floats over the pane. */

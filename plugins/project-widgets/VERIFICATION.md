@@ -42,3 +42,12 @@ Not checked:
 - The card sits 12 px under the chrome row.
 - `smoke.js` 17/17 headless: new no-drag check, card top 60.
 - A real click in the desktop window is still to be confirmed by the author.
+
+## 0.2.0 — 2026-12-05
+
+- Author's direction: each widget is its own plate instead of one card with dividers, and a separator is part of the JSON model.
+- The stack is transparent with an 8 px gap; each widget gets the border and background bb's thread context card uses.
+- Items of `status`, `list`, `kv` and `metrics` may be `{separator: true, label?}`: a hairline, with an optional heading.
+- Union errors still name the item's field: `describeIssues` reads the item branch.
+- vitest 10 tests; `smoke.js` 17/17 headless.
+- Screenshot on RUNET: three plates; Calls splits "Today" and "Mon" with labelled separators.

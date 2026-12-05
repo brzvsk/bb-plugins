@@ -18,7 +18,12 @@ export const ALL_PROJECTS = "*";
 
 const tone = z.enum(TONES);
 const text = (max: number) => z.string().max(max);
-const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item).max(50) }).strict();
+/** A line between items, with an optional small heading for the group under it. */
+const separator = z.object({ separator: z.literal(true), label: text(80).optional() }).strict();
+export type Separator = z.infer<typeof separator>;
+const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array(z.union([separator, item])).max(50) }).strict();
+
+export const isSeparator = (item: object): item is Separator => "separator" in item;
 
 const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
   z
@@ -95,9 +100,23 @@ export function parseProducerOutput(stdout: string): { ok: true; doc: WidgetDoc 
 export function describeIssues(error: z.ZodError): string {
   return error.issues
     .slice(0, 3)
-    .map(i => `${i.path.join(".") || "document"}: ${i.message}`)
+    .map(issue => {
+      const { path, message } = innermost(issue);
+      return `${path.join(".") || "document"}: ${message}`;
+    })
     .join("; ")
     .slice(0, 500);
+}
+
+type Issue = { path: PropertyKey[]; message: string; code?: string; errors?: Issue[][] };
+
+/** An item that is neither a separator nor valid fails as a union; name what is wrong in the item branch, not "Invalid input". */
+function innermost(issue: Issue): { path: PropertyKey[]; message: string } {
+  if (issue.code !== "invalid_union" || !issue.errors?.length) return issue;
+  const item = issue.errors.at(-1)!;
+  if (!item.length) return issue;
+  const inner = innermost(item[0]!);
+  return { path: [...issue.path, ...inner.path], message: inner.message };
 }
 
 /** Orders widgets by `order` (unset last), then title. */

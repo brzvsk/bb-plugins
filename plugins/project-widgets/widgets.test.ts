@@ -23,6 +23,12 @@ describe("parseProducerOutput", () => {
     expect(parseProducerOutput(`checking…\n${JSON.stringify({ kind: "markdown", title: "State", data: { text: "ok" } })}\n`)).toMatchObject({ ok: true, doc: { kind: "markdown" } });
   });
 
+  it("accepts separators among items, with or without a label", () => {
+    const doc = { kind: "list", title: "Calls", data: { items: [{ separator: true, label: "Today" }, { title: "Sync" }, { separator: true }, { title: "Retro" }] } };
+    expect(parseProducerOutput(JSON.stringify(doc)).ok).toBe(true);
+    expect(parseProducerOutput(JSON.stringify({ ...doc, data: { items: [{ separator: false }] } })).ok).toBe(false);
+  });
+
   it("names what is wrong", () => {
     expect(parseProducerOutput("")).toEqual({ ok: false, error: "the command printed nothing" });
     expect(parseProducerOutput("nope")).toEqual({ ok: false, error: "stdout is not JSON" });

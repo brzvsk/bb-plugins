@@ -17,6 +17,8 @@ The plugin knows no data sources. A widget is one JSON document in one of five k
 - `metrics`: big numbers, two per row;
 - `markdown`: free text.
 
+In the first four kinds an item may also be a separator (`{"separator": true, "label"?: …}`): a line, with an optional heading for the group under it. Each widget is its own plate in the stack.
+
 The card draws documents by kind, so a new source is a new script, not a plugin change. The schema is in `widget.ts`; agents get it from the `project-widgets` skill.
 
 The plugin keeps the last document per widget in its kv storage. Every write invalidates the card reads of that project (RPC tag `widgets:<project>`), so open cards redraw. There are two ways in.

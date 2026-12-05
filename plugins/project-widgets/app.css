@@ -39,36 +39,42 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   color: var(--muted-foreground);
 }
 
+/* The stack of widgets: each widget is its own plate, like bb's thread context card. */
 .pw-card {
   position: fixed;
   -webkit-app-region: no-drag;
   app-region: no-drag;
   z-index: 30;
   width: 288px;
-  max-height: min(36rem, calc(100vh - 4.5rem));
+  max-height: min(48rem, calc(100vh - 5rem));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   overflow-x: hidden;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--popover);
   color: var(--foreground);
   font-size: 12px;
   line-height: 1.4;
+  scrollbar-width: none;
+}
+.pw-card::-webkit-scrollbar {
+  display: none;
 }
 .pw-card[data-pw-popover] {
   z-index: 50;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
 
 .pw-widget {
-  padding: 4px 6px 6px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
 }
-.pw-widget + .pw-widget {
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+.pw-card[data-pw-popover] .pw-widget {
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
 .pw-widget[data-pw-stale] > :not(.pw-head),
 .pw-widget[data-pw-stale] .pw-title {
@@ -238,6 +244,27 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 
 .pw-markdown {
   font-size: 12px;
+}
+
+/* A separator item: a hairline, or a small heading for the group under it. */
+.pw-separator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 4px;
+  list-style: none;
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.pw-separator::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.pw-separator span {
+  flex-shrink: 0;
 }
 
 .pw-empty {
