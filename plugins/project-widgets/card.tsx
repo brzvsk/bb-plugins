@@ -204,7 +204,11 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
                   {item.time ? <span className="pw-time">{item.time}</span> : null}
                   {item.action ? <ActArrow /> : null}
                 </div>
-                {item.detail ? <div className="pw-detail">{item.detail}</div> : null}
+                {item.detail ? (
+                  <div className="pw-detail" data-pw-quiet={item.quietDetail || undefined}>
+                    {item.detail}
+                  </div>
+                ) : null}
               </li>
             );
           })}

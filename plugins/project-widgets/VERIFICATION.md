@@ -105,3 +105,8 @@ Not checked:
 - Cause: the last-run time lived only in memory. Every plugin reload (several that afternoon) and every manual `bb widgets run` made any producer due on the next view.
 - Fix: with nothing in memory, the stored data or error time is the last run (test).
 - Live: after a reload, opening COCKPIT left Бэкапы at its previous update ("1 min ago"), no new run.
+
+## 0.3.3 — quiet detail line, 2026-12-05
+
+- A list item's `quietDetail: true` draws its detail line in a fainter grey (muted foreground at 60%).
+- Live on Cockpit's Звонки: call rows have quiet details; the failed-queue row keeps its normal detail.

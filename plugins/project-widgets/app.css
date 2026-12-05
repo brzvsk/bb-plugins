@@ -357,3 +357,8 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 .pw-row[data-pw-nested] .pw-label {
   color: var(--muted-foreground);
 }
+
+/* A list item's quiet detail line: secondary facts recede behind the title. */
+.pw-detail[data-pw-quiet] {
+  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}

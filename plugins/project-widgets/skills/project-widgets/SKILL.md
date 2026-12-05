@@ -11,7 +11,7 @@ The Project Widgets card sits at the New thread screen's upper right, per projec
 
 Kinds and their `data`:
 - `status`: `{items: [{label, value?, detail?, tone?}]}`, a coloured dot per row.
-- `list`: `{items: [{title, detail?, time?, tone?, url?}]}`, for events, calls, meetings.
+- `list`: `{items: [{title, detail?, quietDetail?, time?, tone?, url?}]}`, for events, calls, meetings; `quietDetail: true` greys the detail line for secondary facts such as participants.
 - `kv`: `{items: [{label, value}]}`.
 - `metrics`: `{items: [{label, value, note?, tone?}]}`, two per row.
 - `markdown`: `{text}`, up to 8000 characters.
