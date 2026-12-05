@@ -83,12 +83,15 @@ export interface Board {
   quiet?: BoardRow[];
 }
 
+/** Home's Last activity reaches back a day: what was active today. */
+export const LAST_ACTIVITY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * A thread worth seeing across projects right now: it has news (unread, or asks for the author), or
- * its last message is under an hour old (bb's latestAttentionAt; read or pin changes do not count).
+ * A thread worth seeing across projects: it has news (unread, or asks for the author), or its last
+ * message is under a day old (bb's latestAttentionAt; read or pin changes do not count).
  */
 export function isLastActivity(r: BoardRow, now: number): boolean {
-  return r.attention || (r.thread.isUnread && !r.background) || now - (r.thread.latestAttentionAt || r.thread.updatedAt) < TAKEN_HOLD_MS;
+  return r.attention || (r.thread.isUnread && !r.background) || now - (r.thread.latestAttentionAt || r.thread.updatedAt) < LAST_ACTIVITY_MS;
 }
 
 /** Runtime states in which the thread's agent is at work. */
@@ -351,8 +354,8 @@ export function buildOverview(
   return {
     pinned: all(b => b.pinned).sort((a, b) => pinOrder(a.thread, b.thread)),
     running: all(b => b.running).sort(open),
-    // A project's thread joins home while it has news, and for an hour after its last message, like
-    // an automation's thread the author took back; the others wait in `quiet` for "All threads".
+    // A project's thread joins home while it has news, and for a day after its last message; the
+    // others wait in `quiet` for "All threads".
     inProgress: boards.flatMap((b, i) => (ids[i] === homeProjectId ? b.inProgress : b.inProgress.filter(r => isLastActivity(r, now)))),
     quiet: boards.flatMap((b, i) => (ids[i] === homeProjectId ? [] : b.inProgress.filter(r => !isLastActivity(r, now)))),
     scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns, threads, now)),

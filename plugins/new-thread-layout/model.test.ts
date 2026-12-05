@@ -291,7 +291,7 @@ describe("buildOverview", () => {
       thread({ id: "kid", projectId: "b", parentThreadId: "kidrun", runtimeStatus: "active" }),
       thread({ id: "unread", projectId: "a", isUnread: true, updatedAt: NOW - H }),
       thread({ id: "asks", projectId: "b", hasPendingInteraction: true, updatedAt: NOW - 5 * H }),
-      thread({ id: "quiet", projectId: "a", updatedAt: NOW - 5 * H }),
+      thread({ id: "quiet", projectId: "a", updatedAt: NOW - 30 * H }),
       thread({ id: "gone", projectId: "a", isArchived: true, archivedAt: NOW }),
       thread({ id: "mine", projectId: "home", updatedAt: NOW - 2 * H }),
       thread({ id: "hiddenproj", projectId: "c", isUnread: true }),
@@ -439,13 +439,13 @@ describe("automation marks on thread rows", () => {
   });
 });
 
-describe("home keeps a project's thread for an hour after its last activity", () => {
-  it("shows a quiet thread touched 20 minutes ago, not one touched two hours ago", () => {
+describe("home keeps a project's thread for a day after its last message", () => {
+  it("shows a quiet thread with a message 20 minutes ago, not one from 30 hours ago", () => {
     const threads = [
       thread({ id: "fresh", projectId: "a", updatedAt: NOW - 20 * 60 * 1000 }),
-      thread({ id: "stale", projectId: "a", updatedAt: NOW - 2 * H }),
+      thread({ id: "stale", projectId: "a", updatedAt: NOW - 30 * H }),
       // Read just now, but its last message is old: it stays in its project.
-      thread({ id: "touched", projectId: "a", updatedAt: NOW - 60 * 1000, latestAttentionAt: NOW - 3 * H }),
+      thread({ id: "touched", projectId: "a", updatedAt: NOW - 60 * 1000, latestAttentionAt: NOW - 30 * H }),
     ];
     const o = buildOverview(threads, [], ["a"], "home", NOW);
     expect(o.inProgress.map(r => r.thread.id)).toEqual(["fresh"]);
