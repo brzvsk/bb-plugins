@@ -39,13 +39,14 @@ Widgets with `staleAfter` grey out when their data is older than that many secon
 
 ## Test widgets
 
-The skeleton's data is fake on purpose:
+The skeleton's data is fake on purpose and lives on Cockpit only:
 
 ```sh
-bb widgets producer --project runet --id connections --every 5 --when watched \
+bb widgets producer --project cockpit --id connections --every 5 --when watched \
   --command "$PWD/examples/connections-stub.sh"
-bb widgets push --project runet --id calls --json '{"kind":"list","title":"Calls (stub)","order":2,"data":{"items":[{"title":"Созвон с провайдером","time":"14:00"}]}}'
-bb widgets push --project cockpit --id state --json '{"kind":"markdown","title":"State of the project","data":{"text":"…"}}'
+bb widgets push --project cockpit --id calls --json '{"kind":"list","title":"Calls (stub)","order":2,"data":{"items":[{"separator":true,"label":"Today"},{"title":"Созвон с провайдером","time":"14:00"}]}}'
+bb widgets push --project cockpit --id traffic --json '{"kind":"metrics","title":"Traffic (stub)","order":3,"data":{"items":[{"label":"users online","value":"1 284","tone":"good"}]}}'
+bb widgets push --project cockpit --id state --json '{"kind":"markdown","title":"State of the project","order":0,"data":{"text":"…"}}'
 ```
 
 ## Checks

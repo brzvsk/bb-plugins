@@ -51,3 +51,4 @@ Not checked:
 - Union errors still name the item's field: `describeIssues` reads the item branch.
 - vitest 10 tests; `smoke.js` 17/17 headless.
 - Screenshot on RUNET: three plates; Calls splits "Today" and "Mon" with labelled separators.
+- Same day, author: test widgets moved from RUNET to Cockpit (RUNET has none). `smoke.js` now runs on COCKPIT, 17/17.

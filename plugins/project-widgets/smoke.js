@@ -1,7 +1,7 @@
 // Live smoke check for Project Widgets, run in a headless bb browser-automation session:
 //   S=$(bb browser-automation open --backend local --headless --machine <host> --json | jq -r .id)
 //   bb browser-automation run "$S" --timeout 120s --script "$(cat smoke.js)"
-// Needs Project Home's sidebar (tiles) and the test widgets on RUNET (README → Test widgets); none on CREATORS.
+// Needs Project Home's sidebar (tiles) and the test widgets on Cockpit (README → Test widgets); none on CREATORS.
 // Changes the pin preference and the right panel and puts both back. Returns { ok, checks }.
 
 const base = typeof BASE === "string" ? BASE : "http://127.0.0.1:38886";
@@ -39,12 +39,12 @@ await wait(5000);
 const pinnedBefore = await page.evaluate(() => localStorage.getItem("project-widgets.pinned"));
 await page.evaluate(() => localStorage.removeItem("project-widgets.pinned"));
 
-await place("RUNET");
+await place("COCKPIT");
 let s = await state();
 check("wide pane: card shown, pinned by default", s.card && !s.popover && s.toggle?.pressed === "true", JSON.stringify(s.toggle));
 check("card under the chrome row at the pane's right", s.cardTop >= 55 && s.cardTop <= 66 && s.cardRight <= 24, `${s.cardTop} ${s.cardRight}`);
 check("button just left of bb's right-panel toggle", s.toggle && s.panelToggle && s.panelToggle.left - s.toggle.left > 20 && s.panelToggle.left - s.toggle.left < 40, `${s.toggle?.left} ${s.panelToggle?.left}`);
-check("RUNET widgets listed by order", s.titles.join("|") === "Connections (stub)|Calls (stub)|Traffic (stub, HTTP push)", s.titles.join("|"));
+check("Cockpit widgets listed by order", s.titles.join("|") === "State of the project|Connections (stub)|Calls (stub)|Traffic (stub)", s.titles.join("|"));
 check("no section title from bb", !s.sectionTitle);
 check("button and card are no-drag in the desktop window row", await page.evaluate(() => [".pw-toggle", ".pw-card"].every(sel => { const st = getComputedStyle(document.querySelector(sel)); return (st.webkitAppRegion || st.getPropertyValue("app-region") || st.getPropertyValue("-webkit-app-region")) === "no-drag"; })));
 
