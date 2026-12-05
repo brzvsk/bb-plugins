@@ -3,9 +3,10 @@ import { z } from "zod";
 import type { PriceOverrides } from "../../src/prices.js";
 import type { UsageReport } from "../../src/report.js";
 import type { ThreadDirectory } from "./directory.js";
-import { createEventReader } from "./events.js";
+import { throttleByKey } from "./coalesce.js";
+import { createEventReader, EVENT_READ_QUIET_MS } from "./events.js";
 import { type Harness, harnessOf } from "./harnesses.js";
-import { HOST_BATCH, hostContract, hostSignals } from "./host/contract.js";
+import { HOST_BATCH, hostContract, hostSignals, type HostHarness } from "./host/contract.js";
 import { createHostWatch } from "./hosts.js";
 import { sessionStem } from "./host/pi-sessions.js";
 import { logKey } from "./keys.js";
@@ -27,7 +28,9 @@ const HOST_WAIT_CONCURRENCY = 4;
 const HOST_WAIT_PENDING_MAX = 2 * HOST_WAIT_CONCURRENCY;
 const REPORT_TTL_MS = 60_000;
 /** How many threads are looked up at once: enough to use a fast bb, few enough not to swamp it. */
-const FACTS_CONCURRENCY = 32;
+const FACTS_CONCURRENCY = 8;
+/** How many event-backed threads are read at once, so a page over hundreds of threads does not flood bb. */
+const EVENTS_CONCURRENCY = 8;
 /** How long an unreachable host is left alone after its first failure; each failure in a row doubles it, up to HOST_RETRY_MAX_MS. */
 const HOST_RETRY_MS = 60_000;
 const HOST_RETRY_MAX_MS = 30 * 60_000;
@@ -52,6 +55,8 @@ export interface LogReport {
   report: UsageReport;
   at: number;
   source: "log" | "events";
+  /** The last saved report, not corroborated by this read. */
+  stale?: true;
 }
 
 export interface ReportSource {
@@ -72,6 +77,8 @@ export interface ReportSource {
   missingLog(threadId: string): { searched: string[] } | null;
   /** Read the thread from its machine again on the next read, as after its pi named a new session log. */
   invalidate(threadId: string): void;
+  /** Bumped each time the source drops this thread's figures to read it again, so a cache built on its report knows it is stale. */
+  version(threadId: string): number;
   /** The thread's log is in a folder its machine does not watch, so a report from its pi is the only news that it changed. */
   unwatched(threadId: string): boolean;
   /** Reads these threads' details in the background, so a page over them does not start cold. */
@@ -158,6 +165,8 @@ export function createReportSource(
     retryMs?: number;
     retryMax?: number;
     hostWaitStepsMs?: readonly number[];
+    /** How long a working thread's event notices are folded together; tests pass 0. */
+    quietMs?: number;
     /** The session log a pi thread's Burn pi extension last named, for the host to read first. */
     sessionFileOf?: (threadId: string) => Promise<string | null>;
   },
@@ -167,7 +176,7 @@ export function createReportSource(
   const retryMax = opts.retryMax ?? FACTS_RETRY_MAX;
   const hostWaitSteps = opts.hostWaitStepsMs ?? HOST_WAIT_STEPS_MS;
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals });
-  const events = createEventReader(bb, { onChange: opts.onChange, now, overrides: opts.overrides });
+  const events = createEventReader(bb, { onChange: opts.onChange, now, overrides: opts.overrides, ...(opts.quietMs !== undefined ? { quietMs: opts.quietMs } : {}) });
   const facts = new Map<string, Facts>();
   const statuses = new Map<string, string>();
   // When a thread event last set each thread's status, so a lookup answered from before it does not undo it.
@@ -368,7 +377,7 @@ export function createReportSource(
     // Only pi's bridge names its session files after these ids.
     const stems = reader === "pi-log" ? new Set(sessionIds.map(sessionStem)) : new Set<string>();
     let parentSessionIds: string[] | undefined;
-    if (reader === "claude-log" && row.sourceThreadId) {
+    if ((reader === "claude-log" || reader === "antigravity-log") && row.sourceThreadId) {
       parentSessionIds = [...new Set(await identitiesOf(row.sourceThreadId))].slice(-SESSIONS_MAX);
     }
     return { at: now(), hostId, providerId: row.providerId, sessionIds, identified: identities.length > 0, stems, since: row.since, parentSessionIds };
@@ -589,13 +598,15 @@ export function createReportSource(
 
   async function ask(
     hostId: string,
-    harness: "pi" | "omp" | "opencode" | "claude",
+    harness: HostHarness,
     threadIds: string[],
     answers: Map<string, LogReport | null>,
   ): Promise<void> {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    // Only the Claude reader prices tokens from this table; pi and opencode record their own cost.
-    const prices = harness === "claude" ? (opts.overrides?.() ?? {}) : {};
+    // Host readers that price tokens themselves take Burn's overrides; pi and opencode record their own cost.
+    const prices = harness === "claude" || harness === "antigravity" || harness === "kimi" || harness === "grok" ? (opts.overrides?.() ?? {}) : {};
+    // The Claude and Antigravity readers leave out what a forked thread copied from its parent.
+    const forks = harness === "claude" || harness === "antigravity";
     for (let start = 0; start < threadIds.length; start += HOST_BATCH) {
       const batch = threadIds.slice(start, start + HOST_BATCH);
       // Taken before anything awaits, so news that arrives meanwhile, such as a new session file, outdates this read.
@@ -621,11 +632,12 @@ export function createReportSource(
             threads: batch.map((threadId) => ({
               threadId,
               sessionIds: facts.get(threadId)?.sessionIds ?? [threadId],
-              ...(harness === "claude" && facts.get(threadId)?.since !== undefined ? { since: facts.get(threadId)!.since! } : {}),
-              ...(harness === "claude" && facts.get(threadId)?.parentSessionIds !== undefined ? { parentSessionIds: facts.get(threadId)!.parentSessionIds! } : {}),
+              ...((forks || harness === "kimi" || harness === "grok") && facts.get(threadId)?.since !== undefined ? { since: facts.get(threadId)!.since! } : {}),
+              ...(forks && facts.get(threadId)?.parentSessionIds !== undefined ? { parentSessionIds: facts.get(threadId)!.parentSessionIds! } : {}),
+              ...(harness === "antigravity" && facts.get(threadId)?.providerId ? { providerId: facts.get(threadId)!.providerId! } : {}),
               ...(hints.has(threadId) ? { sessionFile: hints.get(threadId)! } : {}),
             })),
-            ...(harness === "claude" && Object.keys(prices).length > 0 ? { prices } : {}),
+            ...((harness === "claude" || harness === "antigravity" || harness === "kimi" || harness === "grok") && Object.keys(prices).length > 0 ? { prices } : {}),
           },
           { hostId, timeoutMs: HOST_TIMEOUT_MS },
         );
@@ -636,7 +648,20 @@ export function createReportSource(
         if (failure === undefined) failures.set(hostId, { at, delay: HOST_RETRY_MS });
         else if (at - failure.at >= failure.delay) failures.set(hostId, { at, delay: Math.min(failure.delay * 2, HOST_RETRY_MAX_MS) });
         if (failure === undefined) {
-          const what = harness === "claude" ? "Claude transcripts" : harness === "omp" ? "OMP session logs" : harness === "pi" ? "pi session logs" : "opencode's database";
+          const what =
+            harness === "claude"
+              ? "Claude transcripts"
+              : harness === "antigravity"
+                ? "Antigravity transcripts"
+                : harness === "kimi"
+                  ? "Kimi Code logs"
+                  : harness === "grok"
+                    ? "Grok Build usage files"
+                    : harness === "omp"
+                      ? "OMP session logs"
+                      : harness === "pi"
+                        ? "pi session logs"
+                        : "opencode's database";
           bb.log.warn(`reading ${what} on ${hostId} failed, so Burn shows the last figures it read there and asks again after a growing wait: ${message(err)}`);
         }
         return;
@@ -659,14 +684,14 @@ export function createReportSource(
         if (gen === priceGeneration && got?.report.coverage === "partial") {
           const kept = await lastKept(threadId);
           // A session log is only ever appended to, so for pi and OMP a saved report with more spend is the fuller one.
-          if (kept && (harness === "claude" ? kept.report.coverage !== "partial" : kept.report.cost.total > got.report.cost.total)) {
-            const what = harness === "omp" ? "OMP" : harness === "pi" ? "pi" : "Claude";
+          if (kept && (harness === "claude" || harness === "antigravity" ? kept.report.coverage !== "partial" : kept.report.cost.total > got.report.cost.total)) {
+            const what = harness === "omp" ? "OMP" : harness === "pi" ? "pi" : harness === "antigravity" ? "Antigravity" : harness === "kimi" ? "Kimi Code" : harness === "grok" ? "Grok Build" : "Claude";
             got = {
               ...kept,
               report: {
                 ...kept.report,
                 coverage: "partial",
-                coverageNote: `Partial latest ${what} history: showing the last saved ${harness === "claude" ? "transcript" : "session"} report.`,
+                coverageNote: `Partial latest ${what} history: showing the last saved ${harness === "claude" || harness === "antigravity" ? "transcript" : "session"} report.`,
               },
             };
           }
@@ -710,9 +735,9 @@ export function createReportSource(
     const reader = harnessOf(thread.providerId).reader;
     if (reader === "events") events.invalidate(thread.id);
     // These readers have no filesystem watch; read again after the provider finishes.
-    else if (reader === "opencode-db" || reader === "claude-log" || reader === "omp-log") {
+    else if (reader === "opencode-db" || reader === "claude-log" || reader === "omp-log" || reader === "antigravity-log" || reader === "kimi-log" || reader === "grok-usage") {
       invalidate(thread.id);
-      if (reader === "claude-log" || reader === "omp-log") events.invalidate(thread.id);
+      if (reader === "claude-log" || reader === "omp-log" || reader === "kimi-log" || thread.providerId === "opencode2") events.invalidate(thread.id);
     }
     opts.onChange([thread.id]);
   }
@@ -731,13 +756,26 @@ export function createReportSource(
   });
   for (const name of ["thread.idle", "thread.failed"] as const) bb.events.on(name, ({ thread }) => heardStatus(thread));
   // BB records events at most once a second; refresh readers without a filesystem watch while they work.
+  // Each change makes every open window ask for the thread's figures again, so a working
+  // agent's once-a-second notices are folded into one change per quiet window.
+  const logProviders = new Map<string, string>();
+  const logChanged = throttleByKey(opts.quietMs ?? EVENT_READ_QUIET_MS, (threadId) => {
+    if (disposed) return;
+    invalidate(threadId);
+    const providerId = logProviders.get(threadId);
+    if (providerId === "opencode2" || providerId === "acp-kimi-code") events.invalidate(threadId);
+    opts.onChange([threadId]);
+  });
   bb.events.on("experimental_thread.events", ({ thread }) => {
-    if (!["opencode-db", "claude-log", "omp-log"].includes(harnessOf(thread.providerId).reader)) return;
-    invalidate(thread.id);
-    opts.onChange([thread.id]);
+    if (!["opencode-db", "claude-log", "omp-log", "antigravity-log", "kimi-log", "grok-usage"].includes(harnessOf(thread.providerId).reader)) return;
+    remember(logProviders, thread.id, thread.providerId);
+    logChanged(thread.id);
   });
 
   return {
+    version(threadId) {
+      return versions.get(threadId) ?? 0;
+    },
     missingLog(threadId) {
       const found = missing.get(threadId);
       return found === undefined ? null : { searched: found.searched };
@@ -764,12 +802,13 @@ export function createReportSource(
       });
       const factsInTime = await settlesBy(factsRun, until);
       // Nothing below awaits until every read is registered, so two callers never ask a host for the same thread.
-      const wanted = new Map<string, { hostId: string; harness: "pi" | "omp" | "opencode" | "claude"; threadIds: string[] }>();
+      const wanted = new Map<string, { hostId: string; harness: HostHarness; threadIds: string[] }>();
+      const eventTargets: Array<{ threadId: string; providerId: string }> = [];
       for (const { threadId, hostId, providerId } of looked) {
         if (fresh(threadId)) continue;
         const reader = providerId === null ? null : harnessOf(providerId).reader;
         if (providerId !== null && reader === "events") {
-          own.push(events.reportOf(threadId, providerId).then((got) => void fromEvents.set(threadId, got && { ...got, source: "events" })));
+          eventTargets.push({ threadId, providerId });
           continue;
         }
         const under = reading.get(threadId);
@@ -778,7 +817,20 @@ export function createReportSource(
           continue;
         }
         if (hostId === null || !hosts.connected(hostId) || hostDown(hostId)) continue;
-        const harness = reader === "claude-log" ? "claude" : reader === "omp-log" ? "omp" : reader === "opencode-db" ? "opencode" : "pi";
+        const harness: HostHarness =
+          reader === "claude-log"
+            ? "claude"
+            : reader === "antigravity-log"
+              ? "antigravity"
+              : reader === "kimi-log"
+                ? "kimi"
+                : reader === "grok-usage"
+                  ? "grok"
+                  : reader === "omp-log"
+                    ? "omp"
+                    : reader === "opencode-db"
+                      ? "opencode"
+                      : "pi";
         const key = `${hostId}:${harness}`;
         const group = wanted.get(key) ?? { hostId, harness, threadIds: [] };
         group.threadIds.push(threadId);
@@ -787,6 +839,14 @@ export function createReportSource(
       // Snapshot before any await below: only the threads already in `wanted` are accounted for here,
       // so the rest are exactly the ones a late fact lookup still has to signal.
       const ready = new Set(looked.map((l) => l.threadId));
+      if (eventTargets.length > 0) {
+        own.push(
+          eachLimit(eventTargets, EVENTS_CONCURRENCY, async ({ threadId, providerId }) => {
+            const got = await events.reportOf(threadId, providerId);
+            fromEvents.set(threadId, got && { ...got, source: "events" });
+          }),
+        );
+      }
       for (const { hostId, harness, threadIds: asked } of wanted.values()) {
         const run = ask(hostId, harness, asked, answers);
         for (const threadId of asked) reading.set(threadId, { run, until });
@@ -818,8 +878,13 @@ export function createReportSource(
         const best = lost
           ? { ...kept, report: { ...kept.report, coverage: "partial" as const, coverageNote: "Burn can no longer find this thread's pi session log, so these are the last figures it read." } }
           : kept;
-        if (best) out.set(threadId, best);
-        else if (facts.get(threadId)?.providerId === "claude-code" || facts.get(threadId)?.providerId === "acp-omp") {
+        if (best) out.set(threadId, got ? best : { ...best, stale: true });
+        else if (
+          facts.get(threadId)?.providerId === "claude-code" ||
+          facts.get(threadId)?.providerId === "acp-omp" ||
+          facts.get(threadId)?.providerId === "opencode2" ||
+          facts.get(threadId)?.providerId === "acp-kimi-code"
+        ) {
           const providerId = facts.get(threadId)!.providerId!;
           const fallback = await events.reportOf(threadId, providerId);
           if (fallback)
@@ -829,9 +894,14 @@ export function createReportSource(
               report: {
                 ...fallback.report,
                 coverage: "partial",
-                coverageNote: providerId === "acp-omp"
-                  ? "Limited coverage: OMP session logs are unavailable. Only BB's recorded usage is shown; model calls, tokens and timing may be missing."
-                  : "Limited coverage: saved history is unavailable; some subagent usage and earlier turns may be missing.",
+                coverageNote:
+                  providerId === "acp-omp"
+                    ? "Limited coverage: OMP session logs are unavailable. Only BB's recorded usage is shown; model calls, tokens and timing may be missing."
+                    : providerId === "opencode2"
+                      ? "Limited coverage: OpenCode's database is unavailable. Only BB's recorded usage is shown; model calls, cost and child sessions may be missing."
+                      : providerId === "acp-kimi-code"
+                        ? "Limited coverage: Kimi Code session logs are unavailable. Only BB's recorded usage is shown; native agent calls, tokens and cost may be missing."
+                        : "Limited coverage: saved history is unavailable; some subagent usage and earlier turns may be missing.",
               },
             });
         }
@@ -902,11 +972,15 @@ export function createReportSource(
       retryAttempts.delete(threadId);
       hostSteps.delete(threadId);
       hostQueue.delete(threadId);
-      for (const map of [facts, statuses, heardAt, reports, versions, saved, reading, looking, starts, owners, missing, ran, unwatchedThreads]) map.delete(threadId);
+      for (const map of [facts, statuses, heardAt, reports, versions, saved, reading, looking, starts, owners, missing, ran, unwatchedThreads, logProviders]) map.delete(threadId);
+      // A window still open would otherwise read and announce the deleted thread at its end.
+      logChanged.cancel(threadId);
       await events.forget(threadId);
     },
     dispose() {
       disposed = true;
+      logChanged.dispose();
+      events.dispose();
       hosts.dispose();
       hostQueue.clear();
       for (const timers of [retryTimers, hostTimers]) {

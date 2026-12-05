@@ -101,7 +101,7 @@ export interface UsageReport {
   cacheHitPct: number | null;
   context: { tokens: number | null; window: number; percent: number | null } | null;
   byModel: ModelRow[];
-  /** The last SERIES_MAX calls; `turn` is the TurnRow.n the call belongs to. */
+  /** The last SERIES_MAX usage samples; `turn` is the TurnRow.n the call belongs to. */
   series: { at: number; cost: number; tokens: number; turn: number }[];
   /** Every turn so far, including those no longer in `turns`. */
   turnCount: number;
@@ -120,6 +120,8 @@ export interface UsageReport {
   stoppedAt: number | null;
   /** Some of the cost is a list-price estimate rather than recorded by the harness. */
   estimated: boolean;
+  /** Some token usage has no positive cost; a free call and a missing price may look the same. */
+  possiblyUnpriced?: boolean;
 }
 
 /** Structural on purpose: pi's SessionEntry interfaces are assignable, and tests use plain objects. */
@@ -176,7 +178,7 @@ interface Usage {
 interface Counted {
   usage: Usage;
   key: string;
-  call: boolean;
+  calls: number;
   durationMs?: number;
   stopReason?: string;
 }
@@ -200,6 +202,7 @@ interface Loose {
   usage?: Usage;
   provider?: string;
   model?: string;
+  modelCalls?: number;
 }
 
 interface TurnDraft extends TurnRow {
@@ -214,20 +217,20 @@ function classify(entry: Loose): Counted | null {
     return {
       usage: message.usage,
       key: `${message.provider}/${message.responseModel ?? message.model}`,
-      call: true,
+      calls: 1,
       durationMs: message.durationMs,
       stopReason: message.stopReason,
     };
   }
   if ((entry.type === "usage" || entry.type === "model_usage") && entry.usage) {
-    return { usage: entry.usage, key: `${entry.provider}/${entry.model}`, call: false };
+    return { usage: entry.usage, key: `${entry.provider}/${entry.model}`, calls: entry.type === "model_usage" ? (entry.modelCalls ?? 0) : 0 };
   }
   if (entry.type === "message" && message?.role === "toolResult") {
     const usage = message.usage ?? (message.toolName === "task" ? message.details?.usage : undefined);
-    if (usage) return { usage, key: TOOLS_KEY, call: false };
+    if (usage) return { usage, key: TOOLS_KEY, calls: 0 };
   }
   if ((entry.type === "compaction" || entry.type === "branch_summary") && entry.usage) {
-    return { usage: entry.usage, key: TOOLS_KEY, call: false };
+    return { usage: entry.usage, key: TOOLS_KEY, calls: 0 };
   }
   return null;
 }
@@ -350,7 +353,7 @@ interface DayDraft extends Omit<DayRow, "day" | "models"> {
 interface Sample {
   key: string;
   usage: Usage;
-  call: boolean;
+  calls: number;
   /** The call's duration when it is a call that recorded one. */
   ms: number | null;
   stopReason: string | undefined;
@@ -377,7 +380,7 @@ function dayDraft(days: Map<string, DayDraft>, day: string): DayDraft {
   return draft;
 }
 
-function addDay(draft: DayDraft, { key, usage, call, ms, stopReason }: Sample): void {
+function addDay(draft: DayDraft, { key, usage, calls, ms, stopReason }: Sample): void {
   const cost = usage.cost.total;
   draft.cost += cost;
   draft.tokens.input += usage.input;
@@ -393,9 +396,8 @@ function addDay(draft: DayDraft, { key, usage, call, ms, stopReason }: Sample): 
   model.cost += cost;
   model.tokens += tokensOf(usage);
   draft.models.set(key, model);
-  if (!call) return;
-  draft.calls++;
-  model.calls++;
+  draft.calls += calls;
+  model.calls += calls;
   if (ms === null) return;
   const bucket = callTimeBucket(ms);
   draft.callTime[bucket] = (draft.callTime[bucket] ?? 0) + 1;
@@ -442,12 +444,12 @@ function foldDayModels(models: Map<string, DayModel>): DayModel[] {
   return [...rows.slice(0, DAY_MODELS_MAX - 1), other];
 }
 
-function addHour(hours: Map<number, HourRow>, at: number, { usage, call }: Sample): void {
+function addHour(hours: Map<number, HourRow>, at: number, { usage, calls }: Sample): void {
   const hour = Math.floor(at / HOUR_MS);
   const row = hours.get(hour) ?? { hour, calls: 0, tokens: 0, cost: 0 };
   row.tokens += tokensOf(usage);
   row.cost += usage.cost.total;
-  if (call) row.calls++;
+  row.calls += calls;
   hours.set(hour, row);
 }
 
@@ -552,6 +554,7 @@ export function buildReport(
   let calls = 0;
   let lastTurnCost = 0;
   let estimated = false;
+  let possiblyUnpriced = false;
   let started = false;
   let startedAt = 0;
   let updatedAt = 0;
@@ -578,9 +581,9 @@ export function buildReport(
     }
     const counted = classify(entry);
     if (!counted) continue;
-    const { usage, key, call, durationMs, stopReason } = counted;
-    const ms = call && typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null;
-    const sample: Sample = { key, usage, call, ms, stopReason };
+    const { usage, key, calls: modelCalls, durationMs, stopReason } = counted;
+    const ms = modelCalls > 0 && typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null;
+    const sample: Sample = { key, usage, calls: modelCalls, ms, stopReason };
 
     tokens.input += usage.input;
     tokens.output += usage.output;
@@ -594,6 +597,7 @@ export function buildReport(
     cost.total += usage.cost.total;
     lastTurnCost += usage.cost.total;
     if (usage.estimated === true && usage.cost.total > 0) estimated = true;
+    if (usage.cost.total === 0 && tokensOf(usage) > 0) possiblyUnpriced = true;
 
     const row = models.get(key) ?? newModelRow(key);
     row.cost += usage.cost.total;
@@ -624,15 +628,18 @@ export function buildReport(
     addDay(dayDraft(utcDays, dayKey(at, "UTC")), sample);
     addHour(hours, at, sample);
 
-    if (call) {
-      row.calls++;
-      calls++;
+    const aggregate = entry.type === "model_usage" && entry.modelCalls !== undefined;
+    if (modelCalls > 0 || aggregate) {
+      row.calls += modelCalls;
+      calls += modelCalls;
       series.push({ at, cost: usage.cost.total, tokens: tokensOf(usage), turn: current.n });
-      current.calls++;
-      current.callCosts.push(usage.cost.total);
-      if (current.callCosts.length > CALL_COSTS_MAX) current.callCosts.shift();
+      current.calls += modelCalls;
+      if (!aggregate) {
+        current.callCosts.push(usage.cost.total);
+        if (current.callCosts.length > CALL_COSTS_MAX) current.callCosts.shift();
+        countTools(current, entry.message?.content);
+      }
       if (!current.models.includes(key) && current.models.length < TURN_MODELS_MAX) current.models.push(key);
-      countTools(current, entry.message?.content);
     }
   }
   if (turn) turns.push(finishTurn(turn));
@@ -660,5 +667,6 @@ export function buildReport(
     budget: null,
     stoppedAt: null,
     estimated,
+    possiblyUnpriced,
   };
 }

@@ -58,7 +58,7 @@ function composerFooter(): HTMLElement {
 }
 
 const settle = async () => act(async () => {});
-const chipButton = (slot: RenderedSlot) => within(slot.container).findByRole("button", { name: /Thread cost/ });
+const chipButton = (slot: RenderedSlot) => within(slot.container).findByRole("button", { name: /^Thread cost [^:]/ });
 const costOf = (total: number) => ({ input: total, output: 0, cacheRead: 0, cacheWrite: 0, total });
 
 const FAMILY = {
@@ -316,6 +316,7 @@ describe("Burn chip", () => {
       const slot = await renderChip(server);
       await vi.waitFor(async () => expect((await chipButton(slot)).dataset.running).toBe(""));
       expect(server.callsTo("usage")).toHaveLength(1);
+      await settle();
       running = false;
       await act(async () => {
         vi.advanceTimersByTime(WORKING_REFETCH_MS);
