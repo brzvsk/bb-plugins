@@ -10,7 +10,10 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { useCallback, useEffect, useState } from "react";
 import { automationsContract, gitContract } from "./contracts";
-import { automationStatus, branchView, sortAutomations, NOTIFY_OPTIONS, type ParentNotifications } from "./format";
+import { automationStatus, branchView, sortAutomations, startRefresh, NOTIFY_OPTIONS, type ParentNotifications } from "./format";
+
+/** How often an open card re-reads its automations (new, paused or just run). */
+const AUTOMATIONS_REFRESH_MS = 10_000;
 
 /**
  * Open an automation in the bundled Automations plugin. BbNavigate only reaches
@@ -51,6 +54,8 @@ export function AutomationsSection({ threadId }: ExperimentalThreadContextCardPr
     method: "automations_list",
     input: { targetThreadId: threadId },
   });
+  const { refetch } = list;
+  useEffect(() => startRefresh(refetch, AUTOMATIONS_REFRESH_MS), [refetch]);
   const items = sortAutomations(list.data ?? []);
   if (!items.length) return null;
   return (

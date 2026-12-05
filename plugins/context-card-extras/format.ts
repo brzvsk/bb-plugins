@@ -61,3 +61,24 @@ export const NOTIFY_OPTIONS: readonly { value: ParentNotifications; label: strin
   { value: "stuck", label: "Only when stuck" },
   { value: "off", label: "Off" },
 ];
+
+/**
+ * Re-read a list on a timer and when the window regains focus. The Automations
+ * plugin keeps its own cache and invalidates no shared RPC tags, so a read in
+ * the context card otherwise stays at what it loaded when the card opened.
+ * The timer skips while the window is hidden. Returns the cleanup.
+ */
+export function startRefresh(
+  refetch: () => unknown,
+  everyMs: number,
+  target: Pick<Window, "addEventListener" | "removeEventListener"> = window,
+  visible: () => boolean = () => document.visibilityState !== "hidden",
+): () => void {
+  const timer = setInterval(() => { if (visible()) void refetch(); }, everyMs);
+  const onFocus = () => { void refetch(); };
+  target.addEventListener("focus", onFocus);
+  return () => {
+    clearInterval(timer);
+    target.removeEventListener("focus", onFocus);
+  };
+}

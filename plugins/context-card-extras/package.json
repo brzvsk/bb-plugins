@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-context-card-extras",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Branch and automations in BB's thread context card.",
   "license": "MIT",
   "type": "module",

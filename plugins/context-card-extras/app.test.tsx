@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
-import { automationStatus, branchView, runTime, sortAutomations } from "./format";
+import { describe, expect, it, vi } from "vitest";
+import { automationStatus, branchView, runTime, sortAutomations, startRefresh } from "./format";
 
 describe("branchView", () => {
   it("shows the branch and how far it is from its merge base", () => {
@@ -50,5 +50,36 @@ describe("runTime", () => {
     expect(runTime(new Date(2026, 10, 8, 16, 45).getTime(), now)).toMatch(/^Today, /);
     expect(runTime(new Date(2026, 10, 9, 8, 15).getTime(), now)).toMatch(/^Tomorrow, /);
     expect(runTime(new Date(2026, 10, 10, 19, 30).getTime(), now)).not.toMatch(/^(Today|Tomorrow)/);
+  });
+});
+
+describe("startRefresh", () => {
+  it("re-reads on a timer and on window focus until cleaned up", () => {
+    vi.useFakeTimers();
+    const refetch = vi.fn();
+    const target = new EventTarget();
+    const stop = startRefresh(refetch, 10_000, target as unknown as Window);
+    vi.advanceTimersByTime(25_000);
+    expect(refetch).toHaveBeenCalledTimes(2);
+    target.dispatchEvent(new Event("focus"));
+    expect(refetch).toHaveBeenCalledTimes(3);
+    stop();
+    vi.advanceTimersByTime(30_000);
+    target.dispatchEvent(new Event("focus"));
+    expect(refetch).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+  it("skips timed reads while the window is hidden", () => {
+    vi.useFakeTimers();
+    const refetch = vi.fn();
+    let shown = false;
+    const stop = startRefresh(refetch, 10_000, new EventTarget() as unknown as Window, () => shown);
+    vi.advanceTimersByTime(20_000);
+    expect(refetch).not.toHaveBeenCalled();
+    shown = true;
+    vi.advanceTimersByTime(10_000);
+    expect(refetch).toHaveBeenCalledTimes(1);
+    stop();
+    vi.useRealTimers();
   });
 });
