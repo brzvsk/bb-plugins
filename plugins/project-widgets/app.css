@@ -328,3 +328,32 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   background: var(--state-hover);
   color: var(--foreground);
 }
+
+/* A folded group of status rows: the chevron turns when open; its rows sit indented under it. */
+.pw-group {
+  cursor: pointer;
+  border-radius: 4px;
+  margin-inline: -4px;
+  padding-inline: 4px;
+  outline: none;
+}
+.pw-group:hover,
+.pw-group:focus-visible {
+  background: var(--state-hover);
+}
+.pw-chevron {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--muted-foreground);
+  transition: transform 120ms;
+}
+.pw-group[aria-expanded="true"] .pw-chevron {
+  transform: rotate(90deg);
+}
+.pw-row[data-pw-nested] {
+  padding-left: 15px;
+}
+.pw-row[data-pw-nested] .pw-label {
+  color: var(--muted-foreground);
+}

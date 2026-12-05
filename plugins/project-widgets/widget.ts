@@ -51,8 +51,14 @@ const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
     })
     .strict();
 
+/**
+ * A status row. A row with `items` is a group: it shows folded and opens on click to its own rows, for
+ * the healthy rest that should not take room but stays one click away. Groups do not nest.
+ */
+const statusRow = z.object({ label: text(120).min(1), value: text(120).optional(), detail: text(300).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict();
+
 export const widgetDocSchema = z.discriminatedUnion("kind", [
-  member("status", items(z.object({ label: text(120).min(1), value: text(120).optional(), detail: text(300).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),
+  member("status", items(statusRow.extend({ items: z.array(statusRow).max(50).optional() }).strict())),
   member("list", items(z.object({ title: text(200).min(1), detail: text(300).optional(), time: text(40).optional(), tone: tone.optional(), url: z.string().url().max(2000).optional(), action: actionSchema.optional() }).strict())),
   member("kv", items(z.object({ label: text(120).min(1), value: text(300), action: actionSchema.optional() }).strict())),
   member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),

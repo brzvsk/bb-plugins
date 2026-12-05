@@ -89,3 +89,12 @@ Not checked:
 - `bb widgets run` now says when a run is already going instead of reporting a run that did not happen.
 - `smoke.js` 17/17, new check: problem rows are actions, healthy ones are not. The empty project is now BIBLE APP, because RUNET has a "Соединения" widget from another session.
 - Producers: cockpit `00dc00c0`, creators_crm `05b5c8d5`.
+
+## 0.3.1 — foldable groups, 2026-12-05
+
+- A status row may carry `items`: it shows folded with a chevron and opens on click (Enter or Space too) to its rows, indented; groups do not nest (test).
+- Cockpit's backups and jobs fold their healthy rows into such a group, each row with its time.
+- Disabled backups are no longer listed. backup-nona-lab was found disabled at this point, after failing with exit 75.
+- Backups refresh at most hourly while watched.
+- Live: the Бэкапы group went from 2 rows to 9 and back; no disabled target was shown.
+- `smoke.js` 17/17.

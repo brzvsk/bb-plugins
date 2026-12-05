@@ -181,20 +181,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
       return (
         <ul className="pw-rows">
           {doc.data.items.map((item, i) =>
-            isSeparator(item) ? (
-              <SeparatorLine key={i} item={item} as="li" />
-            ) : (
-              <li key={i} className="pw-row" title={item.detail} {...rowAction(ctx, item)}>
-                <span className="pw-dot" data-pw-tone={item.tone ?? "neutral"} aria-hidden />
-                <span className="pw-label">{item.label}</span>
-                {item.value ? (
-                  <span className="pw-value" data-pw-tone={item.tone}>
-                    {item.value}
-                  </span>
-                ) : null}
-                {item.action ? <ActArrow /> : null}
-              </li>
-            ),
+            isSeparator(item) ? <SeparatorLine key={i} item={item} as="li" /> : item.items?.length ? <StatusGroup key={i} item={item} /> : <StatusRow key={i} item={item} ctx={ctx} />,
           )}
         </ul>
       );
@@ -259,6 +246,54 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
     case "markdown":
       return <Markdown className="pw-markdown" content={doc.data.text} />;
   }
+}
+
+type StatusItem = { label: string; value?: string; detail?: string; tone?: string; action?: Action };
+
+function StatusRow({ item, ctx, nested }: { item: StatusItem; ctx: { act: Act; widget: WidgetView } | null; nested?: boolean }) {
+  return (
+    <li className="pw-row" data-pw-nested={nested || undefined} title={item.detail} {...rowAction(ctx, item)}>
+      <span className="pw-dot" data-pw-tone={item.tone ?? "neutral"} aria-hidden />
+      <span className="pw-label">{item.label}</span>
+      {item.value ? (
+        <span className="pw-value" data-pw-tone={item.tone}>
+          {item.value}
+        </span>
+      ) : null}
+      {item.action ? <ActArrow /> : null}
+    </li>
+  );
+}
+
+/** A folded group of rows ("7 в порядке"): a click opens it in place. Its rows keep their own actions. */
+function StatusGroup({ item }: { item: StatusItem & { items?: StatusItem[] } }) {
+  const ctx = useContext(ActContext);
+  const [open, setOpen] = useState(false);
+  const toggle = () => setOpen(o => !o);
+  return (
+    <>
+      <li
+        className="pw-row pw-group"
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        title={item.detail}
+        onClick={toggle}
+        onKeyDown={e => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle();
+          }
+        }}
+      >
+        <span className="pw-dot" data-pw-tone={item.tone ?? "neutral"} aria-hidden />
+        <span className="pw-label">{item.label}</span>
+        {item.value ? <span className="pw-value">{item.value}</span> : null}
+        <Icon name="ChevronRight" className="pw-chevron" aria-hidden />
+      </li>
+      {open ? item.items!.map((child, i) => <StatusRow key={i} item={child} ctx={ctx} nested />) : null}
+    </>
+  );
 }
 
 /** Props that make a row with an `action` a button filling the composer. */

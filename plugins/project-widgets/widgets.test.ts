@@ -158,6 +158,16 @@ describe("views", () => {
   });
 });
 
+describe("groups", () => {
+  it("lets a status row fold its own rows, one level deep", async () => {
+    const { widgetDocSchema } = await import("./widget");
+    const group = { label: "Остальные 7 в порядке", tone: "good", items: [{ label: "cockpit", value: "29.11 13:07", tone: "good" }] };
+    expect(widgetDocSchema.safeParse({ kind: "status", title: "Бэкапы", data: { items: [group] } }).success).toBe(true);
+    const nested = { ...group, items: [{ ...group, label: "inner" }] };
+    expect(widgetDocSchema.safeParse({ kind: "status", title: "Бэкапы", data: { items: [nested] } }).success).toBe(false);
+  });
+});
+
 describe("actions", () => {
   it("accepts an action on rows and up to three header actions, and nothing that sends by itself", async () => {
     const { widgetDocSchema } = await import("./widget");

@@ -16,7 +16,7 @@ Kinds and their `data`:
 - `metrics`: `{items: [{label, value, note?, tone?}]}`, two per row.
 - `markdown`: `{text}`, up to 8000 characters.
 
-In `status`, `list`, `kv` and `metrics`, an item may be a separator instead: `{"separator": true, "label"?: "Today"}`, a line with an optional small heading for the group under it.
+In `status`, a row with `"items": [rows]` is a folded group that opens on click, for the healthy rest ("7 в порядке" with each target and its time inside); groups do not nest. In `status`, `list`, `kv` and `metrics`, an item may be a separator instead: `{"separator": true, "label"?: "Today"}`, a line with an optional small heading for the group under it.
 
 Actions: any item of `status`, `list`, `kv` and `metrics` may carry `"action": {"prompt", "context"?}`, and a widget may carry up to three header buttons, `"actions": [{"label", "prompt", "context"?}]`. A click fills the project's New thread composer with the prompt. Under it the card adds the widget, the project, the data time, the row's own text and the source error, then `context` (put a command or a file to start from there). Nothing is sent: the author reads the prompt and presses Enter. Put actions on rows that need someone to act (a failure, a backlog), not on healthy ones.
 
