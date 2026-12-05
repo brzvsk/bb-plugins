@@ -572,7 +572,6 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
               <h3 className="ph-day ph-day-cal" data-ph-today={d.today || undefined}>
                 <span className="ph-day-num">{d.num}</span>
                 <span className="ph-day-meta">{d.meta}</span>
-                {!d.lines.length && !d.today ? <span className="ph-day-nothing">free</span> : null}
               </h3>
             ) : (
               <h3 className="ph-day">{d.label}</h3>
