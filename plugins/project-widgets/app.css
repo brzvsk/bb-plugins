@@ -565,3 +565,21 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 .pw-head .pw-refresh[data-pw-running] {
   opacity: 1;
 }
+
+/* The section inside bb's thread context card is only an anchor; the widgets are a card of their own under it. */
+[data-thread-context-card-section]:has(.pw-thread-anchor) {
+  display: none;
+}
+
+/* One line of facts beside a plate in Installed widgets. */
+.pw-set-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.pw-set-meta > span + span::before {
+  content: "·";
+  margin-right: 10px;
+  opacity: 0.6;
+}

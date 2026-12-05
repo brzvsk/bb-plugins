@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
   const container = useRef<HTMLDivElement>(null);
   const [local, setLocal] = useState<string[] | null>(null);
-  const [drag, setDrag] = useState<{ key: string; index: number; lineY: number } | null>(null);
+  const [drag, setDrag] = useState<{ key: string; at: number; lineY: number | null } | null>(null);
   const joined = keys.join("\n");
   // The server's order wins once it changes.
   useEffect(() => setLocal(null), [joined]);
@@ -20,16 +20,23 @@ export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
     onCommit(next);
   };
 
-  /** Where the pointer would drop the dragged item among the others, and the y of the line in the container. */
-  const target = (key: string, y: number) => {
+  /**
+   * Where the pointer would drop the dragged item: the gap between the two items whose middles it is
+   * between, counting the dragged one too, so the line always sits in a real gap and never inside the
+   * item being moved. `at` is the index in the order without the dragged item; a drop that would leave
+   * the item where it is gives no line.
+   */
+  const target = (key: string, y: number): { at: number; lineY: number | null } => {
     const box = container.current?.getBoundingClientRect();
-    const items = [...(container.current?.querySelectorAll<HTMLElement>(":scope [data-pw-key]") ?? [])].filter(el => el.dataset.pwKey !== key);
+    const items = [...(container.current?.querySelectorAll<HTMLElement>(":scope [data-pw-key]") ?? [])];
     const rects = items.map(el => el.getBoundingClientRect());
+    const from = items.findIndex(el => el.dataset.pwKey === key);
+    const gap = Math.max(0, rects.length > 1 ? rects[1]!.top - rects[0]!.bottom : 0);
     const index = rects.filter(r => r.top + r.height / 2 < y).length;
-    const before = rects[index - 1];
-    const after = rects[index];
-    const lineY = (before && after ? (before.bottom + after.top) / 2 : before ? before.bottom + 3 : after ? after.top - 3 : 0) - (box?.top ?? 0);
-    return { index, lineY };
+    const at = index > from ? index - 1 : index;
+    if (index === from || index === from + 1) return { at: from, lineY: null };
+    const y0 = index === 0 ? rects[0]!.top - gap / 2 : index === rects.length ? rects[index - 1]!.bottom + gap / 2 : (rects[index - 1]!.bottom + rects[index]!.top) / 2;
+    return { at, lineY: y0 - (box?.top ?? 0) + (container.current?.scrollTop ?? 0) };
   };
 
   /** A drag starts once the pointer has moved `threshold` px, so a press on a drag area is still a click. */
@@ -52,9 +59,9 @@ export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
       window.removeEventListener("keydown", cancel);
       setDrag(null);
       if (active && ev instanceof PointerEvent) {
-        const { index } = target(key, ev.clientY);
+        const { at } = target(key, ev.clientY);
         const rest = order.filter(k => k !== key);
-        commit([...rest.slice(0, index), key, ...rest.slice(index)]);
+        commit([...rest.slice(0, at), key, ...rest.slice(at)]);
       }
     };
     const cancel = (ev: KeyboardEvent) => ev.key === "Escape" && end(ev);
@@ -81,7 +88,7 @@ export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
     container,
     order,
     dragging: drag?.key ?? null,
-    line: drag ? <div className="pw-drop-line" style={{ top: drag.lineY }} aria-hidden /> : null,
+    line: drag && drag.lineY !== null ? <div className="pw-drop-line" style={{ top: drag.lineY }} aria-hidden /> : null,
     /** A grip: dragging starts at once; ArrowUp / ArrowDown move one step. */
     grip: (key: string, label: string) => ({
       role: "button" as const,

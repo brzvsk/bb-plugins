@@ -16,6 +16,13 @@ export default function plugin(bb: BbPluginApi) {
   const kv: Kv = bb.storage.kv;
   // What every card shows in a widget's header; read by the app with useSettings().
   bb.settings.define({
+    placement: {
+      type: "select",
+      label: "Where widgets show",
+      options: ["project", "thread", "both"],
+      experimental_optionLabels: { project: "Project context (New thread screen)", thread: "Thread context (under the thread's context card)", both: "Both" },
+      default: "project",
+    },
     showTime: { type: "boolean", label: "Show when each widget was updated", default: true },
     showRefresh: { type: "boolean", label: "Show a Refresh button on hover for widgets a script keeps current", default: true },
   });

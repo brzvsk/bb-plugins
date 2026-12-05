@@ -42,10 +42,10 @@ How steps run:
 - they act through `widget.do(action)` and `widget.call(name, args)`, which use the same runner.
 
 **Settings** (Settings → Project Widgets) have two tabs:
-- Widgets: one project at a time, each widget drawn from its latest data with how it updates in plain words, and its command and document behind Details;
-- Catalog: the built-in kinds on sample data, and the custom renderers on their `--sample` value.
+- Installed widgets: one project at a time, each widget drawn from its latest data with how it updates in plain words, and its command and document behind Details;
+- Components gallery: the built-in kinds on generic sample data, and the custom renderers on their `--sample` value.
 
-Two configuration switches set what every card shows in a widget's header: the time (its tooltip says how the widget updates and when it greys out) and the Refresh button, which appears on hover left of the time.
+`placement` chooses where widgets show: the project's New thread screen (default), a card of their own right under each thread's context card, or both. Two more switches set what every card shows in a widget's header: the time (its tooltip says how the widget updates and when it greys out) and the Refresh button, which appears on hover left of the time.
 
 The plugin keeps the last document per widget in its kv storage. Every write invalidates the card reads of that project (RPC tag `widgets:<project>`), so open cards redraw. A stored document that no longer fits the format is dropped; the widget, its producer and its place stay. There are two ways in.
 

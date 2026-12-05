@@ -5,16 +5,13 @@ import {
   experimental_useRpcMutation,
   experimental_useRpcQuery,
   experimental_useSidebarThreads,
-  useBbNavigate,
   useComposer,
-  useSdk,
   type PluginHomepageSectionProps,
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
 import { useReorder } from "./reorder";
-import { ActContext, WidgetPlate, useNow, type Act } from "./plate";
-import { methodsOf, runAction } from "./actions";
-import { rowText, sourceText, widgetKey, type WidgetView } from "./widget";
+import { ActContext, WidgetPlate, useDisplay, useNow, useWidgetAct, type Act } from "./plate";
+import { widgetKey, type WidgetView } from "./widget";
 
 /**
  * The project's widgets as a card at the New thread screen's upper right, like bb's thread context
@@ -37,8 +34,10 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   const personal = sidebar.projects.find(p => p.isPersonal)?.id ?? null;
   const projectId = routeProjectId ?? composer.selection?.projectId ?? personal;
 
-  const query = experimental_useRpcQuery({ contract: rpcContract, method: "widgets", input: { projectId: projectId ?? "" }, enabled: !!projectId });
-  const widgets = query.data?.widgets ?? [];
+  // Thread-only placement leaves the project screen alone.
+  const onProjectScreen = useDisplay().placement !== "thread";
+  const query = experimental_useRpcQuery({ contract: rpcContract, method: "widgets", input: { projectId: projectId ?? "" }, enabled: !!projectId && onProjectScreen });
+  const widgets = onProjectScreen ? (query.data?.widgets ?? []) : [];
 
   const anchor = useRef<HTMLSpanElement>(null);
   const { geometry, pane } = usePaneGeometry(anchor);
@@ -46,41 +45,8 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   const [popover, setPopover] = useState(false);
   const projectName = sidebar.projects.find(p => p.id === projectId)?.name ?? (projectId === personal ? "Home" : (projectId ?? ""));
 
-  // A click fills this screen's New thread composer; a draft already there stays, the prompt goes under it.
-  const sdk = useSdk();
-  const navigate = useBbNavigate();
-  const reportSurfaces = experimental_useRpcMutation({ contract: rpcContract, method: "reportSurfaces" });
-  // Once per app session: tell the server what navigate and composer offer here, for `bb widgets actions`.
-  useEffect(() => {
-    if (surfacesReported) return;
-    surfacesReported = true;
-    void reportSurfaces
-      .mutate({ sdk: methodsOf(sdk, "sdk", 3), navigate: methodsOf(navigate, "navigate", 1), composer: methodsOf(composer, "composer", 1) })
-      .catch(() => void (surfacesReported = false));
-  }, [sdk, navigate, composer, reportSurfaces]);
-  const [actionError, setActionError] = useState<{ key: string; message: string } | null>(null);
-
-  // A click runs the action's steps against bb's own surfaces; what a template can name is gathered here.
-  const act: Act = async (action, widget, row) => {
-    setActionError(null);
-    const lines = row ? rowText(row) : [];
-    const project = projectId ? await projectFacts(sdk, projectId, projectName) : null;
-    const scope = {
-      row: row ? { ...row, text: lines.join("\n") } : null,
-      widget: { id: widget.id, project: widget.project, title: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, error: widget.error },
-      value: widget.doc?.kind === "custom" ? widget.doc.data.value : null,
-      project,
-      source: sourceText({ project: projectName, widget: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, row: lines, error: widget.error }),
-    };
-    try {
-      const result = await runAction(action, scope, { sdk, navigate, composer });
-      setPopover(false);
-      return result;
-    } catch (error) {
-      setActionError({ key: widgetKey(widget), message: error instanceof Error ? error.message : String(error) });
-      throw error;
-    }
-  };
+  // Clicks run against bb's own surfaces; on this screen composer.* is the New thread composer.
+  const { act, actionError } = useWidgetAct(projectId, projectName, () => setPopover(false));
 
   const layout = geometry && geometry.width - CARD_ROOM >= CONTENT_MIN ? "card" : "popover";
   const cardShown = widgets.length > 0 && layout === "card" && pinned;
@@ -126,19 +92,7 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   );
 }
 
-let surfacesReported = false;
-
-/** The project facts templates can use: id, name, and the host and path of its default checkout. */
-async function projectFacts(sdk: unknown, projectId: string, name: string) {
-  try {
-    const project = (await (sdk as { projects: { get(a: { projectId: string }): Promise<{ sources?: { hostId: string; path: string; isDefault?: boolean }[] }> } }).projects.get({ projectId })) ?? {};
-    const source = project.sources?.find(s => s.isDefault) ?? project.sources?.[0];
-    return { id: projectId, name, hostId: source?.hostId ?? null, path: source?.path ?? null };
-  } catch {
-    return { id: projectId, name, hostId: null, path: null };
-  }
-}
-function WidgetsCard({
+export function WidgetsCard({
   projectId,
   act,
   actionError,
@@ -152,7 +106,7 @@ function WidgetsCard({
   actionError: { key: string; message: string } | null;
   widgets: WidgetView[];
   popover: boolean;
-  style: { top: number; right: number };
+  style: { top: number; right: number; width?: number; maxHeight?: number };
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);

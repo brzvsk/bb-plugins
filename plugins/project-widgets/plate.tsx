@@ -1,15 +1,71 @@
 import { createContext, useContext, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Markdown, experimental_Icon as Icon, experimental_useRpcMutation, useSettings } from "@get-bb/plugin-sdk/app";
-import { describeAction } from "./actions";
+import { Markdown, experimental_Icon as Icon, experimental_useRpcMutation, useBbNavigate, useComposer, useSdk, useSettings } from "@get-bb/plugin-sdk/app";
+import { describeAction, methodsOf, runAction } from "./actions";
 import { rpcContract } from "./contract";
 import { CustomWidget } from "./custom";
-import { isSeparator, isStale, updateHint, widgetKey, type Action, type Separator, type WidgetView } from "./widget";
+import { isSeparator, isStale, rowText, sourceText, updateHint, widgetKey, type Action, type Separator, type WidgetView } from "./widget";
 
 /**
  * One widget's plate, as the card, the settings page and the catalog draw it: a header with the title,
  * the time and Refresh, the body by kind, and the source or action error under it.
  */
 export type Act = (action: Action, widget: WidgetView, row?: Record<string, unknown>) => Promise<unknown>;
+
+let surfacesReported = false;
+
+/** The project facts templates can use: id, name, and the host and path of its default checkout. */
+async function projectFacts(sdk: unknown, projectId: string, name: string) {
+  try {
+    const project = (await (sdk as { projects: { get(a: { projectId: string }): Promise<{ sources?: { hostId: string; path: string; isDefault?: boolean }[] }> } }).projects.get({ projectId })) ?? {};
+    const source = project.sources?.find(s => s.isDefault) ?? project.sources?.[0];
+    return { id: projectId, name, hostId: source?.hostId ?? null, path: source?.path ?? null };
+  } catch {
+    return { id: projectId, name, hostId: null, path: null };
+  }
+}
+
+/**
+ * What a click on a widget does wherever the widget is drawn: run the action's steps against bb's own
+ * surfaces (the composer is the one of the surface: the New thread composer on the project's screen,
+ * the thread's composer in its context card), with the templates' scope gathered here. An error stays
+ * under the widget it came from.
+ */
+export function useWidgetAct(projectId: string | null, projectName: string, onDone?: () => void) {
+  const sdk = useSdk();
+  const navigate = useBbNavigate();
+  const composer = useComposer();
+  const reportSurfaces = experimental_useRpcMutation({ contract: rpcContract, method: "reportSurfaces" });
+  // Once per app session: tell the server what navigate and composer offer, for `bb widgets actions`.
+  useEffect(() => {
+    if (surfacesReported) return;
+    surfacesReported = true;
+    void reportSurfaces
+      .mutate({ sdk: methodsOf(sdk, "sdk", 3), navigate: methodsOf(navigate, "navigate", 1), composer: methodsOf(composer, "composer", 1) })
+      .catch(() => void (surfacesReported = false));
+  }, [sdk, navigate, composer, reportSurfaces]);
+  const [actionError, setActionError] = useState<{ key: string; message: string } | null>(null);
+  const act: Act = async (action, widget, row) => {
+    setActionError(null);
+    const lines = row ? rowText(row) : [];
+    const project = projectId ? await projectFacts(sdk, projectId, projectName) : null;
+    const scope = {
+      row: row ? { ...row, text: lines.join("\n") } : null,
+      widget: { id: widget.id, project: widget.project, title: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, error: widget.error },
+      value: widget.doc?.kind === "custom" ? widget.doc.data.value : null,
+      project,
+      source: sourceText({ project: projectName, widget: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, row: lines, error: widget.error }),
+    };
+    try {
+      const result = await runAction(action, scope, { sdk, navigate, composer });
+      onDone?.();
+      return result;
+    } catch (error) {
+      setActionError({ key: widgetKey(widget), message: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
+  };
+  return { act, actionError };
+}
 
 /** The click handler and the widget a row belongs to, for rows deep in the kind renderers. */
 export const ActContext = createContext<{ act: Act; widget: WidgetView } | null>(null);
@@ -18,9 +74,12 @@ export const ActContext = createContext<{ act: Act; widget: WidgetView } | null>
 export type DragHandle = { onPointerDown: (e: React.PointerEvent) => void };
 
 /** The card's display choices (Settings → Project Widgets → Configuration). */
-export function useDisplay(): { showTime: boolean; showRefresh: boolean } {
+export type Placement = "project" | "thread" | "both";
+
+export function useDisplay(): { showTime: boolean; showRefresh: boolean; placement: Placement } {
   const values = (useSettings().values ?? {}) as Record<string, unknown>;
-  return { showTime: values.showTime !== false, showRefresh: values.showRefresh !== false };
+  const placement = values.placement === "thread" || values.placement === "both" ? values.placement : "project";
+  return { showTime: values.showTime !== false, showRefresh: values.showRefresh !== false, placement };
 }
 
 export function WidgetPlate({

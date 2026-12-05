@@ -27,7 +27,7 @@ export function WidgetsSettings() {
       <div className="pw-tabs" role="tablist">
         {(["widgets", "catalog"] as const).map(t => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {t === "widgets" ? "Widgets" : "Catalog"}
+            {t === "widgets" ? "Installed widgets" : "Components gallery"}
           </button>
         ))}
       </div>
@@ -71,9 +71,9 @@ function ProjectWidgets({ project }: { project: Project }) {
   return (
     <>
       <div className="pw-set-hint">
-        The card shows them in this order. Drag by the grip, or focus it and use the arrow keys.
+        Drag to reorder
         <button type="button" className="pw-set-link" onClick={() => void setOrder.mutate({ projectId: project.projectId, keys: [] }).catch(() => {})}>
-          Back to the order they were added in
+          Reset order
         </button>
       </div>
       <div ref={reorder.container} className="pw-set-list">
@@ -100,12 +100,14 @@ function WidgetRow({ widget, now, grip, dragging }: { widget: SettingsWidget; no
         </ActContext.Provider>
       </div>
       <div className="pw-set-about">
-        <p>{sourceSentence(widget)}</p>
-        {widget.doc?.staleAfter ? <p>Greys out after {humanDuration(widget.doc.staleAfter)} without new data.</p> : null}
-        {widget.project === "*" ? <p>Shown on every project&apos;s card.</p> : null}
-        <button type="button" className="pw-set-link" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-          {open ? "Hide details" : "Details"}
-        </button>
+        <div className="pw-set-meta">
+          {facts(widget).map(f => (
+            <span key={f}>{f}</span>
+          ))}
+          <button type="button" className="pw-set-link" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+            {open ? "Hide" : "Details"}
+          </button>
+        </div>
         {open ? <Details widget={widget} /> : null}
       </div>
     </div>
@@ -135,17 +137,21 @@ function Details({ widget }: { widget: SettingsWidget }) {
   );
 }
 
-function sourceSentence(widget: SettingsWidget): string {
+/** Short facts beside a plate: where its data comes from, how often, when it greys out. */
+function facts(widget: SettingsWidget): string[] {
   const p = widget.producer;
-  if (!p) return "Updated when a script, an agent or another machine sends new data.";
-  return `A script keeps it current: every ${humanDuration(p.every)}${p.when === "watched" ? ", only while the project's card is on screen" : ""}, and on Refresh.`;
+  return [
+    p ? `Script, every ${humanDuration(p.every)}${p.when === "watched" ? " while on screen" : ""}` : "Pushed",
+    ...(widget.doc?.staleAfter ? [`stale after ${humanDuration(widget.doc.staleAfter)}`] : []),
+    ...(widget.project === "*" ? ["all projects"] : []),
+  ];
 }
 
 function CatalogTab({ renderers }: { renderers: (Renderer & { usedBy: string[] })[] }) {
   const now = useNow(60_000);
   return (
     <>
-      <div className="pw-set-hint">What a widget can look like. Agents pick a kind and fill its data; the project-widgets skill has the full format.</div>
+      <div className="pw-set-hint">The kinds a widget can take. Agents pick one and fill its data.</div>
       <h4 className="pw-set-heading">Built in</h4>
       {BUILT_IN.map(entry => (
         <CatalogItem key={entry.kind} name={entry.kind} what={entry.what} view={sampleView(entry.kind, entry.doc, now)} now={now} source={JSON.stringify(entry.doc, null, 2)} />

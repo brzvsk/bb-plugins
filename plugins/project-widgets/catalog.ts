@@ -1,7 +1,7 @@
 import type { WidgetDoc, WidgetView } from "./widget";
 
 /**
- * The built-in kinds as the settings catalog shows them: each with what it is for and a sample
+ * The built-in kinds as the components gallery shows them: each with what it is for and a sample
  * document that uses its features (groups, separators, actions, quiet details).
  */
 const compose = (prompt: string) => ({
@@ -11,41 +11,41 @@ const compose = (prompt: string) => ({
 export const BUILT_IN: { kind: WidgetDoc["kind"]; what: string; doc: WidgetDoc }[] = [
   {
     kind: "status",
-    what: "Health of things: a dot and a value per row. Problems stay on top with an action; the healthy rest folds into a group.",
+    what: "Health of things, a dot and a value per row. Problems stay on top with an action; the healthy rest folds into a group.",
     doc: {
       kind: "status",
-      title: "Бэкапы",
-      staleAfter: 3600,
+      title: "Services",
+      staleAfter: 600,
       data: {
         items: [
-          { label: "nona-lab", value: "сбой · 30.11 11:00", tone: "bad", detail: "exit 75", action: compose("Разберись, почему падает бэкап {{row.label}}.") },
+          { label: "Payments API", value: "502 · 2 min", tone: "bad", detail: "upstream timeout", action: compose("Find out why {{row.label}} fails and fix it.") },
           {
-            label: "Остальные 3 в порядке",
+            label: "3 more healthy",
             tone: "good",
             items: [
-              { label: "creators-crm", value: "05.12 10:35", tone: "good" },
-              { label: "share", value: "03.12 13:11", tone: "good" },
-              { label: "cockpit", value: "29.11 13:07", tone: "good" },
+              { label: "Web app", value: "38 ms", tone: "good" },
+              { label: "Database", value: "12 ms", tone: "good" },
+              { label: "Queue", value: "0 waiting", tone: "good" },
             ],
           },
           { separator: true },
-          { label: "Снимок", value: "29.11 13:00", tone: "good", detail: "целостность ок" },
+          { label: "Last deploy", value: "today 10:42", tone: "good", detail: "v2.14.0" },
         ],
       },
     },
   },
   {
     kind: "list",
-    what: "Events with a time: calls, releases, deadlines. Secondary facts go on a quiet second line; separators group by day.",
+    what: "Things with a time: meetings, releases, deadlines. A quiet second line for secondary facts; separators group by day.",
     doc: {
       kind: "list",
-      title: "Звонки",
+      title: "Upcoming",
       data: {
         items: [
-          { separator: true, label: "Сегодня" },
-          { title: "Созвон с провайдером", time: "14:00", detail: "runet · Коля, Паша", quietDetail: true },
-          { separator: true, label: "Пн" },
-          { title: "Ретро", time: "11:00", detail: "без проекта · Коля, Миша", quietDetail: true, tone: "warn", action: compose("Привяжи этот звонок к проекту.") },
+          { separator: true, label: "Today" },
+          { title: "Design review", time: "14:00", detail: "Alex, Sam, Priya", quietDetail: true },
+          { separator: true, label: "Tomorrow" },
+          { title: "Release 2.15", time: "11:00", detail: "2 blockers open", quietDetail: true, tone: "warn", action: compose("Check the blockers for {{row.title}}.") },
         ],
       },
     },
@@ -53,17 +53,17 @@ export const BUILT_IN: { kind: WidgetDoc["kind"]; what: string; doc: WidgetDoc }
   {
     kind: "kv",
     what: "Facts as label and value: versions, owners, links between things.",
-    doc: { kind: "kv", title: "Прод", data: { items: [{ label: "Версия", value: "e4824f31614c" }, { label: "Выкачен", value: "05.12 01:00, поезд" }, { label: "В main без деплоя", value: "1 коммит" }] } },
+    doc: { kind: "kv", title: "Production", data: { items: [{ label: "Version", value: "v2.14.0" }, { label: "Deployed", value: "today 10:42" }, { label: "Unreleased", value: "3 commits" }] } },
   },
   {
     kind: "metrics",
     what: "A few numbers that matter, two per row, with a tone when one is off.",
-    doc: { kind: "metrics", title: "Трафик", data: { items: [{ label: "пользователей онлайн", value: "1 284", tone: "good" }, { label: "ошибок / мин", value: "7", tone: "warn", note: "норма до 3" }] } },
+    doc: { kind: "metrics", title: "Traffic", data: { items: [{ label: "active users", value: "1,284", tone: "good" }, { label: "errors / min", value: "7", tone: "warn", note: "usually under 3" }] } },
   },
   {
     kind: "markdown",
-    what: "Free text an agent keeps: the state of the project, a focus, a short note.",
-    doc: { kind: "markdown", title: "Состояние проекта", data: { text: "**Фокус:** виджеты на главной проекта.\n\n- настройки и каталог\n- действия как вызовы BB" } },
+    what: "Free text an agent keeps: the state of the project, the current focus, a short note.",
+    doc: { kind: "markdown", title: "Project notes", data: { text: "**Focus:** onboarding flow.\n\n- signup form shipped\n- email verification next" } },
   },
 ];
 

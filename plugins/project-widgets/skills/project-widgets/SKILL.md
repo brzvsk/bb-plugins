@@ -5,7 +5,7 @@ description: Put live data on a project's widget card (New thread screen) and wi
 
 # Project Widgets
 
-Each project's New thread screen has a card of widgets at its upper right, pinned or unpinned like the thread context card. Widgets show state that scripts and agents keep current, so the author sees it without opening a thread, and a click on a row starts the work.
+Each project's New thread screen has a card of widgets at its upper right, pinned or unpinned like the thread context card. The `placement` setting can also, or instead, put them in a card of their own right under a thread's context card (`project`, `thread`, `both`); there `composer.*` steps write into that thread's composer. Widgets show state that scripts and agents keep current, so the author sees it without opening a thread, and a click on a row starts the work.
 
 ## Model
 
@@ -123,7 +123,7 @@ Keep producers read-only and fast, and print one document. Write the actions the
 
 ```sh
 bb widgets renderer set hosts-map --html "$(cat hosts-map.html)" --description "Hosts on a map" \
-  --sample '{"hosts": [{"name": "msk-1", "x": 0.4, "y": 0.3}]}'   # what data.value looks like; shown in the catalog
+  --sample '{"hosts": [{"name": "msk-1", "x": 0.4, "y": 0.3}]}'   # what data.value looks like; shown in the gallery
 bb widgets renderer list | remove <name>
 ```
 
@@ -144,8 +144,8 @@ Treat a renderer as code with the author's permissions: it can call anything an 
 ## Settings page
 
 Settings → Project Widgets has two tabs:
-- **Widgets**: one project at a time. Each widget is drawn as on its card from the latest data, with where its data comes from and how often it updates in plain words. Details show the producer command and the last document. The author reorders by the grip, or with ArrowUp and ArrowDown on it.
-- **Catalog**: the built-in kinds on sample data with their JSON, and every custom renderer on its `--sample` value with its HTML. Give every renderer a sample, or the catalog shows it empty.
+- **Installed widgets**: one project at a time. Each widget is drawn as on its card from the latest data, with where its data comes from and how often it updates in plain words. Details show the producer command and the last document. The author reorders by the grip, or with ArrowUp and ArrowDown on it.
+- **Components gallery**: the built-in kinds on sample data with their JSON, and every custom renderer on its `--sample` value with its HTML. Give every renderer a sample, or the gallery shows it empty.
 
 ## Troubleshooting
 

@@ -175,3 +175,15 @@ Not checked:
   - dragging Джобы by its title moved it to the top; a plain click on a title moved nothing; order restored with `bb widgets order`;
   - Settings showed both tabs, three project chips, four Cockpit plates with their sentences, the five built-ins and bars in a frame.
 - vitest 23, smoke 17/17.
+
+## 0.8.0 — placement, precise drag, gallery, quieter settings, 2026-12-05
+
+- Placement setting (`project` default, `thread`, `both`). In threads the widgets form their own card right under bb's thread context card, at its width and right edge, 8 px below, and hide when bb's card is hidden.
+  - bb gives the thread and project through an invisible context-card section (anchor only, hidden by CSS); the card is portaled.
+  - The author first saw a section inside bb's card and asked for a separate card instead.
+  - Clicks there act on the thread's surfaces (`useWidgetAct`, shared with the project card).
+  - Live on a Cockpit thread: context card 1400–1688 × 60–130, widgets card 1400–1688 from 138; nothing inside bb's card.
+- Drag precision: the drop point counts every item, the dragged one too, so the line always sits in a real gap (and accounts for the card's scroll); a drop that would not move the item shows no line. Live: line at 415 for a 412–420 gap, none over the item's own place; the item landed where aimed.
+- Settings: tabs "Installed widgets" and "Components gallery". Beside each plate, one line of facts ("Script, every 1 h while on screen · stale after 1 h · Details") instead of sentences; a short "Drag to reorder · Reset order".
+- Gallery samples are generic and in English (Services, Upcoming, Production, Traffic, Project notes); bars sample uses regions.
+- vitest 23, smoke 17/17. Placement left at `both` on the author's machine after the check.
