@@ -1,7 +1,7 @@
 // Live smoke check for Project Widgets, run in a headless bb browser-automation session:
 //   S=$(bb browser-automation open --backend local --headless --machine <host> --json | jq -r .id)
 //   bb browser-automation run "$S" --timeout 120s --script "$(cat smoke.js)"
-// Needs Project Home's sidebar (tiles), Cockpit's widgets (Бэкапы, Джобы, Звонки from cockpit scripts/bb_widgets.py) and none on RUNET.
+// Needs Project Home's sidebar (tiles), Cockpit's widgets (Бэкапы, Джобы, Звонки from cockpit scripts/bb_widgets.py) and none on BIBLE APP.
 // Changes the pin preference and the right panel and puts both back. Returns { ok, checks }.
 
 const base = typeof BASE === "string" ? BASE : "http://127.0.0.1:38886";
@@ -57,6 +57,7 @@ await wait(80);
 const spun = await page.evaluate(() => !!document.querySelector('.pw-refresh[data-pw-running]'));
 await wait(4000);
 check("Refresh runs the producer", (await ago()) === "now", `spinner seen: ${spun}`);
+check("problem rows are actions, healthy rows are not", await page.evaluate(() => document.querySelectorAll("[data-pw-act]").length > 0 && [...document.querySelectorAll(".pw-row")].some(r => r.textContent.includes("в порядке") && !r.hasAttribute("data-pw-act"))));
 check("every producer widget has Refresh", (await page.evaluate(() => document.querySelectorAll(".pw-refresh").length)) === 4);
 
 // Pin off: the card hides and the choice stays.
@@ -86,9 +87,9 @@ await wait(1200);
 check("panel closed: card back", (await state()).card);
 
 // A project without widgets has neither card nor button.
-await place("RUNET");
+await place("BIBLE APP");
 s = await state();
-check("no widgets (RUNET): no card, no button", !s.card && !s.toggle);
+check("no widgets (BIBLE APP): no card, no button", !s.card && !s.toggle);
 
 await page.evaluate(v => (v === null ? localStorage.removeItem("project-widgets.pinned") : localStorage.setItem("project-widgets.pinned", v)), pinnedBefore);
 return { ok: checks.every(c => c.ok), checks };

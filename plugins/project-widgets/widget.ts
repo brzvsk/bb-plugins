@@ -25,6 +25,17 @@ const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array(z.unio
 
 export const isSeparator = (item: object): item is Separator => "separator" in item;
 
+/**
+ * A prompt for an agent: clicking it fills the New thread composer of the widget's project. The card
+ * appends what the click was about (project, widget, row, data time), so `prompt` says only what to do;
+ * `context` adds what the agent needs beyond the row, such as a command to start from. Never sent by itself.
+ */
+export const actionSchema = z.object({ prompt: text(2000).min(1), context: text(2000).optional() }).strict();
+export type Action = z.infer<typeof actionSchema>;
+/** A button in the widget's header. */
+export const widgetActionSchema = actionSchema.extend({ label: text(40).min(1) }).strict();
+export type WidgetAction = z.infer<typeof widgetActionSchema>;
+
 const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
   z
     .object({
@@ -35,14 +46,16 @@ const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
       staleAfter: z.number().int().min(1).max(7 * 24 * 3600).optional(),
       /** Sort key within the card; unset sorts last, then by title. */
       order: z.number().int().min(-1000).max(1000).optional(),
+      /** Header buttons that fill the composer with a prompt about the whole widget. */
+      actions: z.array(widgetActionSchema).max(3).optional(),
     })
     .strict();
 
 export const widgetDocSchema = z.discriminatedUnion("kind", [
-  member("status", items(z.object({ label: text(120).min(1), value: text(120).optional(), detail: text(300).optional(), tone: tone.optional() }).strict())),
-  member("list", items(z.object({ title: text(200).min(1), detail: text(300).optional(), time: text(40).optional(), tone: tone.optional(), url: z.string().url().max(2000).optional() }).strict())),
-  member("kv", items(z.object({ label: text(120).min(1), value: text(300) }).strict())),
-  member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional() }).strict())),
+  member("status", items(z.object({ label: text(120).min(1), value: text(120).optional(), detail: text(300).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),
+  member("list", items(z.object({ title: text(200).min(1), detail: text(300).optional(), time: text(40).optional(), tone: tone.optional(), url: z.string().url().max(2000).optional(), action: actionSchema.optional() }).strict())),
+  member("kv", items(z.object({ label: text(120).min(1), value: text(300), action: actionSchema.optional() }).strict())),
+  member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),
   member("markdown", z.object({ text: text(8000) }).strict()),
 ]);
 export type WidgetDoc = z.infer<typeof widgetDocSchema>;
@@ -129,4 +142,22 @@ export function sortViews<T extends { doc: WidgetDoc | null; id: string }>(views
 export function isStale(view: Pick<WidgetView, "doc" | "updatedAt">, now: number): boolean {
   const after = view.doc?.staleAfter;
   return !!after && view.updatedAt !== null && now - view.updatedAt > after * 1000;
+}
+
+/** What a click puts in the composer: the prompt, then where it came from and the row's own data. */
+export function composePrompt(
+  action: Action,
+  source: { project: string; widget: string; updatedAt: number | null; row?: string[]; error?: string | null },
+): string {
+  const when = source.updatedAt ? new Date(source.updatedAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
+  const head = `— из виджета «${source.widget}» (${source.project})${when ? `, данные ${when}` : ""} —`;
+  const lines = [...(source.row ?? []), ...(source.error ? [`ошибка источника: ${source.error}`] : []), ...(action.context ? [action.context] : [])];
+  return [action.prompt.trim(), "", head, ...lines.filter(l => l.trim())].join("\n");
+}
+
+/** The words of a row a prompt should carry, in reading order. */
+export function rowText(item: Record<string, unknown>): string[] {
+  const pick = (k: string) => (typeof item[k] === "string" && item[k] ? String(item[k]) : null);
+  const first = [pick("label") ?? pick("title"), pick("value") ?? pick("time")].filter(Boolean).join(": ");
+  return [first, pick("detail"), pick("note")].filter((l): l is string => !!l);
 }

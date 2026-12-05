@@ -169,6 +169,8 @@ export default function plugin(bb: BbPluginApi) {
           options: { project: projectOption, id: idOption },
           async run({ options }, ctx) {
             const project = await resolveProject(options.project, ctx.projectId);
+            // A run already going is not started twice; say so instead of reporting a run that did not happen.
+            if (producers.isRunning({ project, id: checkId(options.id) })) return { exitCode: 0, stdout: `${project}/${options.id} is already running; its result lands on the card\n` };
             const error = await refresh(project, checkId(options.id));
             if (error) throw new PluginCliError(error, { code: "run_failed" });
             return { exitCode: 0, stdout: `ran ${project}/${options.id}\n` };

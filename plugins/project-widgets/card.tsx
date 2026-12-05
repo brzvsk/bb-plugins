@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   Markdown,
   experimental_Icon as Icon,
@@ -10,7 +10,7 @@ import {
   type PluginHomepageSectionProps,
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
-import { isSeparator, isStale, type Separator, type WidgetView } from "./widget";
+import { composePrompt, isSeparator, isStale, rowText, type Action, type Separator, type WidgetView } from "./widget";
 
 /**
  * The project's widgets as a card at the New thread screen's upper right, like bb's thread context
@@ -40,6 +40,15 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   const { geometry, pane } = usePaneGeometry(anchor);
   const [pinned, setPinned] = usePinned();
   const [popover, setPopover] = useState(false);
+  const projectName = sidebar.projects.find(p => p.id === projectId)?.name ?? (projectId === personal ? "Home" : (projectId ?? ""));
+
+  // A click fills this screen's New thread composer; a draft already there stays, the prompt goes under it.
+  const act: Act = (action, widget, row) => {
+    const text = composePrompt(action, { project: projectName, widget: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, row, error: widget.error });
+    composer.replace(current => (current.text.trim() ? { text: `${current.text.trimEnd()}\n\n${text}`, mentions: current.mentions } : { text, mentions: [] }));
+    composer.focus();
+    setPopover(false);
+  };
 
   const layout = geometry && geometry.width - CARD_ROOM >= CONTENT_MIN ? "card" : "popover";
   const cardShown = widgets.length > 0 && layout === "card" && pinned;
@@ -69,6 +78,7 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
           </button>
           {cardShown || (layout === "popover" && popover) ? (
             <WidgetsCard
+              act={act}
               widgets={widgets}
               popover={layout === "popover"}
               style={{ top: geometry.top, right: geometry.right }}
@@ -82,12 +92,18 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   );
 }
 
+type Act = (action: Action, widget: WidgetView, row?: string[]) => void;
+/** The click handler and the widget a row belongs to, for rows deep in the kind renderers. */
+const ActContext = createContext<{ act: Act; widget: WidgetView } | null>(null);
+
 function WidgetsCard({
+  act,
   widgets,
   popover,
   style,
   onClose,
 }: {
+  act: Act;
   widgets: WidgetView[];
   popover: boolean;
   style: { top: number; right: number };
@@ -112,7 +128,9 @@ function WidgetsCard({
   return (
     <div ref={ref} className="pw-card" data-pw-popover={popover || undefined} role="group" aria-label="Project widgets" style={style}>
       {widgets.map(w => (
-        <Widget key={`${w.project}/${w.id}`} widget={w} now={now} />
+        <ActContext.Provider key={`${w.project}/${w.id}`} value={{ act, widget: w }}>
+          <Widget widget={w} now={now} />
+        </ActContext.Provider>
       ))}
     </div>
   );
@@ -131,6 +149,7 @@ function Widget({ widget, now }: { widget: WidgetView; now: number }) {
             {ago(widget.updatedAt, now)}
           </span>
         ) : null}
+        {widget.doc?.actions?.map(action => <HeaderAction key={action.label} action={action} />)}
         {widget.refreshable ? (
           <button
             type="button"
@@ -156,6 +175,7 @@ function Widget({ widget, now }: { widget: WidgetView; now: number }) {
 }
 
 function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode {
+  const ctx = useContext(ActContext);
   switch (doc.kind) {
     case "status":
       return (
@@ -164,7 +184,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
             isSeparator(item) ? (
               <SeparatorLine key={i} item={item} as="li" />
             ) : (
-              <li key={i} className="pw-row" title={item.detail}>
+              <li key={i} className="pw-row" title={item.detail} {...rowAction(ctx, item)}>
                 <span className="pw-dot" data-pw-tone={item.tone ?? "neutral"} aria-hidden />
                 <span className="pw-label">{item.label}</span>
                 {item.value ? (
@@ -172,6 +192,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
                     {item.value}
                   </span>
                 ) : null}
+                {item.action ? <ActArrow /> : null}
               </li>
             ),
           )}
@@ -190,10 +211,11 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
               item.title
             );
             return (
-              <li key={i} className="pw-item" data-pw-tone={item.tone}>
+              <li key={i} className="pw-item" data-pw-tone={item.tone} {...rowAction(ctx, item)}>
                 <div className="pw-item-line">
                   <span className="pw-label">{title}</span>
                   {item.time ? <span className="pw-time">{item.time}</span> : null}
+                  {item.action ? <ActArrow /> : null}
                 </div>
                 {item.detail ? <div className="pw-detail">{item.detail}</div> : null}
               </li>
@@ -208,9 +230,10 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
             isSeparator(item) ? (
               <SeparatorLine key={i} item={item} />
             ) : (
-              <div key={i} className="pw-kv-row">
+              <div key={i} className="pw-kv-row" {...rowAction(ctx, item)}>
                 <dt>{item.label}</dt>
                 <dd>{item.value}</dd>
+                {item.action ? <ActArrow /> : null}
               </div>
             ),
           )}
@@ -223,7 +246,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
             isSeparator(item) ? (
               <SeparatorLine key={i} item={item} />
             ) : (
-              <div key={i} className="pw-metric" title={item.note}>
+              <div key={i} className="pw-metric" title={item.note} {...rowAction(ctx, item)}>
                 <div className="pw-metric-value" data-pw-tone={item.tone}>
                   {item.value}
                 </div>
@@ -236,6 +259,42 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
     case "markdown":
       return <Markdown className="pw-markdown" content={doc.data.text} />;
   }
+}
+
+/** Props that make a row with an `action` a button filling the composer. */
+function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Record<string, unknown> & { action?: Action }) {
+  if (!item.action || !ctx) return {};
+  const run = () => ctx.act(item.action!, ctx.widget, rowText(item));
+  return {
+    role: "button",
+    tabIndex: 0,
+    "data-pw-act": "",
+    "aria-label": `${item.action.prompt}`,
+    onClick: (e: { target: EventTarget }) => {
+      // A link inside the row (a list item's url) keeps its own click.
+      if ((e.target as Element).closest?.("a")) return;
+      run();
+    },
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        run();
+      }
+    },
+  } as const;
+}
+
+function ActArrow() {
+  return <Icon name="ArrowRight" className="pw-act-arrow" aria-hidden />;
+}
+
+function HeaderAction({ action }: { action: Action & { label: string } }) {
+  const ctx = useContext(ActContext);
+  return (
+    <button type="button" className="pw-head-action" title={action.prompt} onClick={() => ctx?.act(action, ctx.widget)}>
+      {action.label}
+    </button>
+  );
 }
 
 function SeparatorLine({ item, as: Tag = "div" }: { item: Separator; as?: "li" | "div" }) {

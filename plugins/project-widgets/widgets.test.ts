@@ -157,3 +157,27 @@ describe("views", () => {
     expect(isStale({ doc: status("x"), updatedAt: 0 }, 10 ** 9)).toBe(false);
   });
 });
+
+describe("actions", () => {
+  it("accepts an action on rows and up to three header actions, and nothing that sends by itself", async () => {
+    const { widgetDocSchema } = await import("./widget");
+    const doc = {
+      kind: "status",
+      title: "Бэкапы",
+      actions: [{ label: "Разобрать всё", prompt: "Разберись со всеми красными" }],
+      data: { items: [{ label: "nona-lab", value: "сбой", tone: "bad", action: { prompt: "Почини", context: "cockpit --json jobs runs" } }] },
+    };
+    expect(widgetDocSchema.safeParse(doc).success).toBe(true);
+    expect(widgetDocSchema.safeParse({ ...doc, data: { items: [{ label: "x", action: { prompt: "p", send: true } }] } }).success).toBe(false);
+    expect(widgetDocSchema.safeParse({ ...doc, actions: Array(4).fill(doc.actions[0]) }).success).toBe(false);
+  });
+
+  it("puts the prompt first, then where it came from, the row, the source error and the extra context", async () => {
+    const { composePrompt, rowText } = await import("./widget");
+    const row = rowText({ label: "nona-lab", value: "сбой · 30.11", detail: "exit 75", tone: "bad" });
+    expect(row).toEqual(["nona-lab: сбой · 30.11", "exit 75"]);
+    const text = composePrompt({ prompt: " Почини бэкап ", context: "cockpit --json jobs runs" }, { project: "☸️ COCKPIT", widget: "Бэкапы", updatedAt: null, row, error: "timed out" });
+    expect(text.split("\n")).toEqual(["Почини бэкап", "", "— из виджета «Бэкапы» (☸️ COCKPIT) —", "nona-lab: сбой · 30.11", "exit 75", "ошибка источника: timed out", "cockpit --json jobs runs"]);
+    expect(rowText({ title: "Звонок", time: "04.12", detail: "без проекта" })).toEqual(["Звонок: 04.12", "без проекта"]);
+  });
+});

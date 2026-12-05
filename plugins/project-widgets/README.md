@@ -19,6 +19,13 @@ The plugin knows no data sources. A widget is one JSON document in one of five k
 
 In the first four kinds an item may also be a separator (`{"separator": true, "label"?: …}`): a line, with an optional heading for the group under it. Each widget is its own plate in the stack.
 
+**Actions.** A row with `"action": {"prompt", "context"?}` is clickable; up to three `"actions": [{"label", "prompt", "context"?}]` become buttons in the widget's header. A click fills the New thread composer of the project:
+- the prompt comes first;
+- then the widget, the project and the data time;
+- then the row's own text, the source error and `context`.
+
+A draft already in the composer stays, and the prompt goes under it. Nothing is sent by itself: these texts come from scripts, so the author reads them and presses Enter. Whether a producer may send on its own is left until producers are approved (TODO below).
+
 The card draws documents by kind, so a new source is a new script, not a plugin change. The schema is in `widget.ts`; agents get it from the `project-widgets` skill.
 
 The plugin keeps the last document per widget in its kv storage. Every write invalidates the card reads of that project (RPC tag `widgets:<project>`), so open cards redraw. There are two ways in.

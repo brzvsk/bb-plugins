@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-project-widgets",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Project widgets on the New thread screen: a card of status, lists, values, metrics and notes that scripts, the CLI, HTTP pushes and agents keep current.",
   "license": "MIT",
   "private": true,

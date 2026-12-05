@@ -72,3 +72,20 @@ Not checked:
   - titles Бэкапы, Джобы, Звонки;
   - Refresh on Бэкапы returns to "now";
   - all three have Refresh (the push-only check is gone with the stubs).
+
+## 0.3.0 — actions, 2026-12-05
+
+- `action` on items and up to three header `actions`; there is no send field. Schema tests:
+  - `send` is rejected;
+  - a fourth header action is rejected;
+  - the prompt layout: prompt, source line, row text, source error, context.
+- Live headless on COCKPIT:
+  - 11 rows with actions; the arrow appears only on hover and takes no room otherwise;
+  - the folded "в порядке" row is not clickable;
+  - clicking nona-lab filled the New thread composer with the prompt, source line, row and command, and focused it;
+  - clicking the incident row next kept the first prompt and added the second under it;
+  - the composer was cleared after the check.
+- A Release document with a rollback, a failed hotfix and a rolled-back train (actions carry the registry line) passed live validation through a temporary widget, removed after.
+- `bb widgets run` now says when a run is already going instead of reporting a run that did not happen.
+- `smoke.js` 17/17, new check: problem rows are actions, healthy ones are not. The empty project is now BIBLE APP, because RUNET has a "Соединения" widget from another session.
+- Producers: cockpit `00dc00c0`, creators_crm `05b5c8d5`.

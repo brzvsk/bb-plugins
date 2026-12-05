@@ -283,3 +283,48 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   padding-right: 312px;
   box-sizing: border-box;
 }
+
+/* Rows with an action: the whole row fills the composer with a prompt; the arrow shows on hover. */
+[data-pw-act] {
+  cursor: pointer;
+  border-radius: 4px;
+  margin-inline: -4px;
+  padding-inline: 4px;
+  outline: none;
+}
+[data-pw-act]:hover,
+[data-pw-act]:focus-visible {
+  background: var(--state-hover);
+}
+.pw-act-arrow {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin-left: -2px;
+  color: var(--muted-foreground);
+  /* Takes no room until hover, so the row's label is not cut for an invisible arrow. */
+  display: none;
+}
+[data-pw-act]:hover .pw-act-arrow,
+[data-pw-act]:focus-visible .pw-act-arrow {
+  display: block;
+}
+.pw-kv-row[data-pw-act] {
+  align-items: center;
+}
+
+.pw-head-action {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.pw-head-action:hover {
+  background: var(--state-hover);
+  color: var(--foreground);
+}
