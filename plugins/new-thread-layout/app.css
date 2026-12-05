@@ -870,7 +870,7 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
   line-height: 14px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  animation: ph-tile-breathe 1.8s ease-in-out infinite;
+  animation: ph-tile-breathe 2.8s ease-in-out infinite;
 }
 @keyframes ph-tile-breathe { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .ph-tile-running { animation: none; } }
