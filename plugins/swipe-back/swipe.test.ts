@@ -171,3 +171,55 @@ describe("attachSwipeBack when there is nowhere to go back", () => {
     dispose();
   });
 });
+
+describe("attachSwipeBack forward", () => {
+  afterEach(() => {
+    resetSwipeBackState();
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  function run(area: Element, dx: number) {
+    vi.advanceTimersByTime(500);
+    wheel(area, dx * 0.6, true);
+    for (let i = 0; i < 25; i++) wheel(area, dx, false);
+    vi.advanceTimersByTime(1000);
+  }
+
+  it("goes forward on a swipe left, with the arrow on the right edge", () => {
+    vi.useFakeTimers();
+    const area = document.createElement("div");
+    document.body.append(area);
+    const onBack = vi.fn();
+    const onForward = vi.fn();
+    const dispose = attachSwipeBack(document, { area: () => area, onBack, onForward });
+    vi.advanceTimersByTime(500);
+    wheel(area, 12, true);
+    for (let i = 0; i < 6; i++) wheel(area, 20, false);
+    const arrow = document.querySelector<HTMLElement>("[data-swipe-back-indicator]");
+    expect(arrow?.dataset.direction).toBe("forward");
+    expect(arrow?.style.left).toBe("auto");
+    for (let i = 0; i < 20; i++) wheel(area, 20, false);
+    vi.advanceTimersByTime(1000);
+    expect(onForward).toHaveBeenCalledTimes(1);
+    expect(onBack).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it("asks enabled() for the swipe's own direction", () => {
+    vi.useFakeTimers();
+    const area = document.createElement("div");
+    document.body.append(area);
+    const onBack = vi.fn();
+    const onForward = vi.fn();
+    const enabled = vi.fn((d: string) => d === "back");
+    const dispose = attachSwipeBack(document, { area: () => area, onBack, onForward, enabled });
+    run(area, 20);
+    expect(onForward).not.toHaveBeenCalled();
+    expect(enabled).toHaveBeenLastCalledWith("forward");
+    vi.advanceTimersByTime(1000);
+    run(area, -20);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+});

@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-swipe-back",
-  "version": "0.1.0",
-  "description": "Two-finger trackpad swipe right goes back, like bb's Go back (⌘[).",
+  "version": "0.2.1",
+  "description": "Two-finger trackpad swipes go back and forward, like bb's Go back (⌘[) and Go forward (⌘]).",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "bb": {
     "name": "Swipe Back",
-    "description": "Swipe right with two fingers on the trackpad to go back in the window's history, the same step as ⌘[ and bb's Go back button. A Chrome-style arrow shows the swipe.",
+    "description": "Swipe right with two fingers on the trackpad to go back in the window's history and left to go forward, the same steps as ⌘[ / ⌘] and bb's Go back / Go forward buttons. A Chrome-style arrow shows the swipe.",
     "branding": {
       "icon": "ArrowLeft"
     },
