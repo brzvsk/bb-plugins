@@ -852,9 +852,7 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-tile-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10.5px; line-height: 13px; color: var(--muted-foreground); }
 .ph-tile[aria-current="page"] .ph-tile-name { color: var(--foreground); }
 .ph-tile-icon { width: 18px; height: 18px; }
-.ph-tile-badge { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; }
-.ph-tile-badge[data-ph-kind="running"] { background: #16a34a; }
-.ph-tile-badge[data-ph-kind="news"] { background: var(--primary); }
+.ph-tile-badge { position: absolute; top: 4px; right: 4px; display: inline-flex; }
 .ph-tile[data-ph-dragged] { opacity: 0.4; }
 /* Home is the whole first row: the place above all projects. */
 .ph-tile-home { grid-column: 1 / -1; flex-direction: row; gap: 6px; height: 36px; }

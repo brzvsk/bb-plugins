@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import {
   experimental_Icon as Icon,
+  experimental_ThreadStatusGlyph as StatusGlyph,
   experimental_useRpcMutation,
   experimental_useSidebarThreads,
   useBbNavigate,
@@ -49,7 +50,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
 
   const drag = useDrag();
   const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
-  const tile = (id: string, name: string, href: string, opts: { home?: boolean; running?: boolean; news?: boolean }) => {
+  const tile = (id: string, name: string, href: string, opts: { home?: boolean; news?: boolean }) => {
     const { emoji, text } = splitPlaceName(name);
     const isCurrent = opts.home ? atHome : id === current;
     return (
@@ -72,7 +73,12 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
       >
         {opts.home ? <Icon name="Home" className="ph-tile-icon" aria-hidden /> : <span className="ph-tile-emoji">{emoji ?? text.slice(0, 1)}</span>}
         <span className="ph-tile-name">{opts.home ? "Home" : text}</span>
-        {opts.running ? <span className="ph-tile-badge" data-ph-kind="running" /> : opts.news ? <span className="ph-tile-badge" data-ph-kind="news" /> : null}
+        {/* Something unread or waiting for you in the project: bb's own unread dot. Work going on is not marked. */}
+        {opts.news ? (
+          <span className="ph-tile-badge">
+            <StatusGlyph indicator="unread-success" />
+          </span>
+        ) : null}
       </a>
     );
   };
@@ -81,7 +87,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
     <div className="ph-sidebar">
       <nav className="ph-tiles" aria-label="Projects" data-ph-drop="tiles">
         {personal ? tile(personal.id, "Home", personal.href, { home: true }) : null}
-        {tabs.map(t => tile(t.id, t.name, t.href, { running: t.running, news: t.unread || t.attention }))}
+        {tabs.map(t => tile(t.id, t.name, t.href, { news: t.unread || t.attention }))}
       </nav>
       <ScheduleList projectId={current} />
       <TileDropLine />
