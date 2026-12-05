@@ -65,3 +65,7 @@ bb plugin install . --plugin <name>
 Each plugin is released on its own, with immutable tags named `<folder>/vX.Y.Z`, for example `tab-close-right/v0.1.0`. The marketplace lists a plugin from its newest tag, and only when its folder is in `.bb/plugins.json`; the listing (description, category, tags, screenshots, overview) comes from that tagged commit's `package.json` and `PLUGIN_OVERVIEW.md`. A folder without a tag is not listed.
 
 Self-publishing needs the repository topic `bb-plugin`. Until it is set, the plugins above are listed through older BB Community catalog entries that point at this repository.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
