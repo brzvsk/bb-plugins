@@ -19,7 +19,7 @@ In every thread's header row, the project name precedes the title as a link; cli
 
 With the right panel maximized bb hides the thread header; the same high-level navigation (project / thread title / ⋯ with bb's thread menu) then leads the panel's tab strip, followed by a separator, and disappears again when the panel is restored.
 
-The two-finger swipe back moved to Browser Gestures (`plugins/browser-gestures`), which goes back like bb's own Go back (⌘[) instead of to a screen this plugin picks.
+The two-finger swipe back moved to Swipe Back (`plugins/swipe-back`), which goes back like bb's own Go back (⌘[) instead of to a screen this plugin picks.
 
 Data comes from bb's sidebar thread view (active and archived lifecycles), the bundled Automations plugin's `automations_list` RPC, and `threads.events.list` (newest turn-request and item events) for the second line (a few at a time, refetched when a thread's `updatedAt` changes). No server code, settings or storage.
 

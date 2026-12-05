@@ -252,7 +252,7 @@ export function attachSwipeBack(doc: Document, opts: SwipeBackOptions): () => vo
   const timer = setInterval(() => {
     if (mode === "gesture" && now() - last > (distance() / THRESHOLD >= 1 ? HOLD_GAP : GAP)) release("quiet");
   }, 50);
-  // Not passive, as in browser-gestures: with only passive listeners Chromium may mark no wheel
+  // Not passive, as in page-script.ts: with only passive listeners Chromium may mark no wheel
   // event cancelable, and that flag is the main sign of a new touch. preventDefault is never called.
   doc.addEventListener("wheel", onWheel, { passive: false, capture: true });
   return () => {

@@ -1,6 +1,6 @@
 {
-  "name": "bb-plugin-browser-gestures",
-  "version": "0.2.0",
+  "name": "bb-plugin-swipe-back",
+  "version": "0.3.0",
   "description": "Two-finger trackpad swipes go back and forward: in the BB window's history and in the BB desktop browser.",
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,7 @@
     "bbPluginSdk": ">=0.6.216 <0.7.0"
   },
   "bb": {
-    "name": "Browser Gestures",
+    "name": "Swipe Back",
     "description": "Swipe two fingers on the trackpad to go back or forward, in the BB window and in its browser, with a Chrome-style arrow that commits when you lift your fingers.",
     "branding": {
       "icon": "./assets/icon.svg"

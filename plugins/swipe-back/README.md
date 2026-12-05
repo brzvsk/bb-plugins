@@ -1,4 +1,4 @@
-# Browser Gestures
+# Swipe Back
 
 Two-finger trackpad swipes go back and forward, like Chrome on macOS, in two places:
 
@@ -13,7 +13,7 @@ How a swipe behaves:
 - Vertical scrolling, swipes with modifier keys and swipes with no history in that direction are ignored.
 - One swipe moves one step: the screen it lands on ignores the same gesture's momentum.
 
-Nothing is added to the toolbar. Turn either place off in Settings → Installed plugins → Browser Gestures, or the whole plugin with `bb plugin disable browser-gestures`.
+Nothing is added to the toolbar. Turn either place off in Settings → Installed plugins → Swipe Back, or the whole plugin with `bb plugin disable swipe-back`.
 
 ## Limits
 
@@ -36,4 +36,4 @@ npm run build
 
 `gesture.test.mjs` replays recorded MacBook trackpad sessions from `fixtures/trackpad-trace.json` against the browser-tab script and needs Node 22.18+ for TypeScript stripping. `swipe.test.ts` and `back.test.ts` cover the window swipe in jsdom with Vitest.
 
-Version 0.2.0 absorbed the separate Swipe Back plugin, which handled the window's history.
+Formerly two plugins: Browser Gestures (browser tabs, marketplace id `browser-gestures`, last 0.1.1) and Swipe Back (the window). 0.2.0 merged them as Browser Gestures; 0.3.0 renamed the result Swipe Back, with the id `swipe-back`.

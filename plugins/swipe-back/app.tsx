@@ -58,6 +58,6 @@ function AppGestures() {
 }
 
 export default definePluginApp(app => {
-  app.slots.experimental_browserToolbarAction({ id: "gestures", title: "Browser gestures", component: BrowserGestures });
+  app.slots.experimental_browserToolbarAction({ id: "gestures", title: "Swipe Back", component: BrowserGestures });
   app.slots.experimental_appOverlay({ id: "app-gestures", component: AppGestures });
 });

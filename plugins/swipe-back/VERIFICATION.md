@@ -30,3 +30,7 @@ Second session (user: "much more stable"): a finger that comes to a complete sto
 - Two boolean settings, `app` and `browser`, both on by default.
 - `npm run typecheck` clean; `npm test`: 9 node tests (browser script, recorded traces) and 17 Vitest tests (window swipe, Go back / Go forward buttons) pass. Built and installed from the checkout as 0.2.0, running; Swipe Back uninstalled.
 - Physical trackpad check of the merged build is still pending.
+
+# 0.3.0, 2026-12-05: renamed Swipe Back
+
+- Display name, package name and id are now Swipe Back / `bb-plugin-swipe-back` / `swipe-back`, folder `plugins/swipe-back`; tags `swipe-back/vX.Y.Z`. No behaviour change. The marketplace entry `browser-gestures` (0.1.1) is to be withdrawn when this one is listed.
