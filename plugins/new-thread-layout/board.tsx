@@ -616,8 +616,8 @@ export function ScheduleList({ projectId: placeId }: { projectId: string | null 
               // Like a calendar's agenda: the date first, the month and weekday small after it.
               <h3 className="ph-day ph-day-cal" data-ph-today={d.today || undefined} data-ph-vt="" style={{ "--ph-vt": `ph-day-${d.date}` } as CSSProperties}>
                 <span className="ph-day-num">{d.num}</span>
-                {/* Today also says what time it is now, in the rows' own "0:24" style. */}
-                <span className="ph-day-meta">{d.today ? `${d.meta}, ${new Date(now).getHours()}:${String(new Date(now).getMinutes()).padStart(2, "0")}` : d.meta}</span>
+                {/* Today also says what time it is now. */}
+                <span className="ph-day-meta">{d.today ? `${d.meta}, ${formatTime(now)}` : d.meta}</span>
               </h3>
             ) : (
               <h3 className="ph-day">{d.label}</h3>

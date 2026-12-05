@@ -4,7 +4,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function formatNextRun(at: number | null | undefined, now: number): string | null {
   if (at == null || at < now) return null;
   const date = new Date(at);
-  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const time = formatTime(at);
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const days = Math.floor((new Date(at).setHours(0, 0, 0, 0) - today.getTime()) / DAY_MS);
@@ -18,7 +18,7 @@ export function formatNextRun(at: number | null | undefined, now: number): strin
 /** A next run in a corner: "21:00" today, "Thu 10:00" within the week, "14 Dec" later. */
 export function formatNextRunShort(at: number, now: number): string {
   const date = new Date(at);
-  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const time = formatTime(at);
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const days = Math.floor((new Date(at).setHours(0, 0, 0, 0) - today.getTime()) / DAY_MS);
@@ -33,7 +33,7 @@ export function formatStamp(at: number, now: number): string {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const days = Math.floor((today.getTime() - new Date(at).setHours(0, 0, 0, 0)) / DAY_MS);
-  if (days <= 0) return `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  if (days <= 0) return formatTime(at);
   if (days < 7) return date.toLocaleString("en-GB", { weekday: "short" });
   return `${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })}`;
 }
@@ -63,10 +63,10 @@ export function formatRunDay(at: number, now: number): string {
   return `${weekday}, ${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })}`;
 }
 
-/** "13:05". */
+/** A time of day: "13:05", "01:50". */
 export function formatTime(at: number): string {
   const date = new Date(at);
-  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago". */
