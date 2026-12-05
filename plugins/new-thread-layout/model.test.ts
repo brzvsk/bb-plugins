@@ -449,5 +449,6 @@ describe("home keeps a project's thread for an hour after its last activity", ()
     ];
     const o = buildOverview(threads, [], ["a"], "home", NOW);
     expect(o.inProgress.map(r => r.thread.id)).toEqual(["fresh"]);
+    expect(o.quiet!.map(r => r.thread.id).sort()).toEqual(["stale", "touched"]);
   });
 });

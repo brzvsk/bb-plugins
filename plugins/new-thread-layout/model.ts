@@ -79,6 +79,16 @@ export interface Board {
   /** The other unarchived root threads. */
   inProgress: BoardRow[];
   scheduled: ScheduledRow[];
+  /** Home only: the projects' quiet threads left out of `inProgress` (see `isLastActivity`). */
+  quiet?: BoardRow[];
+}
+
+/**
+ * A thread worth seeing across projects right now: it has news (unread, or asks for the author), or
+ * its last message is under an hour old (bb's latestAttentionAt; read or pin changes do not count).
+ */
+export function isLastActivity(r: BoardRow, now: number): boolean {
+  return r.attention || (r.thread.isUnread && !r.background) || now - (r.thread.latestAttentionAt || r.thread.updatedAt) < TAKEN_HOLD_MS;
 }
 
 /** Runtime states in which the thread's agent is at work. */
@@ -341,17 +351,10 @@ export function buildOverview(
   return {
     pinned: all(b => b.pinned).sort((a, b) => pinOrder(a.thread, b.thread)),
     running: all(b => b.running).sort(open),
-    inProgress: boards.flatMap((b, i) =>
-      // A project's thread joins home while it has news, and for an hour after its last activity (the
-      // author's word or the agent's reply), like an automation's thread the author took back.
-      ids[i] === homeProjectId
-        ? b.inProgress
-        : b.inProgress.filter(
-            // The last message's time (bb's latestAttentionAt), not updatedAt: marking read or pinning
-            // moves that one.
-            r => r.attention || (r.thread.isUnread && !r.background) || now - (r.thread.latestAttentionAt || r.thread.updatedAt) < TAKEN_HOLD_MS,
-          ),
-    ),
+    // A project's thread joins home while it has news, and for an hour after its last message, like
+    // an automation's thread the author took back; the others wait in `quiet` for "All threads".
+    inProgress: boards.flatMap((b, i) => (ids[i] === homeProjectId ? b.inProgress : b.inProgress.filter(r => isLastActivity(r, now)))),
+    quiet: boards.flatMap((b, i) => (ids[i] === homeProjectId ? [] : b.inProgress.filter(r => !isLastActivity(r, now)))),
     scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns, threads, now)),
   };
 }

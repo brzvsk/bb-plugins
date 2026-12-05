@@ -22,7 +22,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, isLastActivity, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -41,7 +41,8 @@ type Open = (thread: PluginSidebarThread) => void;
 
 /** Newest activity first: a working thread keeps itself near the top, a finished one stays there until read and newer work comes in. */
 function byRecency(rows: readonly BoardRow[]): BoardRow[] {
-  const at = (r: BoardRow) => Math.max(r.thread.updatedAt, r.thread.latestAttentionAt ?? 0);
+  // By the last message, as the row's stamp shows it; updatedAt also moves on read or pin changes.
+  const at = (r: BoardRow) => r.thread.latestAttentionAt || r.thread.updatedAt;
   return [...rows].sort((a, b) => at(b) - at(a));
 }
 
@@ -974,9 +975,9 @@ async function handleDrop({ item, target, element, x, y }: Drop, deps: DropDeps)
 }
 
 /** Home's Threads tabs: the author's own threads (bb's personal project) or the projects'; the last choice stays. */
-type HomeTab = "personal" | "all";
-// A new key: the first default was Personal; All projects leads now, then the last choice stays.
-const HOME_TAB = "ph-home-tab-2";
+type HomeTab = "recent" | "all" | "personal";
+// A new key per layout change: Last activity leads by default, then the last choice stays.
+const HOME_TAB = "ph-home-tab-3";
 
 function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionProps) {
   // The slot's projectId is null on the plain compose route; the composer's selected project is the one in view.
@@ -1035,7 +1036,10 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   );
   const open: Open = t => navigate.toThread(t.id);
 
-  const [homeTab, setHomeTab] = useState<HomeTab>(() => (localStorage.getItem(HOME_TAB) === "personal" ? "personal" : "all"));
+  const [homeTab, setHomeTab] = useState<HomeTab>(() => {
+    const saved = localStorage.getItem(HOME_TAB);
+    return saved === "all" || saved === "personal" ? saved : "recent";
+  });
   const chooseHomeTab = (t: HomeTab) => {
     setHomeTab(t);
     localStorage.setItem(HOME_TAB, t);
@@ -1162,10 +1166,12 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const rows = (list: readonly BoardRow[]) =>
     list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
   const recent = byRecency([...view.running, ...view.inProgress]);
-  // At home, Threads splits into the author's own threads (no project) and every project's live ones.
+  // At home, three tabs: Last activity (at work, news, or a message in the last hour, anywhere), All
+  // threads (every unarchived thread of every project and home), Personal (home's own threads).
+  const allRows = overview ? byRecency([...recent, ...(view.quiet ?? [])]) : [];
   const personalRows = overview ? recent.filter(r => r.thread.projectId === personal?.id) : [];
-  const projectRows = overview ? recent.filter(r => r.thread.projectId !== personal?.id) : [];
-  const shown = !overview ? recent : homeTab === "personal" ? personalRows : projectRows;
+  const recentRows = overview ? recent.filter(r => r.working || isLastActivity(r, now)) : [];
+  const shown = !overview ? recent : homeTab === "personal" ? personalRows : homeTab === "all" ? allRows : recentRows;
   const tab = (id: HomeTab, text: string, n: number) => (
     <button type="button" className="ph-home-tab" aria-pressed={homeTab === id} onClick={() => chooseHomeTab(id)}>
       {text}
@@ -1187,7 +1193,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       </Group>
       {/* The archive is bb's own page, filtered to this project. */}
       <Group
-        label={overview ? <span className="ph-home-tabs">{tab("all", "All projects", projectRows.length)}{tab("personal", "Personal", personalRows.length)}</span> : "Threads"}
+        label={overview ? <span className="ph-home-tabs">{tab("recent", "Last activity", recentRows.length)}{tab("all", "All threads", allRows.length)}{tab("personal", "Personal", personalRows.length)}</span> : "Threads"}
         count={overview ? 0 : recent.length}
         // At home Threads holds only some threads: an unpinned project thread would drop out of sight.
         drop={overview ? undefined : "threads"}
@@ -1207,7 +1213,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
           // Pinned and scheduled threads live elsewhere on the screen, so "no other" rather than "none".
           <EmptyNote
             icon={THREADS_ICON}
-            text={overview ? (homeTab === "personal" ? "No threads without a project" : "Nothing running or new in the projects") : view.pinned.length || view.scheduled.length ? "No other threads" : "No threads in this project yet"}
+            text={overview ? (homeTab === "personal" ? "No threads without a project" : homeTab === "all" ? "No threads yet" : "Nothing new in the last hour") : view.pinned.length || view.scheduled.length ? "No other threads" : "No threads in this project yet"}
           />
         )}
       </Group>
