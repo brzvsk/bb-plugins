@@ -93,7 +93,8 @@ check("project name as the heading", !!switched.crumb && switched.crumb.replace(
 check("bb's project picker hidden under the composer (the heading names the project)", switched.pickerHidden && switched.chips === 1);
 
 // A thread page: the overlay's header crumb (app-page-header-content-row) leads back without a skeleton.
-const threadHref = await page.evaluate(() => document.querySelector("a.ph-row")?.getAttribute("href") ?? null);
+// A thread row on the board (schedule lines in the sidebar can lead to an automation instead).
+const threadHref = await page.evaluate(() => document.querySelector("[data-ph-board] a.ph-row[href*=\"/threads/\"]")?.getAttribute("href") ?? null);
 if (threadHref) {
   await page.goto(base + threadHref, { waitUntil: "domcontentloaded" });
   await wait(6000);
