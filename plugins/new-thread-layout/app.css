@@ -885,8 +885,8 @@ body:has(.ph-sidebar) [data-sidebar-header-slot] :is(button[aria-keyshortcuts$="
    runs, so other transitions on the page are untouched; the page itself does not cross-fade. */
 html.ph-vt [data-ph-vt] { view-transition-name: var(--ph-vt); }
 html.ph-vt::view-transition-old(root), html.ph-vt::view-transition-new(root) { animation: none; }
-html.ph-vt::view-transition-group(*) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
-html.ph-vt::view-transition-old(*):only-child { animation: ph-vt-out 160ms ease-in both; }
-html.ph-vt::view-transition-new(*):only-child { animation: ph-vt-in 220ms 60ms ease-out both; }
-@keyframes ph-vt-out { to { opacity: 0; transform: translateX(-8px); } }
-@keyframes ph-vt-in { from { opacity: 0; transform: translateX(8px); } }
+html.ph-vt::view-transition-group(*) { animation-duration: 180ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+html.ph-vt::view-transition-old(*):only-child { animation: ph-vt-out 90ms ease-out both; }
+html.ph-vt::view-transition-new(*):only-child { animation: ph-vt-in 150ms 40ms ease-out both; }
+@keyframes ph-vt-out { to { opacity: 0; } }
+@keyframes ph-vt-in { from { opacity: 0; filter: blur(2px); } }
