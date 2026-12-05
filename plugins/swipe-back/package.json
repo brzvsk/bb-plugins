@@ -1,0 +1,49 @@
+{
+  "name": "bb-plugin-swipe-back",
+  "version": "0.1.0",
+  "description": "Two-finger trackpad swipe right goes back, like bb's Go back (⌘[).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "bb": ">=0.48.1",
+    "bbPluginSdk": ">=0.6.104 <0.7.0"
+  },
+  "bb": {
+    "name": "Swipe Back",
+    "description": "Swipe right with two fingers on the trackpad to go back in the window's history, the same step as ⌘[ and bb's Go back button. A Chrome-style arrow shows the swipe.",
+    "branding": {
+      "icon": "ArrowLeft"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": []
+  },
+  "files": [
+    "app.tsx",
+    "back.ts",
+    "swipe.ts",
+    "server.ts",
+    "README.md",
+    "LICENSE",
+    "dist/app.js",
+    "dist/app.meta.json",
+    "dist/server.js",
+    "dist/server.meta.json"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "bb plugin build ."
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.104",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.0",
+    "jsdom": "^29.0.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.1"
+  }
+}

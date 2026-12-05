@@ -19,7 +19,7 @@ In every thread's header row, the project name precedes the title as a link; cli
 
 With the right panel maximized bb hides the thread header; the same high-level navigation (project / thread title / ⋯ with bb's thread menu) then leads the panel's tab strip, followed by a separator, and disappears again when the panel is restored.
 
-On a thread, a two-finger trackpad swipe right over the timeline goes back to where the thread was opened from: the home screen when opened from home, otherwise the project's home (remembered per window), like Chrome's back swipe (gesture and arrow ported from browser-gestures): a dark arrow slides in from the timeline's left edge, lifting with it fully out navigates, pulling back cancels. Horizontal scrollers inside the timeline (wide code blocks) keep the swipe until they reach their left edge; vertical scrolls, swipes left and modifier keys are ignored. The destination rides beside the arrow as a pill (the home icon with "Home", or the project's name), so it is clear where the swipe goes before the fingers lift. A finger held completely still commits after about 0.6 s, since a page cannot see fingers lift.
+The two-finger swipe back moved to the separate Swipe Back plugin (`plugins/swipe-back`), which goes back like bb's own Go back (⌘[) instead of to a screen this plugin picks.
 
 Data comes from bb's sidebar thread view (active and archived lifecycles), the bundled Automations plugin's `automations_list` RPC, and `threads.events.list` (newest turn-request and item events) for the second line (a few at a time, refetched when a thread's `updatedAt` changes). No server code, settings or storage.
 

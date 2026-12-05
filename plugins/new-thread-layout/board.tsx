@@ -27,8 +27,6 @@ import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
 import { frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
-import { attachSwipeBack } from "./swipe";
-import { rememberOrigin } from "./origin";
 import { PinToggle, ThreadRowActions, actionTarget, useProjectArrangement, useRowActionKeys } from "./actions";
 import { hiddenProjects, projectTabs } from "./projects";
 
@@ -496,10 +494,7 @@ export function ScheduleList({ projectId }: { projectId: string | null }) {
     [atHome, sidebar.threads, sidebar.projects, automations, personal?.id, projectId, now, turns],
   );
   const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
-  const open: Open = t => {
-    rememberOrigin(t.id, atHome ? "home" : "project");
-    navigate.toThread(t.id);
-  };
+  const open: Open = t => navigate.toThread(t.id);
   const scheduled = scheduleDays(rows, now, formatRunDay);
   // Always the whole coming week, empty days as a single quiet line, so the days keep their places.
   // While something is dragged over the card, "Later…" stands in for the later runs as a target.
@@ -936,12 +931,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     () => (projectId ? buildBoard(sidebar.threads, projectAutomations, projectId, now, authorTurns) : null),
     [sidebar.threads, projectAutomations, projectId, now, authorTurns],
   );
-  // A swipe back from the thread returns to the screen it was opened from (see origin.ts).
-  const atHomeRef = useRef(false);
-  const open: Open = t => {
-    rememberOrigin(t.id, atHomeRef.current ? "home" : "project");
-    navigate.toThread(t.id);
-  };
+  const open: Open = t => navigate.toThread(t.id);
 
   const [homeTab, setHomeTab] = useState<HomeTab>(() => (localStorage.getItem(HOME_TAB) === "all" ? "all" : "personal"));
   const chooseHomeTab = (t: HomeTab) => {
@@ -951,23 +941,12 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   // "No project" is bb's personal project: the home of all projects.
   const personal = sidebar.projects.find(p => p.isPersonal) ?? null;
   const atHome = !project || project.isPersonal;
-  atHomeRef.current = atHome;
   const goHome = () => {
     if (personal) void composer.setSelection({ projectId: personal.id });
   };
   // Home and project homes are one screen adapting to the selected project: switching the composer's
   // project keeps it mounted, where a route change would tear the page down to bb's skeleton.
   const goProject = (id: string) => void composer.setSelection({ projectId: id });
-  // Swipe right on a project's New thread screen goes back to the home screen.
-  useEffect(() => {
-    if (atHome || !personal) return;
-    return attachSwipeBack(document, {
-      area: () => frameOf(topBar),
-      onBack: () => void composer.setSelection({ projectId: personal.id }),
-      target: () => ({ home: true }),
-    });
-  }, [atHome, personal?.id, topBar, composer]);
-
   // At home the top bar lists the projects, like tabs, in the thread list's order.
   const arrangement = useProjectArrangement(projectId);
   // The top bar lists the projects as tabs, in the thread list's order, at home and in every project;

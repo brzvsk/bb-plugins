@@ -32,9 +32,9 @@ describe("attachSwipeBack", () => {
       wheel(area, -10, false);
     }
     expect(onBack).toHaveBeenCalledTimes(1);
-    expect(document.querySelector("[data-ph-swipe-indicator]")).not.toBeNull();
+    expect(document.querySelector("[data-swipe-back-indicator]")).not.toBeNull();
     dispose();
-    expect(document.querySelector("[data-ph-swipe-indicator]")).toBeNull();
+    expect(document.querySelector("[data-swipe-back-indicator]")).toBeNull();
   });
 
   it("goes back after the fingers rest with the arrow fully out", () => {
@@ -146,5 +146,28 @@ describe("attachSwipeBack", () => {
     for (let i = 0; i < 25; i++) wheel(outside, -10, false);
     vi.advanceTimersByTime(1000);
     expect(onBack).not.toHaveBeenCalled();
+  });
+});
+
+describe("attachSwipeBack when there is nowhere to go back", () => {
+  afterEach(() => {
+    resetSwipeBackState();
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  it("ignores the swipe and shows no arrow", () => {
+    vi.useFakeTimers();
+    const area = document.createElement("div");
+    document.body.append(area);
+    const onBack = vi.fn();
+    const dispose = attachSwipeBack(document, { area: () => area, onBack, enabled: () => false });
+    vi.advanceTimersByTime(500);
+    wheel(area, -12, true);
+    for (let i = 0; i < 30; i++) wheel(area, -20, false);
+    vi.advanceTimersByTime(1000);
+    expect(onBack).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-swipe-back-indicator]")).toBeNull();
+    dispose();
   });
 });

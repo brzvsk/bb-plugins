@@ -1,7 +1,5 @@
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
-import { attachSwipeBack } from "./swipe";
-import { originOf } from "./origin";
 import {
   ThreadTitle,
   experimental_Icon as Icon,
@@ -116,27 +114,6 @@ export function ThreadProjectCrumb() {
   const holders = useHolders(findThreadHeaderRows, placeThreadCrumb);
   const project = projectId ? projects.find(p => p.id === projectId) ?? null : null;
   const { threadId } = useBbContext();
-  // Swipe right on a thread's timeline to go back to its project's home.
-  useEffect(() => {
-    if (!threadId || !projectId) return;
-    return attachSwipeBack(document, {
-      area: () => document.querySelector(THREAD_TIMELINE),
-      onBack: () => {
-        // Back to where the thread was opened from: the home screen, or its project's home.
-        const personal = projects.find(p => p.isPersonal);
-        if (originOf(threadId) === "home" && personal) navigate.toCompose({ projectId: personal.id });
-        // Straight to the New thread screen with the project selected, like home: the project route
-        // redirects there through a full remount with bb's skeleton.
-        else navigate.toCompose({ projectId });
-      },
-      target: () => {
-        const personal = projects.find(p => p.isPersonal);
-        if ((originOf(threadId) === "home" && personal) || projectId === personal?.id) return { home: true };
-        const name = projects.find(p => p.id === projectId)?.name;
-        return name ? { name } : null;
-      },
-    });
-  }, [threadId, projectId, navigate, projects]);
   const maxHolders = useHolders(findPanelTabStrips, placePanelNav);
   // The nav shows only while the panel is maximized, i.e. the thread's timeline is collapsed.
   useEffect(() => {
