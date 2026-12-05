@@ -794,15 +794,15 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 /* Rhythm: a day sits close to its runs and apart from the day before; empty days keep the same step. */
 .ph-schedule-panel .ph-day { padding: 18px 0 2px; }
 .ph-schedule-panel .ph-group { gap: 2px; }
-/* A day like a calendar agenda's: the date leads, the month and weekday small after it; today's date in a red circle. */
+/* A day like a calendar agenda's: the date leads, the month and weekday small after it; today's date quietly ringed. */
 .ph-schedule-panel .ph-day-cal { display: flex; align-items: center; gap: 8px; }
 .ph-day-num { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; margin-left: -4px; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--foreground); }
-.ph-day-cal[data-ph-today] .ph-day-num { border-radius: 50%; background: #e5484d; color: #fff; }
+.ph-day-cal[data-ph-today] .ph-day-num { border-radius: 50%; background: color-mix(in oklab, var(--foreground) 9%, transparent); }
 .ph-day-meta { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
-.ph-day-cal[data-ph-today] .ph-day-meta { color: #e5484d; }
-/* Now: a red line with a dot at the top of today, even when nothing is left today. */
-.ph-now-line { position: relative; height: 2px; margin: 6px 0 4px 2px; border-radius: 1px; background: #e5484d; }
-.ph-now-line::before { content: ""; position: absolute; left: -2px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
+.ph-day-cal[data-ph-today] .ph-day-meta { color: var(--foreground); }
+/* Now: a hairline with a small dot at the top of today, even when nothing is left today. */
+.ph-now-line { position: relative; height: 1px; margin: 6px 0 4px 2px; background: color-mix(in oklab, var(--muted-foreground) 45%, transparent); }
+.ph-now-line::before { content: ""; position: absolute; left: -2px; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--muted-foreground); }
 .ph-schedule-panel > .ph-group:first-child .ph-day { padding-top: 0; }
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
 /* A day with nothing scheduled: its heading alone, "free" after the date. */
@@ -853,6 +853,7 @@ html[data-ph-dragging] [data-ph-drop] { border-radius: 0.375rem; transition: bac
 .ph-tile[aria-current="page"] .ph-tile-name { color: var(--foreground); }
 .ph-tile-icon { width: 18px; height: 18px; }
 .ph-tile-badge { position: absolute; top: 6px; right: 6px; display: inline-flex; }
+.ph-tile-running { position: absolute; top: 5px; left: 5px; display: inline-flex; color: var(--muted-foreground); }
 .ph-tile[data-ph-dragged] { opacity: 0.4; }
 /* Home is the whole first row: the place above all projects. */
 .ph-tile-home { grid-column: 1 / -1; flex-direction: row; gap: 6px; height: 36px; }

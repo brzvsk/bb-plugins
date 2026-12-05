@@ -63,7 +63,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
 
   const drag = useDrag();
   const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
-  const tile = (id: string, name: string, href: string, opts: { home?: boolean; news?: boolean }) => {
+  const tile = (id: string, name: string, href: string, opts: { home?: boolean; news?: boolean; running?: boolean }) => {
     const { emoji, text } = splitPlaceName(name);
     const isCurrent = opts.home ? atHome : id === current;
     return (
@@ -86,7 +86,13 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
       >
         {opts.home ? <Icon name="Home" className="ph-tile-icon" aria-hidden /> : <span className="ph-tile-emoji">{emoji ?? text.slice(0, 1)}</span>}
         <span className="ph-tile-name">{opts.home ? "Home" : text}</span>
-        {/* Something unread or waiting for you in the project: bb's own unread dot. Work going on is not marked. */}
+        {/* An agent at work in the project: bb's running glyph, in the other corner so the unread dot stays visible. */}
+        {opts.running ? (
+          <span className="ph-tile-running">
+            <StatusGlyph indicator="runtime" />
+          </span>
+        ) : null}
+        {/* Something unread or waiting for you in the project: bb's own unread dot. */}
         {opts.news ? (
           <span className="ph-tile-badge">
             <StatusGlyph indicator="unread-success" />
@@ -100,7 +106,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
     <div className="ph-sidebar">
       <nav className="ph-tiles" aria-label="Projects" data-ph-drop="tiles">
         {personal ? tile(personal.id, "Home", personal.href, { home: true }) : null}
-        {tabs.map(t => tile(t.id, t.name, t.href, { news: t.unread || t.attention }))}
+        {tabs.map(t => tile(t.id, t.name, t.href, { news: t.unread || t.attention, running: t.running }))}
       </nav>
       <ScheduleList projectId={current} />
       <TileDropLine />
