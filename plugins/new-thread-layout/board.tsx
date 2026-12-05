@@ -385,30 +385,38 @@ function EmptyNote({ icon, text }: { icon: ReactNode; text: string }) {
  * view. The page keeps its project filter in component state only, so after the route change its
  * project picker is opened and the project chosen in it, as a click would.
  */
+/** A full press, as a pointer would make it: bb's pickers open on pointer events, not on a bare click. */
+function press(el: HTMLElement): void {
+  const at = el.getBoundingClientRect();
+  const init = { bubbles: true, cancelable: true, composed: true, button: 0, clientX: at.left + at.width / 2, clientY: at.top + at.height / 2 };
+  el.dispatchEvent(new PointerEvent("pointerdown", { ...init, pointerType: "mouse", isPrimary: true }));
+  el.dispatchEvent(new MouseEvent("mousedown", init));
+  el.dispatchEvent(new PointerEvent("pointerup", { ...init, pointerType: "mouse", isPrimary: true }));
+  el.dispatchEvent(new MouseEvent("mouseup", init));
+  el.dispatchEvent(new MouseEvent("click", init));
+}
+
 function openArchived(projectName: string | null): void {
   window.history.pushState(window.history.state, "", "/settings/archived");
   window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
   if (!projectName) return;
-  const until = Date.now() + 5000;
-  const pickProject = () => {
+  // The page keeps its filter in component state and mounts a moment after the route changes; a
+  // press too early is lost. Until the picker reads the project: pick it when the list is open, else
+  // open the list, every 250 ms for up to 6 s.
+  const until = Date.now() + 6000;
+  const step = () => {
     // The archive page's own picker, beside its search box; the composer's picker looks the same.
     const search = document.querySelector("input[aria-label='Search archived threads']");
     let scope: Element | null = search;
     while (scope && !scope.querySelector("button[aria-label^='Project:']")) scope = scope.parentElement;
     const picker = scope?.querySelector<HTMLButtonElement>("button[aria-label^='Project:']");
-    if (!picker) {
-      if (Date.now() < until) setTimeout(pickProject, 50);
-      return;
-    }
-    picker.click();
-    const pickOption = () => {
-      const option = Array.from(document.querySelectorAll<HTMLElement>("[role=option]")).find(o => o.textContent?.trim() === projectName);
-      if (option) option.click();
-      else if (Date.now() < until) setTimeout(pickOption, 25);
-    };
-    pickOption();
+    if (picker?.getAttribute("aria-label") === `Project: ${projectName}`) return;
+    const option = Array.from(document.querySelectorAll<HTMLElement>("[role=option]")).find(o => o.textContent?.trim() === projectName);
+    if (option) press(option);
+    else if (picker && picker.getAttribute("aria-expanded") !== "true") press(picker);
+    if (Date.now() < until) setTimeout(step, 250);
   };
-  pickProject();
+  setTimeout(step, 150);
 }
 
 
@@ -635,7 +643,7 @@ function useHeadingHolder(frame: Element | null): HTMLElement | null {
   return holder;
 }
 
-function Group({ label, hint, count, countTone, action, drop, children }: { label: string; hint?: string; count: number; countTone?: "warn" | "bad"; action?: ReactNode; drop?: string; children: ReactNode }) {
+function Group({ label, hint, count, countTone, action, drop, children }: { label: ReactNode; hint?: string; count: number; countTone?: "warn" | "bad"; action?: ReactNode; drop?: string; children: ReactNode }) {
   // An empty group still shows while a thread is dragged, as somewhere to drop it.
   const dragging = useDrag()?.item.kind === "thread";
   if (!count && !action && !(drop && dragging)) return null;
@@ -765,6 +773,8 @@ function setPlaceInView(id: string | null) {
   placeInView = id;
   for (const l of placeListeners) l();
 }
+/** Switches the New thread screen's place in place; set by the board while it is shown. */
+export const placeSwitcher: { current: ((projectId: string) => void) | null } = { current: null };
 export function usePlaceInView(): string | null {
   return useSyncExternalStore(
     l => {
@@ -867,6 +877,10 @@ async function handleDrop({ item, target, element, x, y }: Drop, deps: DropDeps)
   if (target === "threads" && item.pinned) await deps.threads.unpin({ threadId: item.threadId });
 }
 
+/** Home's Threads tabs: the author's own threads (bb's personal project) or the projects'; the last choice stays. */
+type HomeTab = "personal" | "all";
+const HOME_TAB = "ph-home-tab";
+
 function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionProps) {
   // The slot's projectId is null on the plain compose route; the composer's selected project is the one in view.
   const composer = useComposer();
@@ -892,6 +906,9 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     setPlaceInView(projectId);
     return () => setPlaceInView(null);
   }, [projectId]);
+  // The sidebar's own composer handle is not this screen's: it switches places through the board.
+  placeSwitcher.current = id => void composer.setSelection({ projectId: id });
+  useEffect(() => () => void (placeSwitcher.current = null), []);
 
   // Every automation with its project: home's schedule and which threads automations drive.
   const allAutomations = experimental_useRpcQuery({
@@ -926,6 +943,11 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     navigate.toThread(t.id);
   };
 
+  const [homeTab, setHomeTab] = useState<HomeTab>(() => (localStorage.getItem(HOME_TAB) === "all" ? "all" : "personal"));
+  const chooseHomeTab = (t: HomeTab) => {
+    setHomeTab(t);
+    localStorage.setItem(HOME_TAB, t);
+  };
   // "No project" is bb's personal project: the home of all projects.
   const personal = sidebar.projects.find(p => p.isPersonal) ?? null;
   const atHome = !project || project.isPersonal;
@@ -1030,11 +1052,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
     if (!view) return "";
     const working = [...view.pinned, ...view.running].filter(r => r.working).length;
     const fresh = [...view.pinned, ...view.running, ...view.inProgress].filter(r => r.attention || (r.thread.isUnread && !r.background)).length;
-    const next = view.scheduled
-      .map(r => r.automation.nextRunAt)
-      .filter((at): at is number => at != null && at >= now)
-      .sort((a, b) => a - b)[0];
-    const parts = [working ? `${working} running` : null, fresh ? `${fresh} new` : null, next ? `next run ${formatNextRun(next, now)}` : null].filter(Boolean);
+    const parts = [working ? `${working} running` : null, fresh ? `${fresh} new` : null].filter(Boolean);
     return parts.length ? parts.join(" · ") : "Nothing running";
   })();
   const heading = (
@@ -1063,6 +1081,16 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const rows = (list: readonly BoardRow[]) =>
     list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
   const recent = byRecency([...view.running, ...view.inProgress]);
+  // At home, Threads splits into the author's own threads (no project) and every project's live ones.
+  const personalRows = overview ? recent.filter(r => r.thread.projectId === personal?.id) : [];
+  const projectRows = overview ? recent.filter(r => r.thread.projectId !== personal?.id) : [];
+  const shown = !overview ? recent : homeTab === "personal" ? personalRows : projectRows;
+  const tab = (id: HomeTab, text: string, n: number) => (
+    <button type="button" className="ph-home-tab" aria-pressed={homeTab === id} onClick={() => chooseHomeTab(id)}>
+      {text}
+      {n ? <span className="ph-count">{n}</span> : null}
+    </button>
+  );
   return (
     <div className="ph-board" data-ph-board="" data-ph-home={atHome || undefined}>
       {crumb}
@@ -1078,12 +1106,12 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       </Group>
       {/* The archive is bb's own page, filtered to this project. */}
       <Group
-        label="Threads"
-        count={recent.length}
+        label={overview ? <span className="ph-home-tabs">{tab("personal", "Personal", personalRows.length)}{tab("all", "All projects", projectRows.length)}</span> : "Threads"}
+        count={overview ? 0 : recent.length}
         // At home Threads holds only some threads: an unpinned project thread would drop out of sight.
         drop={overview ? undefined : "threads"}
         action={
-          <button type="button" className="ph-archived-link" onClick={() => openArchived(overview ? null : project?.name ?? null)}>
+          <button type="button" className="ph-archived-link" onClick={() => openArchived(overview ? (homeTab === "personal" ? "Personal" : null) : project?.name ?? null)}>
             Archived
             {/* Lucide arrow-up-right: it leads to another page; shown on hover. */}
             <svg className="ph-archived-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -1092,13 +1120,13 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
           </button>
         }
       >
-        {recent.length ? (
-          rows(recent)
+        {shown.length ? (
+          rows(shown)
         ) : (
           // Pinned and scheduled threads live elsewhere on the screen, so "no other" rather than "none".
           <EmptyNote
             icon={THREADS_ICON}
-            text={overview ? "Nothing running or new" : view.pinned.length || view.scheduled.length ? "No other threads" : "No threads in this project yet"}
+            text={overview ? (homeTab === "personal" ? "No threads without a project" : "Nothing running or new in the projects") : view.pinned.length || view.scheduled.length ? "No other threads" : "No threads in this project yet"}
           />
         )}
       </Group>

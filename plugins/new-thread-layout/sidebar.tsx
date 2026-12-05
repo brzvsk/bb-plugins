@@ -4,7 +4,6 @@ import {
   experimental_useRpcMutation,
   experimental_useSidebarThreads,
   useBbNavigate,
-  useComposer,
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
 import { threadListWriteContract } from "./contracts";
@@ -12,7 +11,7 @@ import { DragGhost, DropToast, pressToDrag, tileSlot, useDrag } from "./dnd";
 import { moveProject } from "./model";
 import { useProjectArrangement } from "./actions";
 import { projectTabs } from "./projects";
-import { ScheduleList, splitPlaceName, tileMover, useBoardDrop, usePlaceInView } from "./board";
+import { ScheduleList, placeSwitcher, splitPlaceName, tileMover, useBoardDrop, usePlaceInView } from "./board";
 
 /**
  * Project Home's sidebar, in place of bb's thread list (Settings → Appearance → Sidebar): the places
@@ -23,7 +22,6 @@ import { ScheduleList, splitPlaceName, tileMover, useBoardDrop, usePlaceInView }
 export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }: PluginThreadListProps) {
   useBoardDrop();
   const sidebar = experimental_useSidebarThreads();
-  const composer = useComposer();
   const navigate = useBbNavigate();
   const personal = sidebar.projects.find(p => p.isPersonal) ?? null;
   // The New thread screen's place while it is shown; on a thread, its project.
@@ -44,7 +42,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
 
   // Switching in place keeps the New thread screen mounted; from anywhere else it opens there.
   const pick = (projectId: string) => {
-    if (onCompose) void composer.setSelection({ projectId });
+    if (onCompose && placeSwitcher.current) placeSwitcher.current(projectId);
     else navigate.toCompose({ projectId });
     onNavigate();
   };
@@ -73,6 +71,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
         }}
       >
         {opts.home ? <Icon name="Home" className="ph-tile-icon" aria-hidden /> : <span className="ph-tile-emoji">{emoji ?? text.slice(0, 1)}</span>}
+        <span className="ph-tile-name">{opts.home ? "Home" : text}</span>
         {opts.running ? <span className="ph-tile-badge" data-ph-kind="running" /> : opts.news ? <span className="ph-tile-badge" data-ph-kind="news" /> : null}
       </a>
     );
