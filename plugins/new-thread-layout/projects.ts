@@ -6,8 +6,8 @@ export interface ProjectTab {
   href: string;
   /** Something unread in the project. */
   unread: boolean;
-  /** An agent is working somewhere in the project. */
-  running: boolean;
+  /** How many of the project's threads an agent is working in. */
+  running: number;
   /** A thread in the project waits for the author. */
   attention: boolean;
 }
@@ -38,7 +38,7 @@ export function projectTabs(
         name: p.name,
         href: p.href,
         unread: mine.some(t => t.isUnread),
-        running: mine.some(t => WORKING.has(t.runtimeStatus)),
+        running: mine.filter(t => WORKING.has(t.runtimeStatus)).length,
         attention: mine.some(t => t.hasPendingInteraction || t.indicator === "waiting-for-input"),
       };
     });

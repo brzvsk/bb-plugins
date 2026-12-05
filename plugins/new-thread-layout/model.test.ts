@@ -270,7 +270,7 @@ describe("projectTabs", () => {
     ];
     const tabs = projectTabs(projects, threads, ["pinned", "project:b", "project:a", "threads"], ["project:c"]);
     expect(tabs.map(t => t.id)).toEqual(["b", "a", "z"]);
-    expect(tabs.map(t => [t.unread, t.running, t.attention])).toEqual([[true, false, false], [false, true, true], [false, false, false]]);
+    expect(tabs.map(t => [t.unread, t.running, t.attention])).toEqual([[true, 0, false], [false, 1, true], [false, 0, false]]);
   });
 });
 

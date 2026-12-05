@@ -63,7 +63,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
 
   const drag = useDrag();
   const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
-  const tile = (id: string, name: string, href: string, opts: { home?: boolean; news?: boolean; running?: boolean }) => {
+  const tile = (id: string, name: string, href: string, opts: { home?: boolean; news?: boolean; running?: number }) => {
     const { emoji, text } = splitPlaceName(name);
     const isCurrent = opts.home ? atHome : id === current;
     return (
@@ -86,13 +86,12 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
       >
         {opts.home ? <Icon name="Home" className="ph-tile-icon" aria-hidden /> : <span className="ph-tile-emoji">{emoji ?? text.slice(0, 1)}</span>}
         <span className="ph-tile-name">{opts.home ? "Home" : text}</span>
-        {/* An agent at work in the project: bb's running glyph, in the other corner so the unread dot stays visible. */}
+        {/* How many threads an agent is working in, in one top corner; bb's unread dot for anything unread or waiting for you in the other. */}
         {opts.running ? (
-          <span className="ph-tile-running">
-            <StatusGlyph indicator="runtime" />
+          <span className="ph-tile-running" title={`${opts.running} running`}>
+            {opts.running}
           </span>
         ) : null}
-        {/* Something unread or waiting for you in the project: bb's own unread dot. */}
         {opts.news ? (
           <span className="ph-tile-badge">
             <StatusGlyph indicator="unread-success" />
