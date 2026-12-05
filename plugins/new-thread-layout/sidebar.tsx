@@ -2,7 +2,6 @@ import { createPortal } from "react-dom";
 import { useEffect } from "react";
 import {
   experimental_Icon as Icon,
-  experimental_ThreadStatusGlyph as StatusGlyph,
   experimental_useRpcMutation,
   experimental_useSidebarThreads,
   useBbNavigate,
@@ -63,7 +62,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
 
   const drag = useDrag();
   const dragged = drag?.item.kind === "project" ? drag.item.projectId : null;
-  const tile = (id: string, name: string, href: string, opts: { home?: boolean; news?: boolean; running?: number }) => {
+  const tile = (id: string, name: string, href: string, opts: { home?: boolean; news?: number; running?: number }) => {
     const { emoji, text } = splitPlaceName(name);
     const isCurrent = opts.home ? atHome : id === current;
     return (
@@ -86,15 +85,17 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
       >
         {opts.home ? <Icon name="Home" className="ph-tile-icon" aria-hidden /> : <span className="ph-tile-emoji">{emoji ?? text.slice(0, 1)}</span>}
         <span className="ph-tile-name">{opts.home ? "Home" : text}</span>
-        {/* How many threads an agent is working in, inside the top-right corner; bb's unread dot for anything unread or waiting for you on the corner itself. */}
-        {opts.running ? (
-          <span className="ph-tile-running" title={`${opts.running} running`}>
-            {opts.running}
-          </span>
-        ) : null}
-        {opts.news ? (
-          <span className="ph-tile-badge">
-            <StatusGlyph indicator="unread-success" />
+        {/* One mark in the corner: a blue dot for what is unread or waits for you, a spinner around it while
+            agents work. The number inside counts the unread, or the running while nothing is unread, so a
+            finished run's count moves from the spinner into the dot. */}
+        {opts.news || opts.running ? (
+          <span
+            className="ph-tile-badge"
+            data-ph-news={opts.news ? true : undefined}
+            data-ph-running={opts.running ? true : undefined}
+            title={[opts.news ? `${opts.news} unread` : "", opts.running ? `${opts.running} running` : ""].filter(Boolean).join(", ")}
+          >
+            {(opts.news || opts.running!) > 1 ? (opts.news || opts.running) : null}
           </span>
         ) : null}
       </a>
@@ -105,7 +106,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
     <div className="ph-sidebar">
       <nav className="ph-tiles" aria-label="Projects" data-ph-drop="tiles">
         {personal ? tile(personal.id, "Home", personal.href, { home: true }) : null}
-        {tabs.map(t => tile(t.id, t.name, t.href, { news: t.unread || t.attention, running: t.running }))}
+        {tabs.map(t => tile(t.id, t.name, t.href, { news: t.news, running: t.running }))}
       </nav>
       <ScheduleList projectId={current} />
       <TileDropLine />

@@ -4,12 +4,10 @@ export interface ProjectTab {
   id: string;
   name: string;
   href: string;
-  /** Something unread in the project. */
-  unread: boolean;
+  /** How many of the project's threads are unread or wait for the author. */
+  news: number;
   /** How many of the project's threads an agent is working in. */
   running: number;
-  /** A thread in the project waits for the author. */
-  attention: boolean;
 }
 
 const WORKING = new Set(["active", "starting", "stopping", "provisioning", "waiting-for-host"]);
@@ -37,9 +35,8 @@ export function projectTabs(
         id: p.id,
         name: p.name,
         href: p.href,
-        unread: mine.some(t => t.isUnread),
+        news: mine.filter(t => t.isUnread || t.hasPendingInteraction || t.indicator === "waiting-for-input").length,
         running: mine.filter(t => WORKING.has(t.runtimeStatus)).length,
-        attention: mine.some(t => t.hasPendingInteraction || t.indicator === "waiting-for-input"),
       };
     });
 }
