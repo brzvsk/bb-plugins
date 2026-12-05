@@ -207,3 +207,17 @@ Not checked:
 - Live: at 390×844 no button and no card; resized to 1700×950 in the same page, both back.
 - Threads on a phone were already untouched: bb shows a banner there, not the context card our thread card hangs under.
 - smoke at commit: 16/17. The Cockpit check expected a fixed order and the author had reordered the card. Fixed in the next commit: the check now compares the set of widgets.
+
+## 0.9.0 — ready for the marketplace, 2026-12-05
+
+- Listing:
+  - description of 127 characters starting with a verb;
+  - keywords: dashboard, widgets, status, monitoring, project-context, scripts, agents;
+  - category memory-and-context, also tasks-and-workflows;
+  - icon LayoutList; PLUGIN_OVERVIEW.md;
+  - three 2× screenshots: card with a filled composer, Installed widgets, Components gallery.
+- Screenshots come from a temporary project "Acme" with neutral demo widgets, cropped to the plugin's surfaces. The project and its widgets were deleted after.
+- The `{{source}}` block is now English ("— from the X widget (project), data of … —", "source error: …") like the rest of the plugin's own text.
+- README: Security section. Producers are not approval-gated: only `bb widgets producer` sets one, which needs shell access anyway; they are shown in Settings instead. This replaces the earlier TODO, which treated approval as a must before publication.
+- `bb plugin publish --check`: no errors. The warnings are the missing release tag, uncommitted changes (before this commit) and the repository topic.
+- vitest 23.

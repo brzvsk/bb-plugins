@@ -246,10 +246,10 @@ describe("actions", () => {
     const { sourceText, rowText } = await import("./widget");
     const { methodsOf } = await import("./actions");
     expect(sourceText({ project: "☸️ COCKPIT", widget: "Бэкапы", updatedAt: null, row: rowText({ label: "nona-lab", value: "сбой", detail: "exit 75" }), error: "timed out" }).split("\n")).toEqual([
-      "— из виджета «Бэкапы» (☸️ COCKPIT) —",
+      "— from the Бэкапы widget (☸️ COCKPIT) —",
       "nona-lab: сбой",
       "exit 75",
-      "ошибка источника: timed out",
+      "source error: timed out",
     ]);
     class Threads {
       list() {}

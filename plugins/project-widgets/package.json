@@ -1,9 +1,18 @@
 {
   "name": "bb-plugin-project-widgets",
-  "version": "0.8.2",
-  "description": "Project widgets on the New thread screen: a card of status, lists, values, metrics and notes that scripts, the CLI, HTTP pushes and agents keep current.",
+  "version": "0.9.0",
+  "description": "Live project widgets beside your threads: status, lists, metrics, notes and custom views that scripts and agents keep current.",
+  "keywords": [
+    "bb-plugin",
+    "dashboard",
+    "widgets",
+    "status",
+    "monitoring",
+    "project-context",
+    "scripts",
+    "agents"
+  ],
   "license": "MIT",
-  "private": true,
   "type": "module",
   "engines": {
     "bb": ">=0.51.0",
@@ -11,7 +20,7 @@
   },
   "bb": {
     "name": "Project Widgets",
-    "description": "A card at the New thread screen's upper right with the project's widgets: status, lists, values, metrics, notes and custom HTML renderers. Scripts the plugin runs, `bb widgets push`, HTTP pushes and agents write them; a click on a row runs steps against bb's own surfaces (sdk, plugins' RPC, navigation, composer). Order is the author's, by drag. Pin it like the thread context card.",
+    "description": "Keep each project's live status beside its threads: widgets fed by scripts and agents, one click to hand a problem to an agent.",
     "branding": {
       "icon": "LayoutList"
     },
@@ -19,6 +28,17 @@
     "app": "./app.tsx",
     "skills": [
       "skills"
+    ]
+  },
+  "bbMarketplace": {
+    "category": "memory-and-context",
+    "secondaryCategories": [
+      "tasks-and-workflows"
+    ],
+    "screenshots": [
+      "./screenshots/card.png",
+      "./screenshots/installed-widgets.png",
+      "./screenshots/components-gallery.png"
     ]
   },
   "files": [
@@ -39,6 +59,8 @@
     "custom.tsx",
     "examples",
     "skills",
+    "PLUGIN_OVERVIEW.md",
+    "screenshots",
     "README.md",
     "LICENSE",
     "dist/app.js",

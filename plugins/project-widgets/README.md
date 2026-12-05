@@ -6,7 +6,7 @@ A card of widgets at the New thread screen's upper right, per project: connectio
 - a button left of bb's right-panel toggle pins or unpins it, and the choice stays (localStorage `project-widgets.pinned`, on by default);
 - in a narrow pane (the right panel open, a small window) the card hides and the button opens the widgets as a popover; Escape or a click outside closes it.
 
-A project without widgets shows neither card nor button. Local only; not published to the marketplace.
+A project without widgets shows neither card nor button. The `placement` setting can also put the widgets in a card of their own under each thread's context card. Hidden on phone-width windows. Install it from the BB marketplace, or from a checkout with `bb plugin install . --plugin project-widgets`.
 
 ## Model
 
@@ -63,12 +63,10 @@ A failed run keeps the last document and shows the error under it.
 
 Widgets with `staleAfter` grey out when their data is older than that many seconds, so a dead source does not keep showing a green status.
 
-## Widgets in use
+## Examples
 
-- CREATORS, "Релиз": creators_crm's Release watcher (`scripts/nightly_watch.py`) pushes it after each run, and a watched producer runs `--widget` for Refresh.
-- Cockpit, "Бэкапы", "Джобы" and "Звонки": watched producers run cockpit's `scripts/bb_widgets.py backups|jobs|calls`.
-
-`examples/connections-stub.sh` is a stand-in producer for trying the card on a project without real data.
+- `examples/connections-stub.sh` is a stand-in producer for trying the card on a project without real data.
+- `examples/bars.html` is a custom renderer (horizontal bars) with a click action; register it with `bb widgets renderer set bars --html "$(cat examples/bars.html)" --sample '<json>'`.
 
 ## Checks
 
@@ -80,6 +78,8 @@ bb browser-automation run "$S" --timeout 120s --script "$(cat smoke.js)"
 
 Requires Project Home's sidebar tiles for the smoke check's navigation. The card itself only needs bb's `homepageSection` slot; it reads the project from the composer's selection.
 
-## TODO
+## Security
 
-- **Approve producers before they run.** (Actions are deliberately unlimited: a click is the author's decision. Producers run without a click, so they are the part to approve.) Any agent with the CLI can attach an arbitrary shell command that then runs on a timer. That is acceptable on the author's own machine, but approval must come first before any publication. bb Dashboards does this: a script source runs only after the user has read and approved it. A likely shape: `bb widgets producer` stores the command as pending, and the card shows it with Approve and Reject until the author decides; changing the command makes it pending again.
+- **Producers** are shell commands the plugin runs on the BB server's machine with the user's permissions. Only `bb widgets producer` sets one, so anything able to set a producer can already run shell commands. Pushes over HTTP and the agent tool write documents only. Producers are therefore not gated by an approval step: it would add no protection. They are made visible instead: Settings → Project Widgets shows every producer's command.
+- **Actions** run only on a click, with the user's BB session. They are unlimited on purpose: the click is the user's decision. Hovering a row shows the calls it makes, and `confirm` asks first.
+- **Custom renderers** run in an iframe with `sandbox="allow-scripts"` and a CSP that allows no network. They reach BB only through `widget.do` and `widget.call`, which use the same action runner.

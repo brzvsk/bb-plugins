@@ -213,9 +213,9 @@ export function isStale(view: Pick<WidgetView, "doc" | "updatedAt">, now: number
 
 /** The `{{source}}` block: where a click came from and the row's own data, for prompts. */
 export function sourceText(source: { project: string; widget: string; updatedAt: number | null; row?: string[]; error?: string | null }): string {
-  const when = source.updatedAt ? new Date(source.updatedAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
-  const head = `— из виджета «${source.widget}» (${source.project})${when ? `, данные ${when}` : ""} —`;
-  return [head, ...(source.row ?? []), ...(source.error ? [`ошибка источника: ${source.error}`] : [])].filter(l => l.trim()).join("\n");
+  const when = source.updatedAt ? new Date(source.updatedAt).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
+  const head = `— from the ${source.widget} widget (${source.project})${when ? `, data of ${when}` : ""} —`;
+  return [head, ...(source.row ?? []), ...(source.error ? [`source error: ${source.error}`] : [])].filter(l => l.trim()).join("\n");
 }
 
 /** The words of a row a prompt should carry, in reading order. */
