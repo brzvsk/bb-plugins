@@ -10,13 +10,26 @@ const PANEL_TOGGLE = 'button[aria-keyshortcuts="Meta+J"]';
 const NEW_TAB = "[data-panel-new-tab]";
 const NEW_TAB_ITEM = "button[data-panel-new-tab-item]";
 const START_SIDE_CHAT = "Start side chat";
-const SUBMIT = "button[data-promptbox-submit-action]";
 
 /** The text after `/side`, or null when the draft is not a `/side` command. */
 export function sideCommand(draft: string): string | null {
   const match = /^\s*\/side(?:\s+([\s\S]*))?$/.exec(draft);
   if (!match) return null;
   return (match[1] ?? "").trim();
+}
+
+/**
+ * The draft as bb would send it: a command or mention picked from a menu is a pill whose
+ * `data-prompt-mention-serialized-text` holds its text (`/side`), while its visible label does not.
+ */
+export function draftText(editor: Element): string {
+  const copy = editor.cloneNode(true) as Element;
+  for (const pill of copy.querySelectorAll("[data-prompt-mention-serialized-text]")) {
+    const text = pill.getAttribute("data-prompt-mention-serialized-text") ?? "";
+    (pill.closest(".node-mention") ?? pill).replaceWith(copy.ownerDocument.createTextNode(text));
+  }
+  for (const p of copy.querySelectorAll("p")) p.append(copy.ownerDocument.createTextNode("\n"));
+  return copy.textContent ?? "";
 }
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -45,8 +58,8 @@ export function replaceText(doc: Document, editor: HTMLElement, text: string): v
 
 const visible = (el: Element) => el.getClientRects().length > 0;
 
-/** Open bb's Side chat for the thread in view; with text, put it in the side chat's composer and send it. */
-export async function openSideChat(doc: Document, text: string, options: { submit?: boolean } = {}): Promise<boolean> {
+/** Open bb's Side chat for the thread in view with the caret in its input; text, if any, goes into that input unsent. */
+export async function openSideChat(doc: Document, text: string): Promise<boolean> {
   if (![...doc.querySelectorAll(NEW_TAB)].some(visible)) {
     doc.querySelector<HTMLButtonElement>(PANEL_TOGGLE)?.click();
   }
@@ -66,18 +79,7 @@ export async function openSideChat(doc: Document, text: string, options: { submi
     15000,
   );
   if (!editor) return false;
+  if (text) replaceText(doc, editor, text);
   editor.focus();
-  if (!text) return true;
-  replaceText(doc, editor, text);
-  // The side chat composer's own Submit button (the nearest one around its editor).
-  let box: Element | null = editor;
-  while (box && !box.querySelector(SUBMIT)) box = box.parentElement;
-  const submit = await waitFor(() => {
-    const button = box?.querySelector<HTMLButtonElement>(SUBMIT);
-    return button && !button.disabled ? button : null;
-  }, 2000);
-  if (!submit) return false;
-  if (options.submit === false) return true;
-  submit.click();
   return true;
 }

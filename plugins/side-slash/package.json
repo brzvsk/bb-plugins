@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-side-slash",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Type /side in a thread's composer to open bb's Side chat with your text.",
   "license": "MIT",
   "type": "module",
@@ -10,13 +10,15 @@
   },
   "bb": {
     "name": "Side Slash",
-    "description": "Type /side <question> in a thread's composer and press Enter: bb's Side chat opens with the question instead of sending it to the thread. /side alone just opens a side chat.",
+    "description": "Adds /side to a thread's composer: pick it or type it and press Enter, and bb's Side chat opens with the caret in its input instead of anything being sent. Text after /side moves into the side chat's input.",
     "branding": {
       "icon": "SideChat"
     },
     "server": "./server.ts",
     "app": "./app.tsx",
-    "skills": []
+    "skills": [
+      "skills"
+    ]
   },
   "files": [
     "app.tsx",
@@ -27,7 +29,8 @@
     "dist/app.js",
     "dist/app.meta.json",
     "dist/server.js",
-    "dist/server.meta.json"
+    "dist/server.meta.json",
+    "skills/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
