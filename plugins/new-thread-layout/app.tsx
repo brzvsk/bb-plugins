@@ -3,6 +3,7 @@ import "./app.css";
 import { ProjectBoard } from "./board";
 import { ThreadProjectCrumb } from "./crumb";
 import { ScheduleSidebar, placeJump } from "./sidebar";
+import { SidebarSwitchBridge, toggleSidebar } from "./sidebar-switch";
 import { SnoozeDialog, snoozeAction } from "./snooze";
 
 // Wide New thread layout only; the compact (mobile) home has its own structure.
@@ -28,6 +29,8 @@ export default definePluginApp(app => {
     component: ScheduleSidebar,
   });
   app.slots.experimental_threadAction(snoozeAction);
+  app.slots.experimental_appOverlay({ id: "sidebar-switch", component: SidebarSwitchBridge });
+  app.slots.sidebarFooterAction({ id: "sidebar-switch", title: "Switch sidebar: Project Home ⇄ thread list", icon: "PanelLeft", run: () => toggleSidebar() });
   // ⌘1…⌘9: the projects in the tiles' order, Home not counted (the sidebar replaces bb's thread list,
   // whose own ⌘N jumped to the nth thread in it).
   for (let n = 1; n <= 9; n++) {
