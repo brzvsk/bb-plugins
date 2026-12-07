@@ -5,6 +5,7 @@ import {
   experimental_useRpcQuery,
   experimental_useSidebarThreads,
   type PluginThreadActionRegistration,
+  useSdk,
 } from "@get-bb/plugin-sdk/app";
 import { automationsContract, rescheduleContract, snoozeContract, type Automation } from "./contracts";
 import { cronSetTime } from "./model";
@@ -12,8 +13,8 @@ import { cronSetTime } from "./model";
 /**
  * Snooze: put a thread away until a chosen day and time. It becomes a one-off automation that
  * re-prompts the thread then, asking the agent to recap the goal and the next step. Until it runs,
- * the thread lives under Scheduled like any automation's thread; after the run it is back in the
- * lists, unread, with the recap. The same dialog reschedules a scheduled run: a one-off to another
+ * the thread lives under Scheduled like any automation's thread, marked read: putting it away is the
+ * author's answer to it. After the run it is back in the lists, unread, with the recap. The same dialog reschedules a scheduled run: a one-off to another
  * day and time, a recurring one to another time of day.
  */
 
@@ -71,6 +72,7 @@ export function useCreateSnooze() {
   const { threads } = experimental_useSidebarThreads();
   const overview = experimental_useRpcQuery({ pluginId: "automations", contract: automationsContract, method: "automations_overview", input: null });
   const create = experimental_useRpcMutation({ pluginId: "automations", contract: snoozeContract, method: "automations_create" });
+  const sdk = useSdk();
   return useCallback(
     async (threadId: string, projectId: string, runAt: number) => {
       const thread = threads.find(t => t.id === threadId);
@@ -98,9 +100,11 @@ export function useCreateSnooze() {
         },
         origin: "app",
       });
+      // An unread thread put away would still count on its project's tile while out of sight.
+      if (thread.isUnread) await sdk.threads.markRead({ threadId }).catch(() => undefined);
       automationsChanged();
     },
-    [threads, overview.data, create],
+    [threads, overview.data, create, sdk],
   );
 }
 
