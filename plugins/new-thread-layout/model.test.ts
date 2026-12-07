@@ -46,7 +46,7 @@ describe("buildBoard", () => {
     expect(b.scheduled).toEqual([]);
   });
 
-  it("lists every upcoming automation under Scheduled; a recurring one's own thread shows only there unless pinned", () => {
+  it("lists every upcoming automation under Scheduled; a recurring one's quiet thread shows only there unless pinned", () => {
     const threads = [
       thread({ id: "daily", updatedAt: NOW - H }),
       thread({ id: "loud", isUnread: true, runtimeStatus: "active" }),
@@ -69,8 +69,8 @@ describe("buildBoard", () => {
       { id: "a7", projectId: "p1", name: "Watch", enabled: true, nextRunAt: NOW + 6 * H, execution: { mode: "script" }, lastRunThreadId: "watched", trigger: { triggerType: "schedule" } },
     ];
     const b = buildBoard(threads, automations, "p1", NOW);
-    // Even running or unread, a recurring automation's thread stays out of the lists.
-    expect(b.running.map(r => r.thread.id)).toEqual([]);
+    // A recurring automation's thread stays out of the lists while quiet; running or unread, it is listed.
+    expect(b.running.map(r => r.thread.id)).toEqual(["loud"]);
     expect(b.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
     expect(b.pinned[0].nextRunAt).toBe(NOW + 7 * H);
     expect(b.pinned[0].automationNames).toEqual(["Manager"]);
@@ -317,7 +317,7 @@ describe("buildOverview", () => {
     ], [], ["a"], "home", NOW);
     expect(withPins.pinned.map(r => r.thread.id)).toEqual(["p1", "p2"]);
     expect(withPins.running).toEqual([]);
-    // An automation's own thread stays under Scheduled; after a one-off run it is back in Idle.
+    // An automation's own thread, unread, is listed until read; after a one-off run it is back in Idle.
     const ov = buildBoard(
       [thread({ id: "bound", projectId: "a", isUnread: true }), thread({ id: "ran", projectId: "a", isUnread: true })],
       [
@@ -327,7 +327,7 @@ describe("buildOverview", () => {
       "a",
       NOW,
     );
-    expect(ov.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
+    expect(ov.inProgress.map(r => r.thread.id)).toEqual(["bound", "ran"]);
   });
 });
 

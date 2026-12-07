@@ -305,11 +305,16 @@ export function buildBoard(
     .sort(pinOrder)
     .map(row);
 
-  // A recurring automation's own thread lives under Scheduled only, its running and unread state
-  // shown on that line; pinning it, or writing in it after its last run, brings it back into the
-  // lists. Other bound threads (a one-off run) are listed like any thread, with the next run as the
-  // clock in the left slot.
-  const resident = new Set(residentThreadIds(automations).filter(id => !taken.has(id)));
+  // A recurring automation's own thread lives under Scheduled only while it is quiet: a run at work
+  // or an unread report is listed like any thread until read (the sidebar's schedule shows only runs
+  // to come). Pinning it, or writing in it after its last run, also brings it back into the lists.
+  // Other bound threads (a one-off run) are listed like any thread, with the next run as the clock in
+  // the left slot.
+  const hasNews = (id: string) => {
+    const t = byId.get(id);
+    return !!t && !t.isArchived && (t.isUnread || selfWorking(t) || statusOf(t).attention);
+  };
+  const resident = new Set(residentThreadIds(automations).filter(id => !taken.has(id) && !hasNews(id)));
   const open = roots
     .filter(t => !t.isArchived && !t.isPinned && !resident.has(t.id))
     .map(row)
