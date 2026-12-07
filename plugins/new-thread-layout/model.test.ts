@@ -72,6 +72,8 @@ describe("buildBoard", () => {
     // Even running or unread, a recurring automation's thread stays out of the lists.
     expect(b.running.map(r => r.thread.id)).toEqual([]);
     expect(b.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
+    // …but "All threads" has them, pinned ones aside.
+    expect(b.resident.map(r => r.thread.id).sort()).toEqual(["daily", "later", "loud", "watched"]);
     expect(b.pinned[0].nextRunAt).toBe(NOW + 7 * H);
     expect(b.pinned[0].automationNames).toEqual(["Manager"]);
     // A line whose thread has news (unread, or at work) stays on top until read; pinned ones keep

@@ -80,6 +80,8 @@ export interface Board {
   /** The other unarchived root threads. */
   inProgress: BoardRow[];
   scheduled: ScheduledRow[];
+  /** Threads that live under Scheduled (an automation's own), unarchived and unpinned: for "All threads". */
+  resident: BoardRow[];
   /** Home only: the projects' quiet threads left out of `inProgress` (see `isLastActivity`). */
   quiet?: BoardRow[];
 }
@@ -314,6 +316,7 @@ export function buildBoard(
     .filter(t => !t.isArchived && !t.isPinned && !resident.has(t.id))
     .map(row)
     .sort((a, b) => Number(b.attention) - Number(a.attention) || b.thread.updatedAt - a.thread.updatedAt);
+  const residentRows = roots.filter(t => !t.isArchived && !t.isPinned && resident.has(t.id)).map(row);
   const running = open.filter(r => r.working);
   const inProgress = open.filter(r => !r.working);
 
@@ -324,7 +327,7 @@ export function buildBoard(
   const off = automations.filter(paused).sort((a, b) => a.name.localeCompare(b.name));
   const scheduled = newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), taken);
 
-  return { pinned, running, inProgress, scheduled };
+  return { pinned, running, inProgress, scheduled, resident: residentRows };
 }
 
 /**
@@ -359,6 +362,7 @@ export function buildOverview(
     // others wait in `quiet` for "All threads".
     inProgress: boards.flatMap((b, i) => (ids[i] === homeProjectId ? b.inProgress : b.inProgress.filter(r => isLastActivity(r, now)))),
     quiet: boards.flatMap((b, i) => (ids[i] === homeProjectId ? [] : b.inProgress.filter(r => !isLastActivity(r, now)))),
+    resident: all(b => b.resident),
     scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns, threads, now)),
   };
 }

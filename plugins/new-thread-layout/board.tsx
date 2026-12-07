@@ -1210,14 +1210,15 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
   const rows = (list: readonly BoardRow[]) =>
     list.map(r => <Row key={r.thread.id} row={r} preview={previews.get(r.thread.id)} now={now} onOpen={open} actionKeys={actionKeys} project={label(r)} />);
   const recent = byRecency([...view.running, ...view.inProgress]);
-  // At home, three tabs: Last activity (at work, news, or a message in the last hour, anywhere), All
-  // threads (every unarchived thread of every project and home), Personal (home's own threads).
-  const allRows = overview ? byRecency([...recent, ...(view.quiet ?? [])]) : [];
+  // Tabs: Last activity (at work, news, or a message in the last day), All threads (every unarchived
+  // unpinned thread, those living under Scheduled too) and, at home, Personal (home's own threads).
+  const allRows = byRecency([...recent, ...(view.quiet ?? []), ...view.resident]);
   const personalRows = overview ? recent.filter(r => r.thread.projectId === personal?.id) : [];
-  const recentRows = overview ? recent.filter(r => r.working || isLastActivity(r, now)) : [];
-  const shown = !overview ? recent : homeTab === "personal" ? personalRows : homeTab === "all" ? allRows : recentRows;
+  const recentRows = recent.filter(r => r.working || isLastActivity(r, now));
+  const tabNow: HomeTab = !overview && homeTab === "personal" ? "recent" : homeTab;
+  const shown = tabNow === "personal" ? personalRows : tabNow === "all" ? allRows : recentRows;
   const tab = (id: HomeTab, text: string, n: number) => (
-    <button type="button" className="ph-home-tab" aria-pressed={homeTab === id} onClick={() => chooseHomeTab(id)}>
+    <button type="button" className="ph-home-tab" aria-pressed={tabNow === id} onClick={() => chooseHomeTab(id)}>
       {text}
       {n ? <span className="ph-count">{n}</span> : null}
     </button>
@@ -1237,8 +1238,14 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
       </Group>
       {/* The archive is bb's own page, filtered to this project. */}
       <Group
-        label={overview ? <span className="ph-home-tabs">{tab("recent", "Last activity", recentRows.length)}{tab("all", "All threads", allRows.length)}{tab("personal", "Personal", personalRows.length)}</span> : "Threads"}
-        count={overview ? 0 : recent.length}
+        label={
+          <span className="ph-home-tabs">
+            {tab("recent", "Last activity", recentRows.length)}
+            {tab("all", "All threads", allRows.length)}
+            {overview ? tab("personal", "Personal", personalRows.length) : null}
+          </span>
+        }
+        count={0}
         // At home Threads holds only some threads: an unpinned project thread would drop out of sight.
         drop={overview ? undefined : "threads"}
         action={
@@ -1257,7 +1264,7 @@ function WideProjectBoard({ projectId: routeProjectId }: PluginHomepageSectionPr
           // Pinned and scheduled threads live elsewhere on the screen, so "no other" rather than "none".
           <EmptyNote
             icon={THREADS_ICON}
-            text={overview ? (homeTab === "personal" ? "No threads without a project" : homeTab === "all" ? "No threads yet" : "Nothing new in the last hour") : view.pinned.length || view.scheduled.length ? "No other threads" : "No threads in this project yet"}
+            text={tabNow === "personal" ? "No threads without a project" : tabNow === "recent" ? "Nothing new in the last day" : overview ? "No threads yet" : view.pinned.length ? "No other threads" : "No threads in this project yet"}
           />
         )}
       </Group>
