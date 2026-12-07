@@ -22,7 +22,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, isLastActivity, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, isLastActivity, ranRuns, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -274,7 +274,7 @@ function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }:
   const paused = a.enabled === false;
   const running = past && a.lastRunStatus === "running";
   // Under its day the line needs only the time.
-  const when = at == null ? null : formatTime(at);
+  const when = at == null ? null : past ? formatStamp(at, now) : formatTime(at);
   const t = (row.thread as PluginSidebarThread | null) ?? ranIn;
   // Each run starts a new thread: an icon after the name says so, and the line opens the automation.
   const perRun = !a.execution?.targetThreadId && a.execution?.mode !== "script";
@@ -527,8 +527,8 @@ function runsOf(a: Automation, now: number, to: number): number[] {
 
 /**
  * The schedule ahead as a calendar: two weeks from today, empty days too, each run at its time and a
- * recurring automation on every day it runs. Runs that came in are not here: their threads, with the
- * news, are on the New thread screen. Paused automations are not either (Automations lists them).
+ * recurring automation on every day it runs. Runs that came in sit at the top of today, above the now
+ * line (see ScheduleList). Paused automations are not here (Automations lists them).
  */
 function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
   const start = new Date(now);
@@ -560,7 +560,7 @@ function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
  * Scheduled as a week: news first, then each day's runs, then paused automations. Follows the
  * composer's project; at home, every project's.
  */
-export function ScheduleList({ projectId: placeId }: { projectId: string | null }) {
+export function ScheduleList({ projectId: placeId, activeThreadId = null }: { projectId: string | null; activeThreadId?: string | null }) {
   // Switching places animates: the schedule changes inside a view transition, where a run both places
   // share moves to its new spot, the others fade out or in (see .ph-vt in app.css).
   const [projectId, setShown] = useState(placeId);
@@ -591,6 +591,16 @@ export function ScheduleList({ projectId: placeId }: { projectId: string | null 
         : buildBoard(sidebar.threads, automations.filter(a => a.projectId === projectId), projectId!, now, turns).scheduled,
     [atHome, sidebar.threads, sidebar.projects, automations, personal?.id, projectId, now, turns],
   );
+  // Today above the now line: what came in. A run with news, or the one whose thread is open, as it
+  // is; the rest of today's runs folded into "N more".
+  const dayStart = new Date(now).setHours(0, 0, 0, 0);
+  const ran = useMemo(() => {
+    const shown = atHome ? null : projectId;
+    return ranRuns(shown ? automations.filter(a => a.projectId === shown) : automations, sidebar.threads, dayStart, now, turns);
+  }, [atHome, projectId, automations, sidebar.threads, dayStart, now, turns]);
+  const ranShown = ran.filter(r => r.news || (!!activeThreadId && r.thread?.id === activeThreadId));
+  const ranFolded = ran.filter(r => !ranShown.includes(r));
+  const [ranOpen, setRanOpen] = useState(false);
   const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
   const threadById = useMemo(() => new Map(sidebar.threads.map(t => [t.id, t] as const)), [sidebar.threads]);
   const open: Open = t => navigate.toThread(t.id);
@@ -623,6 +633,26 @@ export function ScheduleList({ projectId: placeId }: { projectId: string | null 
               <h3 className="ph-day">{d.label}</h3>
             )}
             <div className="ph-rows">
+              {d.today
+                ? [...ranShown, ...(ranOpen ? ranFolded : [])].map(r => (
+                    <AutomationLine
+                      key={`${r.automation.id}:ran`}
+                      row={r}
+                      at={r.automation.lastRunAt ?? null}
+                      past
+                      ranIn={!r.thread && r.automation.lastRunThreadId ? threadById.get(r.automation.lastRunThreadId) ?? null : null}
+                      now={now}
+                      onOpen={open}
+                      actions={actions}
+                      project={atHome && r.automation.projectId !== personal?.id ? names.get(r.automation.projectId) : undefined}
+                    />
+                  ))
+                : null}
+              {d.today && ranFolded.length ? (
+                <button type="button" className="ph-ran-more" aria-expanded={ranOpen} onClick={() => setRanOpen(o => !o)}>
+                  {ranOpen ? "Show less" : `${ranFolded.length} more`}
+                </button>
+              ) : null}
               {/* Now, at the top of today: everything under it is still to come. */}
               {d.today ? <div className="ph-now-line" aria-label="Now" data-ph-vt="" style={{ "--ph-vt": "ph-now" } as CSSProperties} /> : null}
               {drag && d.date && drag.over === `day:${d.date}` && drag.item.kind !== "project" ? <DropPreview day={d.date} item={drag.item} now={now} /> : null}

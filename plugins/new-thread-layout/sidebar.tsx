@@ -108,7 +108,7 @@ export function ScheduleSidebar({ activeThreadId, activeProjectId, onNavigate }:
         {personal ? tile(personal.id, "Home", personal.href, { home: true }) : null}
         {tabs.map(t => tile(t.id, t.name, t.href, { news: t.news, running: t.running }))}
       </nav>
-      <ScheduleList projectId={current} />
+      <ScheduleList projectId={current} activeThreadId={activeThreadId} />
       <TileDropLine />
       <DragGhost />
       <DropToast />

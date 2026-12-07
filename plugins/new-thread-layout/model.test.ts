@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, residentThreadIds, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, ranRuns, residentThreadIds, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -46,7 +46,7 @@ describe("buildBoard", () => {
     expect(b.scheduled).toEqual([]);
   });
 
-  it("lists every upcoming automation under Scheduled; a recurring one's quiet thread shows only there unless pinned", () => {
+  it("lists every upcoming automation under Scheduled; a recurring one's own thread shows only there unless pinned", () => {
     const threads = [
       thread({ id: "daily", updatedAt: NOW - H }),
       thread({ id: "loud", isUnread: true, runtimeStatus: "active" }),
@@ -69,8 +69,8 @@ describe("buildBoard", () => {
       { id: "a7", projectId: "p1", name: "Watch", enabled: true, nextRunAt: NOW + 6 * H, execution: { mode: "script" }, lastRunThreadId: "watched", trigger: { triggerType: "schedule" } },
     ];
     const b = buildBoard(threads, automations, "p1", NOW);
-    // A recurring automation's thread stays out of the lists while quiet; running or unread, it is listed.
-    expect(b.running.map(r => r.thread.id)).toEqual(["loud"]);
+    // Even running or unread, a recurring automation's thread stays out of the lists.
+    expect(b.running.map(r => r.thread.id)).toEqual([]);
     expect(b.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
     expect(b.pinned[0].nextRunAt).toBe(NOW + 7 * H);
     expect(b.pinned[0].automationNames).toEqual(["Manager"]);
@@ -285,6 +285,39 @@ describe("schedule news", () => {
   });
 });
 
+describe("ranRuns", () => {
+  it("is today's runs, and earlier ones whose scheduled thread still has news, news first", () => {
+    const dayStart = NOW - 12 * H;
+    const threads = [
+      thread({ id: "plan", isUnread: true }),
+      thread({ id: "old", isUnread: true }),
+      thread({ id: "read" }),
+      thread({ id: "snoozed", isUnread: true }),
+    ];
+    const weekly = { triggerType: "schedule", cron: "0 9 * * 1" };
+    const rows = ranRuns(
+      [
+        { id: "w", projectId: "p1", name: "Plan", enabled: true, nextRunAt: NOW + 100 * H, lastRunAt: NOW - 3 * H, execution: { targetThreadId: "plan" }, trigger: weekly },
+        { id: "o", projectId: "p1", name: "Old", enabled: true, nextRunAt: NOW + 100 * H, lastRunAt: NOW - 30 * H, execution: { targetThreadId: "old" }, trigger: weekly },
+        { id: "r", projectId: "p1", name: "Read", enabled: true, nextRunAt: NOW + 100 * H, lastRunAt: NOW - 2 * H, execution: { targetThreadId: "read" }, trigger: weekly },
+        { id: "q", projectId: "p1", name: "Quiet old", enabled: true, nextRunAt: NOW + 100 * H, lastRunAt: NOW - 30 * H, execution: { targetThreadId: "read" }, trigger: weekly },
+        // A one-off that ran gives its thread back to the lists: its news shows there, the line folds.
+        { id: "s", projectId: "p1", name: "Snooze", enabled: false, nextRunAt: null, lastRunAt: NOW - H, execution: { targetThreadId: "snoozed" }, trigger: { triggerType: "once" } },
+        { id: "n", projectId: "p1", name: "Never ran", enabled: true, nextRunAt: NOW + H },
+      ],
+      threads,
+      dayStart,
+      NOW,
+    );
+    expect(rows.map(r => [r.automation.name, !!r.news])).toEqual([
+      ["Plan", true],
+      ["Old", true],
+      ["Snooze", false],
+      ["Read", false],
+    ]);
+  });
+});
+
 describe("buildOverview", () => {
   it("is a project board across the projects and home, with every project's next runs", () => {
     const threads = [
@@ -317,7 +350,7 @@ describe("buildOverview", () => {
     ], [], ["a"], "home", NOW);
     expect(withPins.pinned.map(r => r.thread.id)).toEqual(["p1", "p2"]);
     expect(withPins.running).toEqual([]);
-    // An automation's own thread, unread, is listed until read; after a one-off run it is back in Idle.
+    // An automation's own thread stays under Scheduled; after a one-off run it is back in Idle.
     const ov = buildBoard(
       [thread({ id: "bound", projectId: "a", isUnread: true }), thread({ id: "ran", projectId: "a", isUnread: true })],
       [
@@ -327,7 +360,7 @@ describe("buildOverview", () => {
       "a",
       NOW,
     );
-    expect(ov.inProgress.map(r => r.thread.id)).toEqual(["bound", "ran"]);
+    expect(ov.inProgress.map(r => r.thread.id)).toEqual(["ran"]);
   });
 });
 

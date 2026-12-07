@@ -305,16 +305,11 @@ export function buildBoard(
     .sort(pinOrder)
     .map(row);
 
-  // A recurring automation's own thread lives under Scheduled only while it is quiet: a run at work
-  // or an unread report is listed like any thread until read (the sidebar's schedule shows only runs
-  // to come). Pinning it, or writing in it after its last run, also brings it back into the lists.
-  // Other bound threads (a one-off run) are listed like any thread, with the next run as the clock in
-  // the left slot.
-  const hasNews = (id: string) => {
-    const t = byId.get(id);
-    return !!t && !t.isArchived && (t.isUnread || selfWorking(t) || statusOf(t).attention);
-  };
-  const resident = new Set(residentThreadIds(automations).filter(id => !taken.has(id) && !hasNews(id)));
+  // A recurring automation's own thread lives under Scheduled only, its running and unread state
+  // shown on that line; pinning it, or writing in it after its last run, brings it back into the
+  // lists. Other bound threads (a one-off run) are listed like any thread, with the next run as the
+  // clock in the left slot.
+  const resident = new Set(residentThreadIds(automations).filter(id => !taken.has(id)));
   const open = roots
     .filter(t => !t.isArchived && !t.isPinned && !resident.has(t.id))
     .map(row)
@@ -366,6 +361,31 @@ export function buildOverview(
     quiet: boards.flatMap((b, i) => (ids[i] === homeProjectId ? [] : b.inProgress.filter(r => !isLastActivity(r, now)))),
     scheduled: newsFirst([...upcoming, ...off].map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })), takenOver(automations, authorTurns, threads, now)),
   };
+}
+
+/**
+ * Runs that came in, for today above the schedule's now line: every run since `dayStart`, and an
+ * earlier one whose thread still has news. `news` marks the lines shown as they are (a thread that
+ * lives under Scheduled, unread or at work, one line per thread); the rest fold away. A thread back
+ * in the ordinary lists (taken over, or after a one-off) shows its news there instead.
+ */
+export function ranRuns(
+  automations: readonly Automation[],
+  threads: readonly BoardThread[],
+  dayStart: number,
+  now: number,
+  authorTurns?: ReadonlyMap<string, number | null>,
+): ScheduledRow[] {
+  const byId = new Map(threads.map(t => [t.id, t] as const));
+  const taken = takenOver(automations, authorTurns, threads, now);
+  const resident = new Set(residentThreadIds(automations));
+  const rows = newsFirst(
+    automations.filter(a => a.lastRunAt != null).map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })),
+    taken,
+  ).map(r => ({ ...r, news: !!r.news && resident.has(r.thread!.id) }));
+  return rows
+    .filter(r => r.news || r.automation.lastRunAt! >= dayStart)
+    .sort((a, b) => Number(!!b.news) - Number(!!a.news) || b.automation.lastRunAt! - a.automation.lastRunAt!);
 }
 
 export interface ScheduleDay {
