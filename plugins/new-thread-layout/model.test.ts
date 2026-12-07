@@ -303,6 +303,8 @@ describe("ranRuns", () => {
         { id: "q", projectId: "p1", name: "Quiet old", enabled: true, nextRunAt: NOW + 100 * H, lastRunAt: NOW - 30 * H, execution: { targetThreadId: "read" }, trigger: weekly },
         // A one-off that ran gives its thread back to the lists: its news shows there, the line folds.
         { id: "s", projectId: "p1", name: "Snooze", enabled: false, nextRunAt: null, lastRunAt: NOW - H, execution: { targetThreadId: "snoozed" }, trigger: { triggerType: "once" } },
+        // A snooze that went off is left out: the thread itself, unread in the lists, is the news.
+        { id: "z", projectId: "p1", name: "snoozed: snooze", enabled: false, nextRunAt: null, lastRunAt: NOW - H, execution: { targetThreadId: "snoozed" }, trigger: { triggerType: "once" } },
         { id: "n", projectId: "p1", name: "Never ran", enabled: true, nextRunAt: NOW + H },
       ],
       threads,

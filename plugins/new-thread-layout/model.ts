@@ -365,7 +365,7 @@ export function buildOverview(
 
 /**
  * Runs that came in, for today above the schedule's now line: every run since `dayStart`, and an
- * earlier one whose thread still has news. `news` marks the lines shown as they are (a thread that
+ * earlier one whose thread still has news; a snooze that went off is left out. `news` marks the lines shown as they are (a thread that
  * lives under Scheduled, unread or at work, one line per thread); the rest fold away. A thread back
  * in the ordinary lists (taken over, or after a one-off) shows its news there instead.
  */
@@ -380,12 +380,18 @@ export function ranRuns(
   const taken = takenOver(automations, authorTurns, threads, now);
   const resident = new Set(residentThreadIds(automations));
   const rows = newsFirst(
-    automations.filter(a => a.lastRunAt != null).map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })),
+    // A snooze that went off is not news of the schedule: its thread is back in the lists, unread.
+    automations.filter(a => a.lastRunAt != null && !isSnooze(a)).map(a => ({ automation: a, thread: byId.get(boundThreadId(a) ?? "") ?? null })),
     taken,
   ).map(r => ({ ...r, news: !!r.news && resident.has(r.thread!.id) }));
   return rows
     .filter(r => r.news || r.automation.lastRunAt! >= dayStart)
     .sort((a, b) => Number(!!b.news) - Number(!!a.news) || b.automation.lastRunAt! - a.automation.lastRunAt!);
+}
+
+/** A snooze this plugin made (see snooze.tsx): a one-off named "<thread>: snooze". */
+export function isSnooze(a: Automation): boolean {
+  return a.trigger?.triggerType === "once" && a.name.endsWith(": snooze");
 }
 
 export interface ScheduleDay {

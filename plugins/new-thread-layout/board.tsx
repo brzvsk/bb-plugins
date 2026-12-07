@@ -591,14 +591,14 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
         : buildBoard(sidebar.threads, automations.filter(a => a.projectId === projectId), projectId!, now, turns).scheduled,
     [atHome, sidebar.threads, sidebar.projects, automations, personal?.id, projectId, now, turns],
   );
-  // Today above the now line: what came in. A run with news, or the one whose thread is open, as it
-  // is; the rest of today's runs folded into "N more".
+  // Today above the now line: what came in. A run with news, into a pinned thread or into the open
+  // one as it is; the rest of today's runs folded into "N more".
   const dayStart = new Date(now).setHours(0, 0, 0, 0);
   const ran = useMemo(() => {
     const shown = atHome ? null : projectId;
     return ranRuns(shown ? automations.filter(a => a.projectId === shown) : automations, sidebar.threads, dayStart, now, turns);
   }, [atHome, projectId, automations, sidebar.threads, dayStart, now, turns]);
-  const ranShown = ran.filter(r => r.news || (!!activeThreadId && r.thread?.id === activeThreadId));
+  const ranShown = ran.filter(r => r.news || !!r.thread?.isPinned || (!!activeThreadId && r.thread?.id === activeThreadId));
   const ranFolded = ran.filter(r => !ranShown.includes(r));
   const [ranOpen, setRanOpen] = useState(false);
   const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
