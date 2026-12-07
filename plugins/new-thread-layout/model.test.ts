@@ -286,7 +286,7 @@ describe("schedule news", () => {
 });
 
 describe("ranRuns", () => {
-  it("is today's runs, and earlier ones whose scheduled thread still has news, news first", () => {
+  it("is today's runs, and earlier ones whose scheduled thread still has news, by time", () => {
     const dayStart = NOW - 12 * H;
     const threads = [
       thread({ id: "plan", isUnread: true }),
@@ -312,10 +312,10 @@ describe("ranRuns", () => {
       NOW,
     );
     expect(rows.map(r => [r.automation.name, !!r.news])).toEqual([
-      ["Plan", true],
       ["Old", true],
-      ["Snooze", false],
+      ["Plan", true],
       ["Read", false],
+      ["Snooze", false],
     ]);
   });
 });

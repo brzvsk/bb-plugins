@@ -367,7 +367,8 @@ export function buildOverview(
  * Runs that came in, for today above the schedule's now line: every run since `dayStart`, and an
  * earlier one whose thread still has news; a snooze that went off is left out. `news` marks the lines shown as they are (a thread that
  * lives under Scheduled, unread or at work, one line per thread); the rest fold away. A thread back
- * in the ordinary lists (taken over, or after a one-off) shows its news there instead.
+ * in the ordinary lists (taken over, or after a one-off) shows its news there instead. By time, as a
+ * calendar reads.
  */
 export function ranRuns(
   automations: readonly Automation[],
@@ -386,7 +387,7 @@ export function ranRuns(
   ).map(r => ({ ...r, news: !!r.news && resident.has(r.thread!.id) }));
   return rows
     .filter(r => r.news || r.automation.lastRunAt! >= dayStart)
-    .sort((a, b) => Number(!!b.news) - Number(!!a.news) || b.automation.lastRunAt! - a.automation.lastRunAt!);
+    .sort((a, b) => a.automation.lastRunAt! - b.automation.lastRunAt!);
 }
 
 /** A snooze this plugin made (see snooze.tsx): a one-off named "<thread>: snooze". */

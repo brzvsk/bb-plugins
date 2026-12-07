@@ -557,6 +557,19 @@ function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
 }
 
 /**
+ * Applies a change to the schedule inside a view transition: lines both states share move to their
+ * new place, the others fade out or in (see .ph-vt in app.css). Without support, or with reduced
+ * motion, it just applies.
+ */
+function animate(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
+  if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
+  const root = document.documentElement;
+  root.classList.add("ph-vt");
+  doc.startViewTransition(() => flushSync(update)).finished.finally(() => root.classList.remove("ph-vt"));
+}
+
+/**
  * Scheduled as a week: news first, then each day's runs, then paused automations. Follows the
  * composer's project; at home, every project's.
  */
@@ -565,14 +578,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
   // share moves to its new spot, the others fade out or in (see .ph-vt in app.css).
   const [projectId, setShown] = useState(placeId);
   useEffect(() => {
-    if (placeId === projectId) return;
-    const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
-    if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return setShown(placeId);
-    const root = document.documentElement;
-    root.classList.add("ph-vt");
-    doc
-      .startViewTransition(() => flushSync(() => setShown(placeId)))
-      .finished.finally(() => root.classList.remove("ph-vt"));
+    if (placeId !== projectId) animate(() => setShown(placeId));
   }, [placeId, projectId]);
   const sidebar = experimental_useSidebarThreads();
   const navigate = useBbNavigate();
@@ -598,9 +604,18 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
     const shown = atHome ? null : projectId;
     return ranRuns(shown ? automations.filter(a => a.projectId === shown) : automations, sidebar.threads, dayStart, now, turns);
   }, [atHome, projectId, automations, sidebar.threads, dayStart, now, turns]);
-  const ranShown = ran.filter(r => r.news || !!r.thread?.isPinned || (!!activeThreadId && r.thread?.id === activeThreadId));
-  const ranFolded = ran.filter(r => !ranShown.includes(r));
+  // Which runs show as they are; a change (a report read, a thread opened) plays as a transition too.
+  const shownNow = ran.filter(r => r.news || !!r.thread?.isPinned || (!!activeThreadId && r.thread?.id === activeThreadId)).map(r => r.automation.id).join();
+  const [shownIds, setShownIds] = useState(shownNow);
+  useEffect(() => {
+    if (shownNow !== shownIds) animate(() => setShownIds(shownNow));
+  }, [shownNow, shownIds]);
+  const shownSet = new Set(shownIds.split(","));
+  const ranShown = ran.filter(r => shownSet.has(r.automation.id));
+  const ranFolded = ran.length - ranShown.length;
   const [ranOpen, setRanOpen] = useState(false);
+  // Unfolded, every run in its place by time; folded, only those shown as they are (still by time).
+  const ranLines = ranOpen ? ran : ranShown;
   const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
   const threadById = useMemo(() => new Map(sidebar.threads.map(t => [t.id, t] as const)), [sidebar.threads]);
   const open: Open = t => navigate.toThread(t.id);
@@ -634,7 +649,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
             )}
             <div className="ph-rows">
               {d.today
-                ? [...ranShown, ...(ranOpen ? ranFolded : [])].map(r => (
+                ? ranLines.map(r => (
                     <AutomationLine
                       key={`${r.automation.id}:ran`}
                       row={r}
@@ -648,9 +663,16 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
                     />
                   ))
                 : null}
-              {d.today && ranFolded.length ? (
-                <button type="button" className="ph-ran-more" aria-expanded={ranOpen} onClick={() => setRanOpen(o => !o)}>
-                  {ranOpen ? "Show less" : `${ranFolded.length} more`}
+              {d.today && ranFolded ? (
+                <button
+                  type="button"
+                  className="ph-ran-more"
+                  aria-expanded={ranOpen}
+                  data-ph-vt=""
+                  style={{ "--ph-vt": "ph-ran-more" } as CSSProperties}
+                  onClick={() => animate(() => setRanOpen(o => !o))}
+                >
+                  {ranOpen ? "Show less" : `${ranFolded} more`}
                 </button>
               ) : null}
               {/* Now, at the top of today: everything under it is still to come. */}
