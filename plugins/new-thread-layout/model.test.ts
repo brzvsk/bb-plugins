@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, ranRuns, residentThreadIds, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, foldRepeats, ranRuns, residentThreadIds, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -284,6 +284,16 @@ describe("schedule news", () => {
     const at = (id: string, lastRunAt: number | null, nextRunAt: number) => ({ id, projectId: "p1", name: id, enabled: true, nextRunAt, lastRunAt, execution: { targetThreadId: "shared" } });
     const b = buildBoard(threads, [at("first", NOW - 3 * H, NOW + H), at("latest", NOW - H, NOW + 5 * H), at("never", null, NOW + 2 * H)], "p1", NOW);
     expect(b.scheduled.map(r => [r.automation.id, r.news])).toEqual([["latest", true], ["first", false], ["never", false]]);
+  });
+});
+
+describe("foldRepeats", () => {
+  it("folds a day of frequent runs into its first, with the gap; a few runs stay as they are", () => {
+    const M = 60_000;
+    const day = (at: number) => String(Math.floor(at / (24 * H)));
+    const every5 = Array.from({ length: 12 }, (_, i) => 10 * H + i * 5 * M);
+    expect(foldRepeats(every5, day)).toEqual([{ at: 10 * H, every: 5 * M }]);
+    expect(foldRepeats([9 * H, 13 * H, 24 * H + 9 * H], day)).toEqual([{ at: 9 * H }, { at: 13 * H }, { at: 33 * H }]);
   });
 });
 

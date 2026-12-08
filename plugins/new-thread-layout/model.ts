@@ -533,6 +533,20 @@ function cronField(field: string, lo: number, hi: number): Set<number> | null {
  * ranges, steps, and "weekday#n" (the nth such weekday of the month). When both day of month and day
  * of week are restricted, either matches, as cron has it. Null for a form it does not read.
  */
+/**
+ * A day's runs of one automation, for the calendar: a frequent one (more than `max` runs that day)
+ * folds into its first run with the gap between runs, so every-5-minutes does not fill the day.
+ */
+export function foldRepeats(runs: readonly number[], dayOf: (at: number) => string, max = 4): { at: number; every?: number }[] {
+  const byDay = new Map<string, number[]>();
+  for (const at of runs) byDay.set(dayOf(at), [...(byDay.get(dayOf(at)) ?? []), at]);
+  return [...byDay.values()].flatMap(day => {
+    if (day.length <= max) return day.map(at => ({ at }));
+    const gaps = day.slice(1).map((at, i) => at - day[i]);
+    return [{ at: day[0], every: Math.min(...gaps) }];
+  });
+}
+
 export function cronOccurrences(cron: string, from: number, to: number): number[] | null {
   const f = cron.trim().split(/\s+/);
   if (f.length !== 5) return null;

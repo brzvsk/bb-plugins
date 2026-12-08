@@ -69,6 +69,14 @@ export function formatTime(at: number): string {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+/** A gap between runs: "every 5 min", "every 2 h", "every 1 h 30 min". */
+export function formatEvery(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 60) return `every ${min} min`;
+  const h = Math.floor(min / 60);
+  return `every ${h} h${min % 60 ? ` ${min % 60} min` : ""}`;
+}
+
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago". */
 export function formatAgo(at: number, now: number): string {
   const diff = Math.max(0, now - at);

@@ -21,8 +21,8 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
-import { formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, isLastActivity, ranRuns, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { formatEvery, formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
+import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -257,10 +257,12 @@ function AgentMark({ providerId }: { providerId: string }) {
 }
 
 /** One automation as a single line: name, the thread it runs in, and the next run; actions on hover. */
-function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }: {
+function AutomationLine({ row, at, every, past, ranIn, now, onOpen, actions, project }: {
   row: ScheduledRow;
   /** The run's time on its day; null for a paused automation. */
   at: number | null;
+  /** A frequent run folded into its first of the day: the gap between runs. */
+  every?: number;
   /** A run that came in (at its time, with its news) rather than one to come. */
   past: boolean;
   /** For a past run of an automation that starts a new thread each time: the thread that run made. */
@@ -312,6 +314,7 @@ function AutomationLine({ row, at, past, ranIn, now, onOpen, actions, project }:
       <span className="ph-auto-text">
         <span className="ph-auto-name">
           <span className="ph-auto-name-text">{a.name}</span>
+          {every ? <span className="ph-auto-every">{formatEvery(every)}</span> : null}
           {/* A past run already started its thread: the icon is for runs still to come. */}
           {perRun && !past ? (
             // Lucide message-square-plus: every run opens a new thread.
@@ -508,6 +511,7 @@ interface DayLine {
   /** When it runs or ran; null for a paused automation. */
   at: number | null;
   past: boolean;
+  every?: number;
 }
 type Day = { label: string; lines: DayLine[]; later?: boolean; date?: string; num?: number; meta?: string; today?: boolean };
 
@@ -537,8 +541,9 @@ function weekDays(rows: readonly ScheduledRow[], now: number): Day[] {
   end.setDate(start.getDate() + SCHEDULE_DAYS);
   const lines: (DayLine & { date: string })[] = [];
   for (const row of rows) {
-    for (const at of runsOf(row.automation, now, end.getTime() - 1)) {
-      lines.push({ row: { ...row, news: false }, at, past: false, date: isoDay(new Date(at)) });
+    // A frequent automation shows once a day, at its first run there, with how often it runs.
+    for (const { at, every } of foldRepeats(runsOf(row.automation, now, end.getTime() - 1), at => isoDay(new Date(at)))) {
+      lines.push({ row: { ...row, news: false }, at, every, past: false, date: isoDay(new Date(at)) });
     }
   }
   return Array.from({ length: SCHEDULE_DAYS }, (_, i) => {
@@ -683,6 +688,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
                   key={`${l.row.automation.id}:${l.past ? "ran" : "next"}`}
                   row={l.row}
                   at={l.at}
+                  every={l.every}
                   past={l.past}
                   ranIn={l.past && !l.row.thread && l.row.automation.lastRunThreadId ? threadById.get(l.row.automation.lastRunThreadId) ?? null : null}
                   now={now}
