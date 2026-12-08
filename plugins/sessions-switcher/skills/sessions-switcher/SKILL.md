@@ -2,7 +2,7 @@
 name: sessions-switcher
 description: Configure the Sessions’ switcher shortcut or explain recent-session switching in BB.
 ---
-Hold Command and tap backtick (Control on non-Mac platforms), then release to open the selected session. Arrow keys move the selection; Escape cancels. The command palette opens the switcher for mouse/Enter selection. Seven sessions are shown; visited sessions precede recently updated fallback candidates. Visit history is local to this browser profile; archived/hidden/deleted threads are excluded. Provider icons follow the sidebar’s Organize → Rows → Provider icons setting. With a visible Browser tab the switcher opens beside it, because native pages paint above plugin overlays.
+Hold Command and tap backtick (Control on non-Mac platforms), then release to open the selected session. Arrow keys move the selection; Escape cancels. The command palette opens the switcher for mouse/Enter selection. Seven sessions are shown; visited sessions precede recently updated fallback candidates. Visit history is local to this browser profile; archived/hidden/deleted threads are excluded. Provider icons follow the sidebar’s Organize → Rows → Provider icons setting. While it is open BB hides a visible native Browser tab (BB 0.51+ browser-dimming count), as for its own dialogs.
 
 Change the shortcut in Settings → Keyboard → Switch recent sessions, or:
 
@@ -15,4 +15,4 @@ BB resolves shortcut conflicts. A modifier-free binding stays open until Enter/c
 
 Choose **Horizontal cards** (default) or **Vertical list** in **Settings → Installed plugins → Sessions’ switcher → Layout**. The setting applies immediately and preserves the current selection.
 
-Known desktop limitation: a native embedded Browser surface can cover this overlay. BB's browser-dimming hook is not exposed to plugins in SDK 0.6.49; fixing that requires a host API change.
+If a Browser tab still covers the switcher, BB is older than 0.51 or its dimming protocol changed (get-bb/bb#3812).

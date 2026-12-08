@@ -10,7 +10,7 @@
 
 The list is ordered by the sessions you actually opened, so a working agent does not reshuffle it. Opened sessions come first, then recently updated ones. Archived, hidden and deleted threads are left out. The visit history stays in this BB profile’s local storage.
 
-When a Browser tab is open, the switcher appears beside it, because the native page draws above plugin overlays.
+When a Browser tab is open, BB hides it while the switcher is up, as it does for its own dialogs.
 
 ## Shortcut
 

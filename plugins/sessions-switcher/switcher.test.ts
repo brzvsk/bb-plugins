@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { freeArea, mountSwitcher, readHistory, visit, type Session } from './switcher';
+import { mountSwitcher, readHistory, visit, type Session } from './switcher';
 const rows: Session[] = ['a', 'b', 'c'].map(id => ({ id, projectId: 'p', title: `Session ${id}`, project: 'Project', status: 'idle' }));
 let abort: AbortController;
 // Node's built-in localStorage is undefined without --localstorage-file and shadows jsdom's.
@@ -112,25 +112,14 @@ it('changes layout without losing selection or held-modifier commit', async () =
  expect(c.navigate).toHaveBeenCalledExactlyOnceWith(rows[2]);
  expect(document.querySelector('.sessions-switcher-exit')?.getAttribute('data-layout')).toBe('vertical');
 });
-const view = { left: 0, top: 0, right: 1400, bottom: 900 };
-it('keeps the full viewport without a visible Browser tab', () => {
- expect(freeArea(view, [])).toBeNull(); expect(freeArea(view, [{ left: 2000, top: 0, right: 2400, bottom: 900 }])).toBeNull();
-});
-it('uses the largest band no Browser tab covers, including between two Browser tabs', () => {
- expect(freeArea(view, [{ left: 900, top: 40, right: 1400, bottom: 900 }])).toEqual({ left: 0, top: 0, right: 900, bottom: 900 });
- expect(freeArea(view, [{ left: 0, top: 0, right: 400, bottom: 900 }, { left: 1000, top: 0, right: 1400, bottom: 900 }])).toEqual({ left: 400, top: 0, right: 1000, bottom: 900 });
- expect(freeArea(view, [{ left: 300, top: 500, right: 1400, bottom: 900 }])).toEqual({ left: 0, top: 0, right: 1400, bottom: 500 });
-});
-it('falls back to the full viewport when no free band is large enough', () => {
- expect(freeArea(view, [{ left: 200, top: 0, right: 1400, bottom: 900 }])).toBeNull();
-});
-it('positions the overlay beside a visible Browser tab and restores full width without it', async () => {
- const browser = document.createElement('div'); browser.dataset.appBrowser = ''; document.body.append(browser);
- vi.spyOn(browser, 'getBoundingClientRect').mockReturnValue({ left: 700, top: 0, right: window.innerWidth, bottom: window.innerHeight } as DOMRect);
- const c = setup(); await c.open(true);
- expect(document.querySelector<HTMLElement>('.sessions-switcher')?.style.inset).toBe(`0px ${window.innerWidth - 700}px 0px 0px`);
- key('keydown', 'Escape'); browser.remove(); await c.open(true);
- expect(document.querySelector<HTMLElement>('.sessions-switcher')?.style.inset).toBe('');
+it('hides the native Browser while open, once per overlay, and releases it on close and dispose', async () => {
+ const count = () => (window as unknown as Record<symbol, number | undefined>)[Symbol.for('bb.browser-dimming-modal-count.v1')] ?? 0;
+ const changes = vi.fn(); window.addEventListener('bb:browser-dimming-modal-change', changes);
+ const before = count(); const c = setup(); await c.open(true);
+ expect(count()).toBe(before + 1); expect(changes).toHaveBeenCalled();
+ key('keydown', 'Escape'); expect(count()).toBe(before);
+ await c.open(true); c.dispose(); expect(count()).toBe(before);
+ window.removeEventListener('bb:browser-dimming-modal-change', changes);
 });
 it('follows the sidebar provider-icons preference and keeps the last value on failure', async () => {
  const providerIcons = vi.fn(async () => true);
