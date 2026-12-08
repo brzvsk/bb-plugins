@@ -138,9 +138,43 @@
 .pw-chart-hit {
   fill: transparent;
 }
-.pw-chart-hit:hover {
+.pw-chart-hit[data-pw-on] {
   fill: var(--state-hover);
 }
+.pw-guide {
+  stroke: var(--muted-foreground);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+.pw-focus { pointer-events: none; }
+
+/* The hover card of every chart: follows the cursor, shows at once. */
+.pw-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  min-width: 96px;
+  max-width: 260px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover, var(--card, var(--background)));
+  color: var(--foreground);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.22);
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+  animation: pw-tip-in 90ms ease-out;
+}
+@keyframes pw-tip-in { from { opacity: 0; } }
+.pw-tip-title { margin-bottom: 3px; color: var(--muted-foreground); font-size: 11px; }
+.pw-tip-row { display: flex; align-items: center; gap: 6px; }
+.pw-tip-row i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.pw-tip-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
+.pw-tip-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pw-legend {
   display: flex;
   flex-wrap: wrap;
