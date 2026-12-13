@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Markdown, experimental_Icon as Icon, experimental_useRpcMutation, useBbNavigate, useComposer, useSdk, useSettings } from "@get-bb/plugin-sdk/app";
 import { describeAction, methodsOf, runAction, type Ask } from "./actions";
 import { rpcContract } from "./contract";
+import { fillThreadDraft } from "./thread-draft";
 import { CustomWidget } from "./custom";
 import { TrendBody, GaugeBody, ChartBody, SegmentedBody, HeatmapBody } from "./kinds/numbers";
 import { ProgressBody, QuotaBody, CountdownBody, StepsBody, CalendarBody } from "./kinds/progress";
@@ -42,15 +43,22 @@ export function useWidgetAct(projectId: string | null, projectName: string, onDo
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const composer = useComposer();
+  // composer.* is the composer of the widget's screen (the New thread draft on the project's screen);
+  // composer.fillThreadDraft adds a prompt to another thread's draft instead and opens it, never sending.
+  const composerForActions = useMemo(() => {
+    const wrapped = Object.create(composer as object) as typeof composer & { fillThreadDraft: (threadId: string, text: string) => Promise<void> };
+    Object.defineProperty(wrapped, "fillThreadDraft", { enumerable: true, value: (threadId: string, text: string) => fillThreadDraft(navigate, threadId, text) });
+    return wrapped;
+  }, [composer, navigate]);
   const reportSurfaces = experimental_useRpcMutation({ contract: rpcContract, method: "reportSurfaces" });
   // Once per app session: tell the server what navigate and composer offer, for `bb widgets actions`.
   useEffect(() => {
     if (surfacesReported) return;
     surfacesReported = true;
     void reportSurfaces
-      .mutate({ sdk: methodsOf(sdk, "sdk", 3), navigate: methodsOf(navigate, "navigate", 1), composer: methodsOf(composer, "composer", 1) })
+      .mutate({ sdk: methodsOf(sdk, "sdk", 3), navigate: methodsOf(navigate, "navigate", 1), composer: methodsOf(composerForActions, "composer", 1) })
       .catch(() => void (surfacesReported = false));
-  }, [sdk, navigate, composer, reportSurfaces]);
+  }, [sdk, navigate, composerForActions, reportSurfaces]);
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
   const [actionError, setActionError] = useState<{ key: string; message: string } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -84,7 +92,7 @@ export function useWidgetAct(projectId: string | null, projectName: string, onDo
     let declined = false;
     const asked: Ask = async text => !(declined = !(await ask(widgetKey(widget))(text)));
     try {
-      const result = await runAction(action, scope, { sdk, navigate, composer }, asked);
+      const result = await runAction(action, scope, { sdk, navigate, composer: composerForActions }, asked);
       if (declined) return null;
       if (typeof row?.on === "boolean" && widget.refreshable) await refresh.mutate({ project: widget.project, id: widget.id }).catch(() => {});
       onDone?.();

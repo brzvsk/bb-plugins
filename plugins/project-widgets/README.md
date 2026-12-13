@@ -34,7 +34,7 @@ Kinds made of rows also take separators (`{"separator": true, "label"?: …}`). 
 - `sdk.<area>.<method>`: `useSdk()`;
 - `rpc.<pluginId>.<method>`: any plugin's published RPC through `sdk.plugins.callRpc`;
 - `navigate.<method>`: `useBbNavigate()`;
-- `composer.<method>`: the New thread composer.
+- `composer.<method>`: the New thread composer; `composer.fillThreadDraft(threadId, text)` opens another thread and adds the text under its draft through bb's own `insert` (an app overlay holds the composer of the thread in view), never sending.
 
 How steps run:
 - They run in order; each sees the earlier results.

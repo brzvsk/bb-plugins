@@ -87,7 +87,7 @@ An action is a list of calls into bb's public surfaces, by name. The plugin has 
 | `sdk.<area>.<method>` | `useSdk()` | threads (spawn, send, pin, archive…), projects, terminals, environments, hosts, files, plugins, system |
 | `rpc.<pluginId>.<method>` | `sdk.plugins.callRpc` | any plugin's published RPC: git, pull requests, push notifications… |
 | `navigate.<method>` | `useBbNavigate()` | toThread, toProject, toCompose, openUrl, experimental_toSettings, experimental_openTerminal… |
-| `composer.<method>` | the New thread composer | insert, replace, focus, submit |
+| `composer.<method>` | the New thread composer | insert, replace, focus, submit; `fillThreadDraft(threadId, text)` opens another thread and adds the text under its draft, without sending |
 
 ```json
 {"label": "optional hover text or header button text", "confirm": "optional question before running",
@@ -122,6 +122,9 @@ Common shapes:
 // Run a command in a bb terminal and show it (the terminal must be in the project's checkout to open on the New thread screen).
 {"steps": [{"call": "sdk.terminals.create", "args": {"scope": {"kind": "host_path", "hostId": "{{project.hostId}}", "cwd": "{{project.path}}"}, "start": {"mode": "command", "command": "cockpit jobs run backup-nona-lab"}, "cols": 120, "rows": 30, "title": "backup"}},
            {"call": "navigate.experimental_openTerminal", "args": [{"terminalId": "{{steps[0].id}}"}]}]}
+
+// Open an existing thread with a prompt under its draft; the author reads and sends it.
+{"steps": [{"call": "composer.fillThreadDraft", "args": ["thr_…", "Проверь {{row.label}}\n\n{{source}}"]}]}
 
 // Write to an existing thread.
 {"steps": [{"call": "sdk.threads.send", "args": {"threadId": "thr_…", "mode": "queue-if-active", "input": [{"type": "text", "text": "Проверь {{row.label}}", "mentions": []}]}}]}
