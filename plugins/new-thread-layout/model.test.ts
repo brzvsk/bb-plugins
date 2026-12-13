@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -500,6 +500,16 @@ describe("the sidebar's schedule inside a thread", () => {
     ] as never[];
     expect(threadAutomations(automations, "t", NOW).map(a => (a as { id: string }).id)).toEqual(["snooze", "script", "weekly", "paused"]);
     expect(threadAutomations(automations, "none", NOW)).toEqual([]);
+  });
+  it("lists the last run of each of its automations, oldest first, without snoozes or never-run ones", () => {
+    const automations = [
+      { id: "weekly", name: "План недели", lastRunAt: NOW - 2 * H, execution: { targetThreadId: "t" } },
+      { id: "script", name: "Moderation", lastRunAt: NOW - 5 * H, lastRunThreadId: "t", execution: { mode: "script" } },
+      { id: "snooze", name: "t: snooze", lastRunAt: NOW - H, trigger: { triggerType: "once" }, execution: { targetThreadId: "t" } },
+      { id: "fresh", name: "Never ran", lastRunAt: null, execution: { targetThreadId: "t" } },
+      { id: "other", name: "Elsewhere", lastRunAt: NOW - H, execution: { targetThreadId: "u" } },
+    ] as never[];
+    expect(threadLastRuns(automations, "t").map(a => (a as { id: string }).id)).toEqual(["script", "weekly"]);
   });
 });
 

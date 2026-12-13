@@ -407,6 +407,13 @@ export function threadAutomations(automations: readonly Automation[], threadId: 
     .sort((x, y) => (x.enabled === false ? Infinity : (x.nextRunAt ?? Infinity)) - (y.enabled === false ? Infinity : (y.nextRunAt ?? Infinity)));
 }
 
+/** The last run of each of a thread's automations, oldest first: what already came in there. Snoozes are not runs. */
+export function threadLastRuns(automations: readonly Automation[], threadId: string): Automation[] {
+  return automations
+    .filter(a => (a.execution?.targetThreadId === threadId || a.lastRunThreadId === threadId) && a.lastRunAt != null && !isSnooze(a))
+    .sort((x, y) => x.lastRunAt! - y.lastRunAt!);
+}
+
 export function isSnooze(a: Automation): boolean {
   return a.trigger?.triggerType === "once" && a.name.endsWith(": snooze");
 }

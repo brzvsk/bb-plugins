@@ -22,7 +22,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatEvery, formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, threadAutomations, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, threadAutomations, threadLastRuns, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -257,7 +257,7 @@ function AgentMark({ providerId }: { providerId: string }) {
 }
 
 /** One automation as a single line: name, the thread it runs in, and the next run; actions on hover. */
-function AutomationLine({ row, at, every, past, dated, ranIn, now, onOpen, actions, project }: {
+function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, actions, project }: {
   row: ScheduledRow;
   /** The run's time on its day; null for a paused automation. */
   at: number | null;
@@ -265,8 +265,11 @@ function AutomationLine({ row, at, every, past, dated, ranIn, now, onOpen, actio
   every?: number;
   /** A run that came in (at its time, with its news) rather than one to come. */
   past: boolean;
-  /** No day heading above the line, so its time says the day too ("Mon 09:00"). */
-  dated?: boolean;
+  /**
+   * The line is in the open thread's schedule: no day heading above it, so its time says the day too
+   * ("Mon 09:00"), and no thread name under it, since that thread is the one on screen.
+   */
+  inThread?: boolean;
   /** For a past run of an automation that starts a new thread each time: the thread that run made. */
   ranIn: PluginSidebarThread | null;
   now: number;
@@ -278,7 +281,7 @@ function AutomationLine({ row, at, every, past, dated, ranIn, now, onOpen, actio
   const paused = a.enabled === false;
   const running = past && a.lastRunStatus === "running";
   // Under its day the line needs only the time.
-  const when = at == null ? null : past ? formatStamp(at, now) : dated ? formatNextRunShort(at, now) : formatTime(at);
+  const when = at == null ? null : past ? formatStamp(at, now) : inThread ? formatNextRunShort(at, now) : formatTime(at);
   const t = (row.thread as PluginSidebarThread | null) ?? ranIn;
   // Each run starts a new thread: an icon after the name says so, and the line opens the automation.
   const perRun = !a.execution?.targetThreadId && a.execution?.mode !== "script";
@@ -335,7 +338,7 @@ function AutomationLine({ row, at, every, past, dated, ranIn, now, onOpen, actio
         {/* At home the project leads the second line, before the thread the run writes into. */}
         {/* The thread is left out when the name already starts with it ("<thread>: snooze"). */}
         {(() => {
-          const where = !perRun && row.thread && !a.name.startsWith(row.thread.displayTitle) ? row.thread.displayTitle : null;
+          const where = !perRun && !inThread && row.thread && !a.name.startsWith(row.thread.displayTitle) ? row.thread.displayTitle : null;
           return project || where ? <span className="ph-auto-where">{[project, where].filter(Boolean).join(" · ")}</span> : null;
         })()}
       </span>
@@ -638,19 +641,35 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
   // calendar. Out of it (a project's or the New thread screen) the whole schedule is back.
   if (activeThreadId) {
     const own = threadAutomations(automations, activeThreadId, now);
-    if (!own.length) return null;
+    const lastRuns = threadLastRuns(automations, activeThreadId);
+    if (!own.length && !lastRuns.length) return null;
     const thread = threadById.get(activeThreadId) ?? null;
     return (
       <div className="ph-schedule-panel ph-thread-schedule" ref={panelRef}>
-        <h3 className="ph-day">Scheduled</h3>
+        <h3 className="ph-day">Automations</h3>
         <div className="ph-rows">
+          {/* What came in, above the now line; the newest run carries the thread's unread mark. */}
+          {lastRuns.map((a, i) => (
+            <AutomationLine
+              key={`${a.id}:ran`}
+              row={{ automation: a, thread, news: i === lastRuns.length - 1 }}
+              at={a.lastRunAt ?? null}
+              past
+              inThread
+              ranIn={null}
+              now={now}
+              onOpen={open}
+              actions={actions}
+            />
+          ))}
+          {lastRuns.length ? <div className="ph-now-line" aria-label="Now" /> : null}
           {own.map(a => (
             <AutomationLine
               key={`${a.id}:next`}
               row={{ automation: a, thread }}
               at={a.enabled === false ? null : (a.nextRunAt ?? null)}
               past={false}
-              dated
+              inThread
               ranIn={null}
               now={now}
               onOpen={open}
