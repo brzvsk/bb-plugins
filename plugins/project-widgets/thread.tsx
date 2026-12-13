@@ -58,15 +58,21 @@ function usePlaceUnderCard(anchor: React.RefObject<HTMLElement | null>): Place |
   useLayoutEffect(() => {
     measure();
     const card = anchor.current?.closest("[data-thread-context-card]");
-    const observer = new ResizeObserver(measure);
-    if (card) observer.observe(card);
+    const pane = anchor.current?.closest("[data-split-pane-id]");
+    // The card's place follows its own size and the pane's (a panel opening beside it); hiding it
+    // (`hidden`, or a style bb sets) does not always resize it, so watch those attributes too.
+    const resized = new ResizeObserver(measure);
+    const changed = new MutationObserver(measure);
+    if (card) {
+      resized.observe(card);
+      changed.observe(card, { attributes: true, attributeFilter: ["hidden", "style", "class"] });
+    }
+    if (pane) resized.observe(pane);
     window.addEventListener("resize", measure);
-    // bb pins, unpins and moves its card without resizing it; look again now and then.
-    const timer = window.setInterval(measure, 400);
     return () => {
-      observer.disconnect();
+      resized.disconnect();
+      changed.disconnect();
       window.removeEventListener("resize", measure);
-      window.clearInterval(timer);
     };
   }, [measure, anchor]);
   return place;

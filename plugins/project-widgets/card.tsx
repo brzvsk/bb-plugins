@@ -188,27 +188,49 @@ function usePaneGeometry(anchor: React.RefObject<HTMLElement | null>) {
     const el = anchor.current?.closest("[data-split-pane-id]");
     const observer = new ResizeObserver(measure);
     if (el) observer.observe(el);
-    window.addEventListener("resize", measure);
-    // bb moves its right-panel toggle without resizing the pane (the panel opening over it); look again now and then.
-    const timer = window.setInterval(measure, 500);
+    // Once per frame at most, however many events ask.
+    let frame = 0;
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), measure()));
+    };
+    // bb's right panel can open over the pane without resizing it, moving the toggle the button sits by:
+    // look again when the toggle is used (click or ⌘J) and when a panel's slide ends.
+    const onToggle = (e: Event) => {
+      const target = e.target as Element | null;
+      if (e.type === "keydown" ? (e as KeyboardEvent).key.toLowerCase() === "j" : target?.closest?.('button[aria-label*="right panel"]')) soon();
+    };
+    const onSlideEnd = (e: Event) => void ((e.target as Element | null)?.closest?.("[data-panel], aside") && soon());
+    window.addEventListener("resize", soon);
+    document.addEventListener("click", onToggle, true);
+    document.addEventListener("keydown", onToggle, true);
+    document.addEventListener("transitionend", onSlideEnd, true);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", measure);
-      window.clearInterval(timer);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", soon);
+      document.removeEventListener("click", onToggle, true);
+      document.removeEventListener("keydown", onToggle, true);
+      document.removeEventListener("transitionend", onSlideEnd, true);
     };
   }, [measure, anchor]);
   return { geometry, pane };
 }
 
-/** bb's chrome row height in px; the variable may be in rem, so let the browser resolve it. */
+/**
+ * bb's chrome row height in px; the variable may be in rem, so the browser resolves it once with a probe
+ * (a forced layout of the page). A window resize, zoom included, drops the cached value.
+ */
+let chromeRow: number | null = null;
 function chromeRowHeight(): number {
+  if (chromeRow !== null) return chromeRow;
   const probe = document.createElement("div");
   probe.style.cssText = "position:absolute;visibility:hidden;height:var(--bb-app-chrome-row-height, 48px)";
   document.body.appendChild(probe);
   const height = probe.getBoundingClientRect().height;
   probe.remove();
-  return height || 48;
+  return (chromeRow = height || 48);
 }
+window.addEventListener("resize", () => void (chromeRow = null));
 
 /** Moves the centered column aside while the card would cover it. */
 function useAside(pane: HTMLElement | null, aside: boolean) {
