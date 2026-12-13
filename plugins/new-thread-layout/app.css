@@ -287,6 +287,9 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
 /* Time and name share a baseline. */
 .ph-schedule-panel .ph-auto-row { grid-template-columns: 2.5rem minmax(0, 1fr); align-items: baseline; }
+/* In a thread there are no day headings: the time carries its day ("Sat 10:00", "5 Jan"), on one line. */
+.ph-thread-schedule .ph-auto-row { grid-template-columns: 4.25rem minmax(0, 1fr); }
+.ph-thread-schedule .ph-auto-when { white-space: nowrap; }
 .ph-auto-when {
   font-size: 12px;
   font-variant-numeric: tabular-nums;

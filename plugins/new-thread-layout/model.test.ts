@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, foldRepeats, ranRuns, residentThreadIds, spawnedBy, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { latestActivity } from "./previews";
 
@@ -485,6 +485,21 @@ describe("automation marks on thread rows", () => {
     expect(spawnedBy(thread({ id: "mine" }), automations)).toBeNull();
     const two = [...automations, { id: "s", projectId: "p1", name: "Second", enabled: true, execution: { mode: "agent" } }] as never[];
     expect(spawnedBy(thread({ id: "run1", originPluginId: "automations" }), two)).toBe("Automation");
+  });
+});
+
+describe("the sidebar's schedule inside a thread", () => {
+  it("lists the automations of that thread only, soonest first, paused last, fired snoozes gone", () => {
+    const automations = [
+      { id: "weekly", name: "План недели", enabled: true, nextRunAt: NOW + 5 * H, execution: { targetThreadId: "t" } },
+      { id: "snooze", name: "t: snooze", enabled: true, nextRunAt: NOW + 2 * H, trigger: { triggerType: "once" }, execution: { targetThreadId: "t" } },
+      { id: "fired", name: "t: snooze", enabled: true, nextRunAt: NOW - H, trigger: { triggerType: "once" }, execution: { targetThreadId: "t" } },
+      { id: "paused", name: "Paused", enabled: false, nextRunAt: NOW + H, execution: { targetThreadId: "t" } },
+      { id: "script", name: "Moderation", enabled: true, nextRunAt: NOW + 3 * H, lastRunThreadId: "t", execution: { mode: "script" } },
+      { id: "other", name: "Elsewhere", enabled: true, nextRunAt: NOW + H, execution: { targetThreadId: "u" } },
+    ] as never[];
+    expect(threadAutomations(automations, "t", NOW).map(a => (a as { id: string }).id)).toEqual(["snooze", "script", "weekly", "paused"]);
+    expect(threadAutomations(automations, "none", NOW)).toEqual([]);
   });
 });
 

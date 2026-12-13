@@ -395,6 +395,18 @@ export function ranRuns(
 }
 
 /** A snooze this plugin made (see snooze.tsx): a one-off named "<thread>: snooze". */
+/**
+ * The automations of one thread, for the sidebar while it is open: the ones that write into it (an
+ * agent automation's thread, a snooze) and the one whose last run made or lives in it. Soonest first,
+ * paused ones last; a one-off that already ran (a fired snooze) is gone.
+ */
+export function threadAutomations(automations: readonly Automation[], threadId: string, now: number): Automation[] {
+  return automations
+    .filter(a => a.execution?.targetThreadId === threadId || a.lastRunThreadId === threadId)
+    .filter(a => a.trigger?.triggerType !== "once" || (a.enabled !== false && a.nextRunAt != null && a.nextRunAt >= now))
+    .sort((x, y) => (x.enabled === false ? Infinity : (x.nextRunAt ?? Infinity)) - (y.enabled === false ? Infinity : (y.nextRunAt ?? Infinity)));
+}
+
 export function isSnooze(a: Automation): boolean {
   return a.trigger?.triggerType === "once" && a.name.endsWith(": snooze");
 }

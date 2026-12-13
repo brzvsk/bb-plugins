@@ -22,7 +22,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatEvery, formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, threadAutomations, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -257,7 +257,7 @@ function AgentMark({ providerId }: { providerId: string }) {
 }
 
 /** One automation as a single line: name, the thread it runs in, and the next run; actions on hover. */
-function AutomationLine({ row, at, every, past, ranIn, now, onOpen, actions, project }: {
+function AutomationLine({ row, at, every, past, dated, ranIn, now, onOpen, actions, project }: {
   row: ScheduledRow;
   /** The run's time on its day; null for a paused automation. */
   at: number | null;
@@ -265,6 +265,8 @@ function AutomationLine({ row, at, every, past, ranIn, now, onOpen, actions, pro
   every?: number;
   /** A run that came in (at its time, with its news) rather than one to come. */
   past: boolean;
+  /** No day heading above the line, so its time says the day too ("Mon 09:00"). */
+  dated?: boolean;
   /** For a past run of an automation that starts a new thread each time: the thread that run made. */
   ranIn: PluginSidebarThread | null;
   now: number;
@@ -276,7 +278,7 @@ function AutomationLine({ row, at, every, past, ranIn, now, onOpen, actions, pro
   const paused = a.enabled === false;
   const running = past && a.lastRunStatus === "running";
   // Under its day the line needs only the time.
-  const when = at == null ? null : past ? formatStamp(at, now) : formatTime(at);
+  const when = at == null ? null : past ? formatStamp(at, now) : dated ? formatNextRunShort(at, now) : formatTime(at);
   const t = (row.thread as PluginSidebarThread | null) ?? ranIn;
   // Each run starts a new thread: an icon after the name says so, and the line opens the automation.
   const perRun = !a.execution?.targetThreadId && a.execution?.mode !== "script";
@@ -632,6 +634,33 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
   const drag = dragging && dragging.item.kind !== "project" && card && dragging.x >= card.left && dragging.x <= card.right && dragging.y >= card.top && dragging.y <= card.bottom ? dragging : null;
   const days = weekDays(rows, now);
   if (!overview.data && !overview.error) return <div className="ph-schedule-panel"><p className="ph-empty">Loading…</p></div>;
+  // In a thread the schedule narrows to that thread: its automations and when each runs next, no
+  // calendar. Out of it (a project's or the New thread screen) the whole schedule is back.
+  if (activeThreadId) {
+    const own = threadAutomations(automations, activeThreadId, now);
+    if (!own.length) return null;
+    const thread = threadById.get(activeThreadId) ?? null;
+    return (
+      <div className="ph-schedule-panel ph-thread-schedule" ref={panelRef}>
+        <h3 className="ph-day">Scheduled</h3>
+        <div className="ph-rows">
+          {own.map(a => (
+            <AutomationLine
+              key={`${a.id}:next`}
+              row={{ automation: a, thread }}
+              at={a.enabled === false ? null : (a.nextRunAt ?? null)}
+              past={false}
+              dated
+              ranIn={null}
+              now={now}
+              onOpen={open}
+              actions={actions}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="ph-schedule-panel" ref={panelRef}>
       {rows.length ? (
