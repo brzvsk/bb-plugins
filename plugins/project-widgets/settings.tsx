@@ -152,7 +152,7 @@ function Details({ widget }: { widget: SettingsWidget }) {
 function facts(widget: SettingsWidget): string[] {
   const p = widget.producer;
   return [
-    p ? `Script, every ${humanDuration(p.every)}${p.when === "watched" ? " while on screen" : ""}` : "Pushed",
+    p ? `Script, every ${humanDuration(p.every)} while on screen` : "Pushed",
     ...(widget.doc?.staleAfter ? [`stale after ${humanDuration(widget.doc.staleAfter)}`] : []),
     ...(widget.project === "*" ? ["all projects"] : []),
   ];

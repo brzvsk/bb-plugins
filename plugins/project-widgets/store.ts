@@ -68,7 +68,7 @@ export async function entriesFor(kv: Kv, projectId: string): Promise<Entry[]> {
 
 export function toView(entry: Entry, running: boolean): WidgetView {
   const { producer, ...rest } = entry;
-  return { ...rest, refreshable: producer !== null, running, schedule: producer ? { every: producer.every, when: producer.when } : null };
+  return { ...rest, refreshable: producer !== null, running, schedule: producer ? { every: producer.every } : null };
 }
 
 // The author's order of a project's card, as widget keys ("<scope>/<id>"); set from the settings page.

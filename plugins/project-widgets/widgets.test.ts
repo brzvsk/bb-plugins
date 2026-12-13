@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { projectTag } from "./contract";
 import { Producers, runShell, type CommandResult } from "./producers";
 import { entriesFor, listEntries, readEntry, removeEntry, writeDoc, writeProducer, type Kv } from "./store";
-import { isStale, parseProducerOutput, type Producer, type WidgetDoc } from "./widget";
+import { isStale, parseProducerOutput, producerSchema, type Producer, type WidgetDoc } from "./widget";
 
 function memoryKv(): Kv {
   const rows = new Map<string, unknown>();
@@ -15,7 +15,9 @@ function memoryKv(): Kv {
 }
 
 const status = (label: string): WidgetDoc => ({ kind: "status", title: "Connections", data: { items: [{ label, tone: "good" }] } });
-const producer: Producer = { command: "check", every: 10, when: "watched", timeout: 5 };
+const producer: Producer = { command: "check", every: 10, timeout: 5 };
+
+const yes = async () => true;
 
 describe("parseProducerOutput", () => {
   it("takes the whole stdout or its last line as the document", () => {
@@ -85,7 +87,6 @@ describe("Producers", () => {
     ]);
     await writeProducer(kv, "p1", "conn", producer);
     await writeProducer(kv, "p2", "conn", { ...producer, command: "elsewhere" });
-    await writeProducer(kv, "p1", "timer", { ...producer, when: "always", command: "timer" });
 
     await producers.tickWatched("p1");
     expect(calls).toEqual(["check"]);
@@ -98,9 +99,11 @@ describe("Producers", () => {
     expect(calls).toEqual(["check", "check"]);
     const entry = await readEntry(kv, "p1", "conn");
     expect(entry?.doc?.kind === "status" && entry.doc.data.items[0]?.label).toBe("second");
+  });
 
-    await producers.tickAlways();
-    expect(calls.at(-1)).toBe("timer");
+  it("reads producers stored with the old `when` field and runs them only while watched", () => {
+    expect(producerSchema.parse({ ...producer, when: "always" })).toEqual(producer);
+    expect(() => producerSchema.parse({ ...producer, typo: 1 })).toThrow();
   });
 
   it("after a reload takes the stored data time as the last run, so a fresh widget is not rerun", async () => {
@@ -222,9 +225,10 @@ describe("actions", () => {
       { steps: [{ call: "sdk.threads.spawn", args: { prompt: "{{source}}" } }, { call: "navigate.toThread", args: ["{{prev.id}}"] }] },
       { source: "из виджета" },
       { sdk, navigate, composer },
+      yes,
     );
-    const result = await runAction({ steps: [{ call: "rpc.bb--github-pr-status.merge", args: { method: "squash" } }] }, {}, { sdk, navigate, composer });
-    await runAction({ steps: [{ call: "composer.insert", args: ["Почини", { at: "end", block: true }] }] }, {}, { sdk, navigate, composer });
+    const result = await runAction({ steps: [{ call: "rpc.bb--github-pr-status.merge", args: { method: "squash" } }] }, {}, { sdk, navigate, composer }, yes);
+    await runAction({ steps: [{ call: "composer.insert", args: ["Почини", { at: "end", block: true }] }] }, {}, { sdk, navigate, composer }, yes);
     expect(calls).toEqual([
       ["spawn", { prompt: "из виджета" }],
       ["toThread", "thr_9"],
@@ -235,11 +239,25 @@ describe("actions", () => {
     expect(composer.text).toBe("Почини");
   });
 
+  it("asks before an action with confirm and runs nothing when declined", async () => {
+    const { runAction } = await import("./actions");
+    const calls: string[] = [];
+    const asked: string[] = [];
+    const surfaces = { sdk: { threads: { archive: async () => void calls.push("archive") } }, navigate: {}, composer: {} };
+    const action = { confirm: "Archive {{row.label}}?", steps: [{ call: "sdk.threads.archive" }] };
+    const ask = (answer: boolean) => async (q: string) => (asked.push(q), answer);
+    expect(await runAction(action, { row: { label: "old" } }, surfaces, ask(false))).toBeNull();
+    expect(calls).toEqual([]);
+    await runAction(action, { row: { label: "old" } }, surfaces, ask(true));
+    expect(asked).toEqual(["Archive old?", "Archive old?"]);
+    expect(calls).toEqual(["archive"]);
+  });
+
   it("names the step that failed and why", async () => {
     const { runAction } = await import("./actions");
     const surfaces = { sdk: { threads: { send: async () => { throw new Error("thread is archived"); } } }, navigate: {}, composer: {} };
-    await expect(runAction({ steps: [{ call: "sdk.threads.nope" }] }, {}, surfaces)).rejects.toThrow("step 1: sdk.threads.nope: bb has no such method");
-    await expect(runAction({ steps: [{ call: "sdk.threads.send", args: {} }] }, {}, surfaces)).rejects.toThrow("step 1 (sdk.threads.send): thread is archived");
+    await expect(runAction({ steps: [{ call: "sdk.threads.nope" }] }, {}, surfaces, yes)).rejects.toThrow("step 1: sdk.threads.nope: bb has no such method");
+    await expect(runAction({ steps: [{ call: "sdk.threads.send", args: {} }] }, {}, surfaces, yes)).rejects.toThrow("step 1 (sdk.threads.send): thread is archived");
   });
 
   it("builds the source block for prompts and lists live methods for the catalog", async () => {
@@ -320,7 +338,7 @@ describe("update hints", () => {
     const { humanDuration, updateHint } = await import("./widget");
     expect([20, 900, 3600, 5400, 432000, 86400].map(humanDuration)).toEqual(["20 s", "15 min", "1 h", "1 h 30 min", "5 days", "1 day"]);
     const doc = { ...status("x"), staleAfter: 3600 };
-    expect(updateHint({ updatedAt: null, schedule: { every: 900, when: "watched" }, doc }).split("\n")).toEqual([
+    expect(updateHint({ updatedAt: null, schedule: { every: 900 }, doc }).split("\n")).toEqual([
       "Refreshes itself every 15 min while this card is on screen.",
       "Greys out after 1 h without new data.",
     ]);

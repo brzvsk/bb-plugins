@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { projectTag } from "./contract";
-import { entriesFor, listEntries, writeDoc, writeError, type Kv } from "./store";
+import { entriesFor, writeDoc, writeError, type Kv } from "./store";
 import { parseProducerOutput, type Entry, type Producer } from "./widget";
 
 const OUTPUT_LIMIT = 256 * 1024;
@@ -91,16 +91,10 @@ export class Producers {
     return last === undefined || this.now() - last >= entry.producer.every * 1000;
   }
 
-  /** One tick of the background timer: every "always" producer whose interval has passed. */
-  async tickAlways(): Promise<void> {
-    const entries = await listEntries(this.kv);
-    await Promise.all(entries.filter(e => e.producer?.when === "always").filter(e => this.due(e)).map(e => this.run(e)));
-  }
-
-  /** One tick while a project's card is on screen: its "watched" producers whose interval has passed. */
+  /** One tick while a project's card is on screen: its producers whose interval has passed. */
   async tickWatched(projectId: string): Promise<void> {
     const entries = await entriesFor(this.kv, projectId);
-    await Promise.all(entries.filter(e => e.producer?.when === "watched").filter(e => this.due(e)).map(e => this.run(e)));
+    await Promise.all(entries.filter(e => this.due(e)).map(e => this.run(e)));
   }
 }
 

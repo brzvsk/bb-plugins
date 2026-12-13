@@ -9,7 +9,7 @@ import { ALL_PROJECTS, RENDERER_ID, WIDGET_ID, applyOrder, describeIssues, produ
 
 /** kv key of the app's last report of its action surfaces. */
 const SURFACES = "surfaces";
-/** How often the background timer looks for "always" producers that are due, and a watched card for its own. */
+/** How often a watched card looks for its producers that are due. */
 const TICK_MS = 1000;
 
 export default function plugin(bb: BbPluginApi) {
@@ -103,7 +103,7 @@ export default function plugin(bb: BbPluginApi) {
   }
 
   const line = (e: Entry) =>
-    `${e.project}/${e.id}\t${e.doc ? `${e.doc.kind} "${e.doc.title}"` : "(no data yet)"}\t${e.updatedAt ? `updated ${new Date(e.updatedAt).toISOString()}` : "never updated"}\t${e.producer ? `${e.producer.when} every ${e.producer.every}s: ${e.producer.command}` : "push"}${e.producer?.refreshCommand ? `\trefresh: ${e.producer.refreshCommand}` : ""}${e.error ? `\terror: ${e.error}` : ""}`;
+    `${e.project}/${e.id}\t${e.doc ? `${e.doc.kind} "${e.doc.title}"` : "(no data yet)"}\t${e.updatedAt ? `updated ${new Date(e.updatedAt).toISOString()}` : "never updated"}\t${e.producer ? `every ${e.producer.every}s while watched: ${e.producer.command}` : "push"}${e.producer?.refreshCommand ? `\trefresh: ${e.producer.refreshCommand}` : ""}${e.error ? `\terror: ${e.error}` : ""}`;
 
   async function projectNames(): Promise<Map<string, string>> {
     const projects = (await bb.sdk.projects.list({ includePersonal: true })) as { id: string; name: string; kind: string }[];
@@ -183,7 +183,8 @@ export default function plugin(bb: BbPluginApi) {
     bb.rpc.experimental_invalidate([rendererTag(name), OVERVIEW_TAG]);
   }
 
-  // Realtime while a card is on screen: its "watched" producers run only as long as someone reads them.
+  // Realtime while a card is on screen: producers run only as long as someone reads them. Work that
+  // must happen unwatched is a bb automation that pushes its result.
   bb.rpc.experimental_whileWatched("widgets", async (read, signal) => {
     if (!("input" in read)) return;
     const { projectId } = read.input as { projectId: string };
@@ -191,15 +192,6 @@ export default function plugin(bb: BbPluginApi) {
       await producers.tickWatched(projectId).catch(error => bb.log.warn(`watched producers of ${projectId}: ${error}`));
       await sleep(TICK_MS, signal);
     }
-  });
-
-  bb.background.service("producers", {
-    async start(signal) {
-      while (!signal.aborted) {
-        await producers.tickAlways().catch(error => bb.log.warn(`producers: ${error}`));
-        await sleep(TICK_MS, signal);
-      }
-    },
   });
 
   // Push from scripts and machines outside bb: POST {project, id, widget} with the plugin token.
@@ -240,19 +232,18 @@ export default function plugin(bb: BbPluginApi) {
           },
         }),
         producer: cliCommand({
-          summary: "Attach a command whose stdout is the widget document; the plugin runs it",
+          summary: "Attach a command whose stdout is the widget document; the plugin runs it while the card is on screen",
           options: {
             project: projectOption,
             id: idOption,
             command: { type: "string", required: true, description: "Shell command run by /bin/sh on the bb server's machine; prints one widget document as JSON." },
             refreshCommand: { type: "string", description: "Optional command for the card's Refresh; defaults to --command." },
             every: { type: "integer", min: 2, max: 7 * 24 * 3600, default: 60, description: "Seconds between runs (2 or more)." },
-            when: { type: "enum", values: ["always", "watched"], default: "always", description: "always: on a timer; watched: only while the project's card is on screen." },
             timeout: { type: "integer", min: 1, max: 600, default: 30, description: "Seconds before a run is killed." },
           },
           async run({ options }, ctx) {
             const project = await resolveProject(options.project, ctx.projectId);
-            const producer = producerSchema.parse({ command: options.command, refreshCommand: options.refreshCommand, every: options.every, when: options.when, timeout: options.timeout });
+            const producer = producerSchema.parse({ command: options.command, refreshCommand: options.refreshCommand, every: options.every, timeout: options.timeout });
             await setProducer(project, checkId(options.id), producer);
             return { exitCode: 0, stdout: `producer set for ${project}/${options.id}; first run started\n` };
           },

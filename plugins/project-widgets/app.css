@@ -309,7 +309,8 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 [data-pw-act]:focus-visible .pw-act-arrow {
   display: block;
 }
-.pw-kv-row[data-pw-act] {
+.pw-kv-row[data-pw-act],
+.pw-kv-row:has(.pw-switch) {
   align-items: center;
 }
 
@@ -327,6 +328,99 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 .pw-head-action:hover {
   background: var(--state-hover);
   color: var(--foreground);
+}
+
+/* A row's switch: the document's state; while its action and the refresh run it shows where it goes. */
+.pw-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 26px;
+  height: 15px;
+  align-self: center;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+.pw-switch[aria-checked="true"] {
+  background: var(--primary);
+}
+.pw-switch:disabled {
+  cursor: default;
+}
+.pw-switch:disabled:not([data-pw-busy]) {
+  opacity: 0.5;
+}
+.pw-switch[data-pw-busy] {
+  animation: pw-switch-busy 900ms ease-in-out infinite alternate;
+}
+.pw-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 160ms ease;
+}
+.pw-switch[aria-checked="true"] .pw-switch-knob {
+  transform: translateX(11px);
+}
+@keyframes pw-switch-busy {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-switch,
+  .pw-switch-knob {
+    transition: none;
+  }
+  .pw-switch[data-pw-busy] {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* An action's confirm, asked under its widget. */
+.pw-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.pw-confirm-text {
+  flex: 1;
+  min-width: 0;
+}
+.pw-confirm button {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.pw-confirm-no {
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.pw-confirm-no:hover {
+  background: var(--state-hover);
+  color: var(--foreground);
+}
+.pw-confirm-yes {
+  background: var(--primary);
+  color: var(--primary-foreground, #fff);
 }
 
 /* A folded group of status rows: the chevron turns when open; its rows sit indented under it. */

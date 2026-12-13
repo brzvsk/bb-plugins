@@ -35,7 +35,7 @@ Each project's New thread screen has a card of widgets at its upper right, pinne
 Kinds and their `data`, in the groups the components gallery shows them:
 
 **Status and health**
-- `status`: `{items: [{label, value?, detail?, tone?, action?, items?}]}`. A row with `items` is a group that opens on click; groups do not nest.
+- `status`: `{items: [{label, value?, detail?, tone?, on?, action?, items?}]}`. A row with `items` is a group that opens on click; groups do not nest. `on` draws a switch: see [Switches](#switches).
 - `health`: `{items: [{label, state, owner?, due?, note?, action?}]}`. A portfolio: `state` is on-track, at-risk, off-track or done, drawn as a tone dot and a pill; owner, due and note make the second line.
 - `pipeline`: `{branch?, commit?, message?, status?, jobs: [{label, status, duration?, detail?, action?}]}`. One CI run: `status` is passed, failed, running, queued or skipped; `duration` is seconds (so far, for a running job) and draws a thin bar against the longest job; the run's status defaults to one derived from its jobs. Put the action on the failed job.
 - `findings`: `{items: [{severity, title, location?, count?, note?, action?}], totals?}`. Alerts, errors, vulnerabilities: `severity` is critical, high, medium, low or info; pills count each severity over the rows, or `totals: {critical?, high?, …}` when the rows are only the top of a longer list; `count` shows as "3×", `note` takes its place otherwise ("in 19 d"). Rows keep your order: put the worst first.
@@ -56,13 +56,13 @@ Kinds and their `data`, in the groups the components gallery shows them:
 - `countdown`: `{target, label?, start?, span?, past?, items?: [{label, at, tone?, action?}]}`. Days/hours/min to an ISO date-time (hours/min/sec in the last day), ticking live; `start` adds a bar of how much of the span is gone ("sprint 62% gone"); `items` are other times read relative to now ("in 41 min"). A passed target reads "passed … ago", or "overdue by …" in red with `past: "overdue"`. Times without an offset are the viewer's local time.
 
 **Time and events**
-- `list`: `{items: [{title, detail?, quietDetail?, time?, tone?, url?, action?}]}`. `quietDetail: true` greys the second line.
+- `list`: `{items: [{title, detail?, quietDetail?, time?, tone?, url?, on?, action?}]}`. `quietDetail: true` greys the second line.
 - `timeline`: `{items: [{title, time?, detail?, tone?, action?}]}`. What happened recently, newest first: a toned dot per event on a vertical line, the detail as a quiet second line; separators split days.
 - `calendar`: `{month?, upcoming?, events: [{date, title, time?, tone?, action?}]}`. A Monday-first month grid (`yyyy-mm`, the viewer's current month when absent) with today highlighted and a dot on each event day in its loudest tone; the next `upcoming` (3) events from today are listed under it as rows. `date` is `yyyy-mm-dd`.
 - `logs`: `{lines: [{time?, level?, text}]}`. The tail of a log, oldest first, up to 200 lines: `level` is debug, info, warn or error (errors on a red wash); long lines are cut with the full line on hover, and the box stays scrolled to the newest line. An "Explain errors" button is a widget `actions` entry.
 
 **Facts and content**
-- `kv`: `{items: [{label, value, action?}]}`.
+- `kv`: `{items: [{label, value?, on?, action?}]}`.
 - `table`: `{columns: [{label, align?, mono?}], rows: [{cells: [value | {value, tone?}], action?}]}`. A few rows by up to 6 columns under a header row; the first column aligns left and the rest right unless `align` says otherwise, `tone: "neutral"` greys a cell, and a row's action sees the first cell as `{{row.label}}`, the others as `{{row.value}}` ("p95 1.24 s · rps 18") and all as `{{row.cells}}`.
 - `markdown`: `{text}`, up to 8000 characters.
 - `image`: `{src, alt?, caption?, badge?, url?}`. One screenshot or preview at its own aspect (at most 360 px tall); `src` is an `https:` URL or a `data:image/…` URL (png, jpeg, gif, webp, avif, svg+xml, up to 400 KB), `badge` sits in the corner ("1280 × 800"), `url` opens on click.
@@ -127,21 +127,35 @@ Common shapes:
 {"steps": [{"call": "sdk.threads.send", "args": {"threadId": "thr_…", "mode": "queue-if-active", "input": [{"type": "text", "text": "Проверь {{row.label}}", "mentions": []}]}}]}
 ```
 
-A click is the author's decision; actions are not limited. Make what a click does visible: give `label` a plain description when the steps are not obvious, and `confirm` anything destructive.
+A click is the author's decision; actions are not limited. Make what a click does visible: give `label` a plain description when the steps are not obvious, and `confirm` anything destructive. `confirm` asks in place under the widget (Confirm / Cancel); declining runs nothing.
+
+### Switches
+
+`on: true|false` on a `status`, `list` or `kv` row draws a switch in that state. The widget never owns the state: the document reports it, and a click runs the row's `action`. After the action, the card reruns the widget's producer, so the switch shows the state the action left. On a failed or declined action it goes back.
+
+So the producer reads the real state and writes both `on` and the action that changes it. A bb automation, for example (`bb automation show <id> --json` gives `enabled`):
+
+```json
+// Producer output while the automation runs; when it is paused, write on: false and automations_resume.
+{"label": "Auto-moderation", "on": true, "action": {"label": "Pause auto-moderation",
+  "steps": [{"call": "rpc.automations.automations_pause", "args": {"projectId": "{{project.id}}", "automationId": "auto_…"}}]}}
+```
+
+Use a switch only on a widget with a producer: a pushed widget does not rerun, and its switch shows the old state until the next push. Give the switch a handle that already exists (an automation, a plugin RPC, a script); do not invent a setting for the widget to keep.
 
 ## Producers
 
 ```sh
 bb widgets producer --project cockpit --id backups --command 'python3 /path/widgets.py backups' \
-  --every 3600 --when watched --timeout 90 [--refreshCommand '…']
+  --every 3600 --timeout 90 [--refreshCommand '…']
 bb widgets run --project cockpit --id backups      # now; says so when a run is already going
 bb widgets list [--project p]                      # source, last update, error
 bb widgets remove --project p --id x
 ```
 
 Producer options:
-- `--when always` runs on a timer;
-- `--when watched` runs only while that project's card is on screen;
+- a producer runs every `--every` seconds only while a card that shows it is on screen;
+- work that must happen whether or not anyone looks is a bb automation (`bb automation create`) that pushes its result with `bb widgets push`; the producer only keeps the screen fresh;
 - Refresh on the card runs `--refreshCommand`, or `--command` without it.
 
 How producers run:
@@ -181,7 +195,7 @@ Settings → Project Widgets has two tabs:
 
 ## Troubleshooting
 
-- **"stale" (greyed):** the producer stopped. Check `bb widgets list` for the error, `bb plugin logs project-widgets`, and whether the card was on screen for a `watched` producer.
+- **"stale" (greyed):** the producer stopped. Check `bb widgets list` for the error, `bb plugin logs project-widgets`, and whether the card was on screen: producers run only then.
 - **"the stored document no longer fits":** the format changed. Rerun the producer or push again.
 - **An action error under a widget:** the message names the step. Check the call with `bb widgets actions --grep` and its arguments with the SDK types or `bb plugin rpc inspect`.
 - **No card on a project:** it has no widgets, or the pane is narrow. A narrow pane, such as one with the right panel open, shows the card as a popover from the header button.

@@ -21,7 +21,7 @@ export function ThreadWidgetsSection({ projectId }: ExperimentalThreadContextCar
   const sidebar = experimental_useSidebarThreads();
   const projectName = sidebar.projects.find(p => p.id === projectId)?.name ?? projectId;
   const query = experimental_useRpcQuery({ contract: rpcContract, method: "widgets", input: { projectId }, enabled: inThread && !!projectId });
-  const { act, actionError } = useWidgetAct(projectId, projectName);
+  const { act, actionError, question } = useWidgetAct(projectId, projectName);
   const anchor = useRef<HTMLSpanElement>(null);
   const place = usePlaceUnderCard(anchor);
   const widgets = inThread ? (query.data?.widgets ?? []) : [];
@@ -33,6 +33,7 @@ export function ThreadWidgetsSection({ projectId }: ExperimentalThreadContextCar
               projectId={projectId}
               act={act}
               actionError={actionError}
+              question={question}
               widgets={widgets}
               popover={false}
               style={place}

@@ -35,6 +35,11 @@ const BASIC: Sample[] = [
           },
           { separator: true },
           { label: "Last deploy", value: "today 10:42", tone: "good", detail: "v2.14.0" },
+          {
+            label: "Auto-restart",
+            on: true,
+            action: { label: "Pause the auto-restart automation", steps: [{ call: "rpc.automations.automations_pause", args: { projectId: "{{project.id}}", automationId: "auto_…" } }] },
+          },
         ],
       },
     },

@@ -76,9 +76,15 @@ function plain(value: unknown): unknown {
   }
 }
 
-/** Runs the steps in order; each sees the earlier results as `prev` and `steps[i]`. Returns the last result. */
-export async function runAction(action: Action, scope: ActionScope, surfaces: Surfaces): Promise<unknown> {
-  if (action.confirm && !window.confirm(String(fill(action.confirm, scope)))) return null;
+/** Asks the author a yes/no question before an action with `confirm`; resolves true to go on. */
+export type Ask = (question: string) => Promise<boolean>;
+
+/**
+ * Runs the steps in order; each sees the earlier results as `prev` and `steps[i]`. Returns the last
+ * result, or null when the author declines `confirm`.
+ */
+export async function runAction(action: Action, scope: ActionScope, surfaces: Surfaces, ask: Ask): Promise<unknown> {
+  if (action.confirm && !(await ask(String(fill(action.confirm, scope))))) return null;
   const results: unknown[] = [];
   let prev: unknown = null;
   for (const [i, step] of action.steps.entries()) {

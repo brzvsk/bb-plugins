@@ -1,7 +1,7 @@
 #!/bin/sh
 # Stand-in for a real connection check: prints a "status" widget with made-up latencies, one host
 # sometimes timing out. Attach it with
-#   bb widgets producer --project <project> --id connections --command '<path>/connections-stub.sh' --every 5 --when watched
+#   bb widgets producer --project <project> --id connections --command '<path>/connections-stub.sh' --every 5
 row() {
   ms=$(( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 140 + 12 ))
   if [ "$2" = flaky ] && [ $(( ms % 4 )) -eq 0 ]; then

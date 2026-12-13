@@ -42,7 +42,8 @@ How steps run:
 - A new bb method is usable as soon as bb has it.
 - `bb widgets actions` lists what can be called now: the live sdk, the plugins' discovered RPC, and the navigate and composer methods the app reported.
 - A failure names the step under the widget.
-- A click is the author's decision, so actions are not limited. The hover text shows what a click does, and `confirm` asks first.
+- A click is the author's decision, so actions are not limited. The hover text shows what a click does, and `confirm` asks first, in place under the widget.
+- A row with `on` draws a switch. The state stays the document's: a click runs the row's action, then the producer reruns and reports the new state.
 
 **Custom renderers** are HTML fragments registered with `bb widgets renderer set`:
 - they run in an iframe with scripts only, with no same-origin access and no network by CSP;
@@ -58,9 +59,11 @@ How steps run:
 The plugin keeps the last document per widget in its kv storage. Every write invalidates the card reads of that project (RPC tag `widgets:<project>`), so open cards redraw. A stored document that no longer fits the format is dropped; the widget, its producer and its place stay. There are two ways in.
 
 **Pull.** `bb widgets producer` attaches a shell command whose stdout is the document. The plugin runs it with `/bin/sh` on the bb server's machine, with a timeout (30 s by default) and output up to 256 KB:
-- `--when always`: on a timer, whether or not anyone is looking;
-- `--when watched`: only while that project's card is on screen (`rpc.experimental_whileWatched`), which is the realtime mode;
-- the card's Refresh (or `bb widgets run`): now, with `--refreshCommand` when set.
+- every `--every` seconds while a card that shows it is on screen (`rpc.experimental_whileWatched`);
+- on the card's Refresh (or `bb widgets run`): now, with `--refreshCommand` when set;
+- after a row switch's action, so the switch shows the new state.
+
+Background work that must run unwatched belongs in a bb automation that pushes its result; the plugin has no timer of its own. Producers stored with the old `--when` keep working and run only while watched.
 
 A failed run keeps the last document and shows the error under it.
 

@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Markdown, experimental_Icon as Icon, experimental_useRpcMutation, useBbNavigate, useComposer, useSdk, useSettings } from "@get-bb/plugin-sdk/app";
-import { describeAction, methodsOf, runAction } from "./actions";
+import { describeAction, methodsOf, runAction, type Ask } from "./actions";
 import { rpcContract } from "./contract";
 import { CustomWidget } from "./custom";
 import { TrendBody, GaugeBody, ChartBody, SegmentedBody, HeatmapBody } from "./kinds/numbers";
@@ -14,6 +14,9 @@ import { isSeparator, isStale, rowText, sourceText, updateHint, widgetKey, type 
  * the time and Refresh, the body by kind, and the source or action error under it.
  */
 export type Act = (action: Action, widget: WidgetView, row?: Record<string, unknown>) => Promise<unknown>;
+
+/** An action's `confirm` waiting for the author's answer under the widget it came from. */
+export type Question = { key: string; text: string; answer: (ok: boolean) => void };
 
 let surfacesReported = false;
 
@@ -31,8 +34,9 @@ async function projectFacts(sdk: unknown, projectId: string, name: string) {
 /**
  * What a click on a widget does wherever the widget is drawn: run the action's steps against bb's own
  * surfaces (the composer is the one of the surface: the New thread composer on the project's screen,
- * the thread's composer in its context card), with the templates' scope gathered here. An error stays
- * under the widget it came from.
+ * the thread's composer in its context card), with the templates' scope gathered here. A `confirm` and
+ * an error stay under the widget they came from. After a switch's action the widget's producer runs
+ * again, so the card shows the state the action left.
  */
 export function useWidgetAct(projectId: string | null, projectName: string, onDone?: () => void) {
   const sdk = useSdk();
@@ -47,7 +51,25 @@ export function useWidgetAct(projectId: string | null, projectName: string, onDo
       .mutate({ sdk: methodsOf(sdk, "sdk", 3), navigate: methodsOf(navigate, "navigate", 1), composer: methodsOf(composer, "composer", 1) })
       .catch(() => void (surfacesReported = false));
   }, [sdk, navigate, composer, reportSurfaces]);
+  const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
   const [actionError, setActionError] = useState<{ key: string; message: string } | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const waiting = useRef<Question["answer"] | null>(null);
+  const ask =
+    (key: string): Ask =>
+    text =>
+      new Promise(resolve => {
+        // A newer question declines the one still open.
+        waiting.current?.(false);
+        const answer = (ok: boolean) => {
+          if (waiting.current !== answer) return;
+          waiting.current = null;
+          setQuestion(null);
+          resolve(ok);
+        };
+        waiting.current = answer;
+        setQuestion({ key, text, answer });
+      });
   const act: Act = async (action, widget, row) => {
     setActionError(null);
     const lines = row ? rowText(row) : [];
@@ -59,8 +81,12 @@ export function useWidgetAct(projectId: string | null, projectName: string, onDo
       project,
       source: sourceText({ project: projectName, widget: widget.doc?.title ?? widget.id, updatedAt: widget.updatedAt, row: lines, error: widget.error }),
     };
+    let declined = false;
+    const asked: Ask = async text => !(declined = !(await ask(widgetKey(widget))(text)));
     try {
-      const result = await runAction(action, scope, { sdk, navigate, composer });
+      const result = await runAction(action, scope, { sdk, navigate, composer }, asked);
+      if (declined) return null;
+      if (typeof row?.on === "boolean" && widget.refreshable) await refresh.mutate({ project: widget.project, id: widget.id }).catch(() => {});
       onDone?.();
       return result;
     } catch (error) {
@@ -68,7 +94,7 @@ export function useWidgetAct(projectId: string | null, projectName: string, onDo
       throw error;
     }
   };
-  return { act, actionError };
+  return { act, actionError, question };
 }
 
 /** The click handler and the widget a row belongs to, for rows deep in the kind renderers. */
@@ -93,6 +119,7 @@ export function WidgetPlate({
   dragging,
   style,
   actionError,
+  question,
 }: {
   widget: WidgetView;
   now: number;
@@ -102,6 +129,7 @@ export function WidgetPlate({
   /** Set by the reorder while a widget is moved. */
   style?: React.CSSProperties;
   actionError?: string | null;
+  question?: Question | null;
 }) {
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
   const display = useDisplay();
@@ -143,6 +171,7 @@ export function WidgetPlate({
           {actionError}
         </div>
       ) : null}
+      {question ? <ConfirmBar question={question} /> : null}
     </section>
   );
 }
@@ -175,7 +204,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
                 <div className="pw-item-line">
                   <span className="pw-label">{title}</span>
                   {item.time ? <span className="pw-time">{item.time}</span> : null}
-                  {item.action ? <ActArrow /> : null}
+                  <RowEnd item={item} />
                 </div>
                 {item.detail ? (
                   <div className="pw-detail" data-pw-quiet={item.quietDetail || undefined}>
@@ -197,7 +226,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
               <div key={i} className="pw-kv-row" {...rowAction(ctx, item)}>
                 <dt>{item.label}</dt>
                 <dd>{item.value}</dd>
-                {item.action ? <ActArrow /> : null}
+                <RowEnd item={item} />
               </div>
             ),
           )}
@@ -267,7 +296,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
   }
 }
 
-type StatusItem = { label: string; value?: string; detail?: string; tone?: string; action?: Action };
+type StatusItem = { label: string; value?: string; detail?: string; tone?: string; on?: boolean; action?: Action };
 
 function StatusRow({ item, ctx, nested }: { item: StatusItem; ctx: { act: Act; widget: WidgetView } | null; nested?: boolean }) {
   return (
@@ -279,7 +308,7 @@ function StatusRow({ item, ctx, nested }: { item: StatusItem; ctx: { act: Act; w
           {item.value}
         </span>
       ) : null}
-      {item.action ? <ActArrow /> : null}
+      <RowEnd item={item} />
     </li>
   );
 }
@@ -315,9 +344,9 @@ function StatusGroup({ item }: { item: StatusItem & { items?: StatusItem[] } }) 
   );
 }
 
-/** Props that make a row with an `action` a button filling the composer. */
+/** Props that make a row with an `action` a button; a row with a switch leaves the click to the switch. */
 export function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Record<string, unknown> & { action?: Action }) {
-  if (!item.action || !ctx) return {};
+  if (!item.action || !ctx || typeof item.on === "boolean") return {};
   const action = item.action;
   const run = () => void ctx.act(action, ctx.widget, item).catch(() => {});
   return {
@@ -341,6 +370,88 @@ export function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Re
 
 export function ActArrow() {
   return <Icon name="ArrowRight" className="pw-act-arrow" aria-hidden />;
+}
+
+/** The end of a row: a switch for a row with `on`, an arrow for a row with an action. */
+export function RowEnd({ item }: { item: Record<string, unknown> & { on?: boolean; action?: Action } }) {
+  if (typeof item.on === "boolean") return <RowSwitch item={item} on={item.on} />;
+  return item.action ? <ActArrow /> : null;
+}
+
+/** How long a switch keeps showing the state it was turned to after its action, while the new data arrives. */
+const SETTLE_MS = 1500;
+
+/**
+ * A row's switch. The state is the document's: a click runs the row's action and the card then reruns the
+ * producer. Meanwhile the switch shows where it is going, and goes back if the action fails or is declined.
+ */
+function RowSwitch({ item, on }: { item: Record<string, unknown> & { action?: Action }; on: boolean }) {
+  const ctx = useContext(ActContext);
+  const [going, setGoing] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (going === on) setGoing(null);
+  }, [going, on]);
+  useEffect(() => {
+    if (going === null || busy) return;
+    const timer = window.setTimeout(() => setGoing(null), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [going, busy]);
+  const action = item.action;
+  const shown = going ?? on;
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="pw-switch"
+      aria-checked={shown}
+      aria-label={String(item.label ?? item.title ?? "")}
+      title={action ? describeAction(action) : undefined}
+      data-pw-busy={busy || undefined}
+      disabled={!action || !ctx || busy}
+      onClick={e => {
+        e.stopPropagation();
+        if (!action || !ctx) return;
+        setBusy(true);
+        setGoing(!on);
+        ctx
+          .act(action, ctx.widget, item)
+          .then(
+            result => void (result === null && action.confirm && setGoing(null)),
+            () => setGoing(null),
+          )
+          .finally(() => setBusy(false));
+      }}
+    >
+      <span className="pw-switch-knob" aria-hidden />
+    </button>
+  );
+}
+
+/** An action's `confirm`, asked in place under its widget: Enter confirms, Escape declines. */
+function ConfirmBar({ question }: { question: Question }) {
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => yes.current?.focus(), [question]);
+  return (
+    <div
+      className="pw-confirm"
+      role="alertdialog"
+      aria-label={question.text}
+      onKeyDown={e => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        question.answer(false);
+      }}
+    >
+      <span className="pw-confirm-text">{question.text}</span>
+      <button type="button" className="pw-confirm-no" onClick={() => question.answer(false)}>
+        Cancel
+      </button>
+      <button ref={yes} type="button" className="pw-confirm-yes" onClick={() => question.answer(true)}>
+        Confirm
+      </button>
+    </div>
+  );
 }
 
 function HeaderAction({ action }: { action: Action & { label: string } }) {

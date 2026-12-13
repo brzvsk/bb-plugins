@@ -29,10 +29,16 @@ const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
     .strict();
 
 /**
+ * Draws a switch in this state at the row's end. A click on it runs the row's `action` and then refreshes
+ * the widget, so the producer reports the state the action left; the switch never flips on its own.
+ */
+const on = z.boolean().optional();
+
+/**
  * A status row. A row with `items` is a group: it shows folded and opens on click to its own rows, for
  * the healthy rest that should not take room but stays one click away. Groups do not nest.
  */
-const statusRow = z.object({ label: text(120).min(1), value: text(120).optional(), detail: text(300).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict();
+const statusRow = z.object({ label: text(120).min(1), value: text(120).optional(), detail: text(300).optional(), tone: tone.optional(), on, action: actionSchema.optional() }).strict();
 
 export const widgetDocSchema = z.discriminatedUnion("kind", [
   member("status", items(statusRow.extend({ items: z.array(statusRow).max(50).optional() }).strict())),
@@ -48,12 +54,13 @@ export const widgetDocSchema = z.discriminatedUnion("kind", [
           time: text(40).optional(),
           tone: tone.optional(),
           url: z.string().url().max(2000).optional(),
+          on,
           action: actionSchema.optional(),
         })
         .strict(),
     ),
   ),
-  member("kv", items(z.object({ label: text(120).min(1), value: text(300), action: actionSchema.optional() }).strict())),
+  member("kv", items(z.object({ label: text(120).min(1), value: text(300).optional(), on, action: actionSchema.optional() }).strict())),
   member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),
   member("markdown", z.object({ text: text(8000) }).strict()),
   member("trend", trendData),
@@ -81,19 +88,24 @@ export const widgetDocSchema = z.discriminatedUnion("kind", [
 ]);
 export type WidgetDoc = z.infer<typeof widgetDocSchema>;
 
-/** A script the plugin runs whose stdout is a widget document. */
-export const producerSchema = z
+/**
+ * A script the plugin runs whose stdout is a widget document, while a card that shows it is on screen.
+ * Work that must happen whether or not anyone looks belongs in a bb automation, not here.
+ */
+export const producerSchema = z.preprocess(
+  // Producers stored before 1.0.0 carry `when`; every producer now runs only while watched.
+  value => (value && typeof value === "object" && "when" in value ? (({ when: _, ...rest }) => rest)(value as Record<string, unknown>) : value),
+  z
   .object({
     command: z.string().min(1).max(4000),
     /** Optional command for the card's Refresh; defaults to `command`. */
     refreshCommand: z.string().min(1).max(4000).optional(),
     /** Seconds between runs. */
     every: z.number().int().min(2).max(7 * 24 * 3600),
-    /** "always": on a timer whether or not anyone looks; "watched": only while the project's card is on screen. */
-    when: z.enum(["always", "watched"]),
     timeout: z.number().int().min(1).max(600),
   })
-  .strict();
+  .strict(),
+);
 export type Producer = z.infer<typeof producerSchema>;
 
 /** One stored widget: its last document, when it came, the last producer error, and its producer if the plugin runs one. */
@@ -145,7 +157,7 @@ export const viewSchema = entrySchema.omit({ producer: true }).extend({
   refreshable: z.boolean(),
   running: z.boolean(),
   /** How the widget updates itself, for the card's tooltip; null when only pushes update it. */
-  schedule: z.object({ every: z.number(), when: z.enum(["always", "watched"]) }).nullable(),
+  schedule: z.object({ every: z.number() }).nullable(),
 });
 export type WidgetView = z.infer<typeof viewSchema>;
 
@@ -230,7 +242,7 @@ export function updateHint(view: Pick<WidgetView, "updatedAt" | "schedule" | "do
   const lines: string[] = [];
   if (view.updatedAt) lines.push(`Updated ${new Date(view.updatedAt).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`);
   if (view.schedule) {
-    lines.push(`Refreshes itself every ${humanDuration(view.schedule.every)}${view.schedule.when === "watched" ? " while this card is on screen" : ""}.`);
+    lines.push(`Refreshes itself every ${humanDuration(view.schedule.every)} while this card is on screen.`);
   } else {
     lines.push("Updates when its source sends new data.");
   }

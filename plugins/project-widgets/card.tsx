@@ -10,7 +10,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract } from "./contract";
 import { useReorder } from "./reorder";
-import { ActContext, WidgetPlate, useDisplay, useNow, useWidgetAct, type Act } from "./plate";
+import { ActContext, WidgetPlate, useDisplay, useNow, useWidgetAct, type Act, type Question } from "./plate";
 import { widgetKey, type WidgetView } from "./widget";
 
 /**
@@ -48,7 +48,7 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
   const projectName = sidebar.projects.find(p => p.id === projectId)?.name ?? (projectId === personal ? "Home" : (projectId ?? ""));
 
   // Clicks run against bb's own surfaces; on this screen composer.* is the New thread composer.
-  const { act, actionError } = useWidgetAct(projectId, projectName, () => setPopover(false));
+  const { act, actionError, question } = useWidgetAct(projectId, projectName, () => setPopover(false));
 
   const layout = geometry && geometry.width - CARD_ROOM >= CONTENT_MIN ? "card" : "popover";
   const cardShown = widgets.length > 0 && layout === "card" && pinned;
@@ -81,6 +81,7 @@ export function WidgetsHost({ projectId: routeProjectId }: PluginHomepageSection
               projectId={projectId!}
               act={act}
               actionError={actionError}
+              question={question}
               widgets={widgets}
               popover={layout === "popover"}
               style={{ top: geometry.top, right: geometry.right }}
@@ -98,6 +99,7 @@ export function WidgetsCard({
   projectId,
   act,
   actionError,
+  question,
   widgets,
   popover,
   style,
@@ -106,6 +108,7 @@ export function WidgetsCard({
   projectId: string;
   act: Act;
   actionError: { key: string; message: string } | null;
+  question?: Question | null;
   widgets: WidgetView[];
   popover: boolean;
   style: { top: number; right: number; width?: number; maxHeight?: number };
@@ -153,6 +156,7 @@ export function WidgetsCard({
               dragging={reorder.dragging === key}
               style={reorder.itemStyle(key)}
               actionError={actionError?.key === key ? actionError.message : null}
+              question={question?.key === key ? question : null}
             />
           </ActContext.Provider>
         );

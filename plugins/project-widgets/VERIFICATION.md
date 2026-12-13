@@ -5,7 +5,7 @@
 - `tsc --noEmit --noUnusedLocals` and vitest, 9 tests:
   - producer output parsing (whole stdout or last line, errors named by path);
   - store scoping (own plus `*`, no prefix mix-up between `proj_a` and `proj_ab`);
-  - watched and always producers run only when due and for the project in view;
+  - producers run only while watched, when due, and for the project in view; a stored `when` still parses;
   - a failed run keeps the last document and its error clears on success;
   - no overlapping runs;
   - `runShell` stdout, exit with stderr, and timeout;
