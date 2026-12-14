@@ -163,6 +163,10 @@ section[id="plugin-homepage:project-widgets:widgets"] {
 .pw-label a:hover {
   text-decoration: underline;
 }
+/* A row that is itself the link shows the row's hover, not an underline. */
+[data-pw-act] .pw-label a:hover {
+  text-decoration: none;
+}
 .pw-value,
 .pw-time {
   flex-shrink: 0;
@@ -196,6 +200,14 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   display: flex;
   align-items: baseline;
   gap: 8px;
+}
+.pw-favicon {
+  flex: none;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  color: var(--muted-foreground, currentColor);
 }
 .pw-item[data-pw-tone="bad"] .pw-label { color: #e5484d; }
 .pw-item[data-pw-tone="warn"] .pw-label { color: #d9822b; }

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Markdown, experimental_Icon as Icon, experimental_useRpcMutation, useBbNavigate, useComposer, useSdk, useSettings } from "@get-bb/plugin-sdk/app";
+import { Markdown, UrlLink, experimental_Icon as Icon, experimental_useRpcMutation, useBbNavigate, useComposer, useSdk, useSettings } from "@get-bb/plugin-sdk/app";
 import { describeAction, methodsOf, runAction, type Ask } from "./actions";
 import { rpcContract } from "./contract";
 import { fillThreadDraft } from "./thread-draft";
@@ -200,19 +200,15 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
         <ul className="pw-rows pw-list">
           {doc.data.items.map((item, i) => {
             if (isSeparator(item)) return <SeparatorLine key={i} item={item} as="li" />;
-            const title = item.url ? (
-              <a href={item.url} target="_blank" rel="noreferrer">
-                {item.title}
-              </a>
-            ) : (
-              item.title
-            );
+            const title = item.url ? <UrlLink href={item.url}>{item.title}</UrlLink> : item.title;
+            const action = item.action ?? (item.url ? openUrlAction(item.url) : undefined);
             return (
-              <li key={i} className="pw-item" data-pw-tone={item.tone} {...rowAction(ctx, item)}>
+              <li key={i} className="pw-item" data-pw-tone={item.tone} {...rowAction(ctx, { ...item, action })}>
                 <div className="pw-item-line">
+                  {item.url ? <Favicon url={item.url} /> : null}
                   <span className="pw-label">{title}</span>
                   {item.time ? <span className="pw-time">{item.time}</span> : null}
-                  <RowEnd item={item} />
+                  <RowEnd item={{ ...item, action }} />
                 </div>
                 {item.detail ? (
                   <div className="pw-detail" data-pw-quiet={item.quietDetail || undefined}>
@@ -374,6 +370,22 @@ export function rowAction(ctx: { act: Act; widget: WidgetView } | null, item: Re
       }
     },
   } as const;
+}
+
+/** A list row with a url and no action of its own opens it the way bb opens any link (its in-app browser setting). */
+function openUrlAction(url: string): Action {
+  return { label: url, steps: [{ call: "navigate.openUrl", args: [url] }] };
+}
+
+/** The site's own /favicon.ico, from the site itself; a link glyph when it has none. */
+function Favicon({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  let src: string | null = null;
+  try {
+    src = `${new URL(url).origin}/favicon.ico`;
+  } catch {}
+  if (!src || failed) return <Icon name="Link" className="pw-favicon" aria-hidden />;
+  return <img className="pw-favicon" src={src} alt="" aria-hidden onError={() => setFailed(true)} />;
 }
 
 export function ActArrow() {
