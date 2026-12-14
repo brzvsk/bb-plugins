@@ -737,6 +737,15 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   align-items: baseline;
   gap: 4px 10px;
 }
+.pw-set-header {
+  margin-top: 4px;
+}
+.pw-set-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
 .pw-set-meta > span + span::before {
   content: "·";
   margin-right: 10px;

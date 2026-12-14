@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectTag } from "./contract";
 import { Producers, runShell, type CommandResult } from "./producers";
-import { entriesFor, listEntries, readEntry, removeEntry, writeDoc, writeProducer, type Kv } from "./store";
+import { entriesFor, listEntries, readEntry, readHeader, removeEntry, viewsOf, writeDoc, writeHeader, writeProducer, type Kv } from "./store";
 import { isStale, parseProducerOutput, producerSchema, type Producer, type WidgetDoc } from "./widget";
 
 function memoryKv(): Kv {
@@ -352,5 +352,18 @@ describe("list favicons", () => {
     const row = { title: "GitHub PR", url: "https://github.com/acme/app/pulls" };
     expect(widgetDocSchema.safeParse({ kind: "list", title: "Закладки", data: { favicons: true, items: [row] } }).success).toBe(true);
     expect(widgetDocSchema.safeParse({ kind: "list", title: "Закладки", data: { items: [{ ...row, favicons: true }] } }).success).toBe(false);
+  });
+});
+
+describe("header", () => {
+  it("shows time and refresh unless the author hid them, and forgets the choice with the widget", async () => {
+    const kv = memoryKv();
+    await writeDoc(kv, "p1", "links", { kind: "list", title: "Links", data: { items: [] } }, 100);
+    expect(await readHeader(kv, "p1/links")).toEqual({ time: true, refresh: true });
+    await writeHeader(kv, "p1/links", { time: false, refresh: true });
+    const [view] = await viewsOf(kv, await entriesFor(kv, "p1"), () => false);
+    expect(view!.header).toEqual({ time: false, refresh: true });
+    await removeEntry(kv, "p1", "links");
+    expect(await readHeader(kv, "p1/links")).toEqual({ time: true, refresh: true });
   });
 });

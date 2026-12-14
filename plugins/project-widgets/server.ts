@@ -3,7 +3,7 @@ import { z } from "zod";
 import { OVERVIEW_TAG, projectTag, rendererTag, rpcContract } from "./contract";
 import { methodsOf } from "./actions";
 import { Producers, sleep } from "./producers";
-import { entriesFor, listEntries, listRenderers, migrateDocOrder, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
+import { entriesFor, listEntries, viewsOf, writeHeader, readHeader, listRenderers, migrateDocOrder, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
 import { ALL_PROJECTS, RENDERER_ID, WIDGET_ID, applyOrder, describeIssues, producerSchema, widgetDocSchema, widgetKey, type Entry, type Producer, type WidgetDoc } from "./widget";
 
 
@@ -23,8 +23,6 @@ export default function plugin(bb: BbPluginApi) {
       experimental_optionLabels: { project: "Project context (New thread screen)", thread: "Thread context (under the thread's context card)", both: "Both" },
       default: "project",
     },
-    showTime: { type: "boolean", label: "Show when each widget was updated", default: true },
-    showRefresh: { type: "boolean", label: "Show a Refresh button on hover for widgets a script keeps current", default: true },
   });
   // Every write also refreshes the settings page, which shows all widgets.
   const invalidate = (tags: string[]) => bb.rpc.experimental_invalidate([...tags, OVERVIEW_TAG]);
@@ -114,7 +112,7 @@ export default function plugin(bb: BbPluginApi) {
     async widgets({ projectId }) {
       await ready;
       const [entries, order] = await Promise.all([entriesFor(kv, projectId), readOrder(kv, projectId)]);
-      return { widgets: applyOrder(entries.map(e => toView(e, producers.isRunning(e))), order) };
+      return { widgets: applyOrder(await viewsOf(kv, entries, e => producers.isRunning(e)), order) };
     },
     async refresh({ project, id }) {
       return { error: await refresh(project, id) };
@@ -128,8 +126,9 @@ export default function plugin(bb: BbPluginApi) {
         (scopes.length ? scopes : all.length ? [ALL_PROJECTS] : []).map(async projectId => {
           const entries = all.filter(e => e.project === projectId || e.project === ALL_PROJECTS);
           const order = await readOrder(kv, projectId);
+          const views = await viewsOf(kv, entries, e => producers.isRunning(e));
           const widgets = applyOrder(
-            entries.map(e => ({ ...toView(e, producers.isRunning(e)), key: widgetKey(e), producer: e.producer })),
+            views.map((v, i) => ({ ...v, key: widgetKey(v), producer: entries[i]!.producer })),
             order,
           );
           return { projectId, name: projectId === ALL_PROJECTS ? "Все проекты" : (names.get(projectId) ?? projectId), widgets };
@@ -142,6 +141,11 @@ export default function plugin(bb: BbPluginApi) {
     async setOrder({ projectId, keys }) {
       await writeOrder(kv, projectId, keys);
       invalidate([projectTag(projectId)]);
+      return { ok: true };
+    },
+    async setHeader({ key, time, refresh }) {
+      await writeHeader(kv, key, { time, refresh });
+      invalidate([projectTag(key.slice(0, key.indexOf("/")))]);
       return { ok: true };
     },
     async renderer({ name }) {
@@ -320,6 +324,31 @@ export default function plugin(bb: BbPluginApi) {
             await writeOrder(kv, project, [...keys, ...rest]);
             invalidate([projectTag(project)]);
             return { exitCode: 0, stdout: `order of ${project}: ${keys.join(", ")}${rest.length ? `, then ${rest.join(", ")}` : ""}\n` };
+          },
+        }),
+        header: cliCommand({
+          summary: "Show or hide a widget's header time and Refresh button (the author's choice; both shown by default)",
+          options: {
+            project: projectOption,
+            id: { type: "string", required: true, description: "Widget id (a widget for every project as */id)." },
+            time: { type: "string", description: "on or off: the time it was updated." },
+            refresh: { type: "string", description: "on or off: the Refresh button (only widgets with a script have one)." },
+          },
+          async run({ options }, ctx) {
+            const project = await resolveProject(options.project, ctx.projectId);
+            const present = new Map((await entriesFor(kv, project)).map(e => [e.id, widgetKey(e)]));
+            const key = options.id.includes("/") ? options.id : present.get(options.id);
+            if (!key || ![...present.values()].includes(key)) throw new PluginCliError(`not on this card: ${options.id}`, { code: "not_found", hint: "Run `bb widgets list --project …` for ids." });
+            const flag = (name: string, value: string | undefined, current: boolean) => {
+              if (value === undefined) return current;
+              if (value === "on" || value === "off") return value === "on";
+              throw new PluginCliError(`--${name} takes on or off`, { code: "invalid_input" });
+            };
+            const current = await readHeader(kv, key);
+            const next = { time: flag("time", options.time, current.time), refresh: flag("refresh", options.refresh, current.refresh) };
+            await writeHeader(kv, key, next);
+            invalidate([projectTag(key.slice(0, key.indexOf("/")))]);
+            return { exitCode: 0, stdout: `${key}: time ${next.time ? "on" : "off"}, refresh ${next.refresh ? "on" : "off"}\n` };
           },
         }),
         actions: cliCommand({

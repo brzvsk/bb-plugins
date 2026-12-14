@@ -1,4 +1,4 @@
-import { ALL_PROJECTS, entrySchema, rendererSchema, type Entry, type Producer, type Renderer, type WidgetDoc, type WidgetView } from "./widget";
+import { ALL_PROJECTS, entrySchema, rendererSchema, type Entry, type Producer, type Renderer, type WidgetDoc, type WidgetView, widgetKey } from "./widget";
 
 export interface Kv {
   get<T>(key: string): Promise<T | undefined>;
@@ -50,6 +50,7 @@ export const writeProducer = (kv: Kv, project: string, id: string, producer: Pro
 export async function removeEntry(kv: Kv, project: string, id: string): Promise<boolean> {
   if (!(await readEntry(kv, project, id))) return false;
   await kv.delete(keyOf(project, id));
+  await kv.delete(`${HEADER}${widgetKey({ project, id })}`);
   return true;
 }
 
@@ -66,10 +67,29 @@ export async function entriesFor(kv: Kv, projectId: string): Promise<Entry[]> {
   return [...own, ...all];
 }
 
-export function toView(entry: Entry, running: boolean): WidgetView {
+export function toView(entry: Entry, running: boolean, header: Header = SHOW_ALL): WidgetView {
   const { producer, ...rest } = entry;
-  return { ...rest, refreshable: producer !== null, running, schedule: producer ? { every: producer.every } : null };
+  return { ...rest, refreshable: producer !== null, running, schedule: producer ? { every: producer.every } : null, header };
 }
+
+// What the author shows in a widget's header, by widget key ("<scope>/<id>"); absent = everything.
+const HEADER = "header:";
+export type Header = WidgetView["header"];
+const SHOW_ALL: Header = { time: true, refresh: true };
+
+export async function readHeader(kv: Kv, key: string): Promise<Header> {
+  const raw = await kv.get<Partial<Header>>(`${HEADER}${key}`);
+  return { time: raw?.time !== false, refresh: raw?.refresh !== false };
+}
+
+export async function writeHeader(kv: Kv, key: string, header: Header): Promise<void> {
+  if (header.time && header.refresh) await kv.delete(`${HEADER}${key}`);
+  else await kv.set(`${HEADER}${key}`, header);
+}
+
+/** Views of entries with their headers. */
+export const viewsOf = (kv: Kv, entries: Entry[], running: (e: Entry) => boolean) =>
+  Promise.all(entries.map(async e => toView(e, running(e), await readHeader(kv, widgetKey(e)))));
 
 // The author's order of a project's card, as widget keys ("<scope>/<id>"); set from the settings page.
 const ORDER = "order:";

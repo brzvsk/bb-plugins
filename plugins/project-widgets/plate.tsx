@@ -114,10 +114,10 @@ export type DragHandle = { onPointerDown: (e: React.PointerEvent) => void };
 /** The card's display choices (Settings → Project Widgets → Configuration). */
 export type Placement = "project" | "thread" | "both";
 
-export function useDisplay(): { showTime: boolean; showRefresh: boolean; placement: Placement } {
+export function useDisplay(): { placement: Placement } {
   const values = (useSettings().values ?? {}) as Record<string, unknown>;
   const placement = values.placement === "thread" || values.placement === "both" ? values.placement : "project";
-  return { showTime: values.showTime !== false, showRefresh: values.showRefresh !== false, placement };
+  return { placement };
 }
 
 /** Whether this widget is folded to its header: this client's view, kept in localStorage, not widget state. */
@@ -161,7 +161,6 @@ export function WidgetPlate({
   question?: Question | null;
 }) {
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
-  const display = useDisplay();
   const busy = widget.running || refresh.isPending;
   const stale = isStale(widget, now);
   const hint = updateHint(widget);
@@ -189,7 +188,7 @@ export function WidgetPlate({
           {collapsed ? <Icon name="ChevronRight" className="pw-collapsed-mark" aria-hidden /> : null}
         </span>
         {widget.doc?.actions?.map(action => <HeaderAction key={action.label} action={action} />)}
-        {display.showRefresh && widget.refreshable ? (
+        {widget.header.refresh && widget.refreshable ? (
           <button
             type="button"
             className="pw-refresh"
@@ -202,7 +201,7 @@ export function WidgetPlate({
             <Icon name="RotateCw" fallback="RotateCcw" aria-hidden />
           </button>
         ) : null}
-        {display.showTime && widget.updatedAt !== null ? (
+        {widget.header.time && widget.updatedAt !== null ? (
           <span className="pw-ago" title={hint}>
             {ago(widget.updatedAt, now)}
           </span>

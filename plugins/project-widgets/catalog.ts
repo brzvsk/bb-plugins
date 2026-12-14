@@ -94,5 +94,5 @@ export const BUILT_IN: { title: string; samples: Sample[] }[] = GROUPS.map(g => 
 
 /** A plate's view for a sample document: no producer, updated a minute ago. */
 export function sampleView(id: string, doc: WidgetDoc, now: number): WidgetView {
-  return { id, project: "catalog", doc, updatedAt: now - 60_000, error: null, errorAt: null, refreshable: false, running: false, schedule: null, createdAt: null };
+  return { id, project: "catalog", doc, updatedAt: now - 60_000, error: null, errorAt: null, refreshable: false, running: false, schedule: null, createdAt: null, header: { time: true, refresh: true } };
 }

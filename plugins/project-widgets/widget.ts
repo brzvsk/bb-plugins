@@ -161,6 +161,8 @@ export const viewSchema = entrySchema.omit({ producer: true }).extend({
   running: z.boolean(),
   /** How the widget updates itself, for the card's tooltip; null when only pushes update it. */
   schedule: z.object({ every: z.number() }).nullable(),
+  /** What the author shows in this widget's header (Settings or `bb widgets header`); both on by default. */
+  header: z.object({ time: z.boolean(), refresh: z.boolean() }),
 });
 export type WidgetView = z.infer<typeof viewSchema>;
 
