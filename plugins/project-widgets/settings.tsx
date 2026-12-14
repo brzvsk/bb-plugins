@@ -129,7 +129,8 @@ function WidgetRow({
 /** The author's choice of what this widget's header shows; the plate beside updates at once. */
 function HeaderSwitches({ widget }: { widget: SettingsWidget }) {
   const setHeader = experimental_useRpcMutation({ contract: rpcContract, method: "setHeader" });
-  const header = widget.header;
+  // A view cached from before headers existed has none: everything shown.
+  const header = widget.header ?? { time: true, refresh: true };
   const set = (change: Partial<typeof header>) => void setHeader.mutate({ key: widget.key, ...header, ...change }).catch(() => {});
   return (
     <div className="pw-set-meta pw-set-header">

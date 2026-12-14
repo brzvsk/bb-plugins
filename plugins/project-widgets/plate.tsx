@@ -188,7 +188,7 @@ export function WidgetPlate({
           {collapsed ? <Icon name="ChevronRight" className="pw-collapsed-mark" aria-hidden /> : null}
         </span>
         {widget.doc?.actions?.map(action => <HeaderAction key={action.label} action={action} />)}
-        {widget.header.refresh && widget.refreshable ? (
+        {widget.header?.refresh !== false && widget.refreshable ? (
           <button
             type="button"
             className="pw-refresh"
@@ -201,7 +201,7 @@ export function WidgetPlate({
             <Icon name="RotateCw" fallback="RotateCcw" aria-hidden />
           </button>
         ) : null}
-        {widget.header.time && widget.updatedAt !== null ? (
+        {widget.header?.time !== false && widget.updatedAt !== null ? (
           <span className="pw-ago" title={hint}>
             {ago(widget.updatedAt, now)}
           </span>

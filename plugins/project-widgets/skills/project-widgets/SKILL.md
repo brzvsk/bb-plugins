@@ -18,7 +18,7 @@ Each project's New thread screen has a card of widgets at its upper right, pinne
 - **Order** belongs to the author: new widgets land at the end; the author drags a widget by its title in the card, or by its grip in Settings → Project Widgets. An agent sets it with `bb widgets order --project <p> --ids a,b,c`. Documents carry no order.
 - **Staleness**: `staleAfter` (seconds) greys a widget whose data is older. Set it for anything live. It is not how often the widget updates; the producer's `--every` is. Hovering the time on the card says both in plain words.
 - **Header**: Refresh appears on hover, left of the time. Per widget, the author hides either in Settings → Project Widgets; an agent does it when asked with `bb widgets header --project <p> --id <id> --time off` (`--refresh off`). Hide the time on a widget whose data does not age, such as a list of links.
-- **Look** belongs to the plugin, not the document. Pick the built-in kind that fits and write only data: no colors, sizes or markup in titles and values, and `tone` only where a row's state is good, warn or bad. Write a custom renderer only when no kind fits.
+- **Look**: by default the plugin draws it, not the document. Prefer the built-in kind that fits and write only data: no colors, sizes or markup in titles and values, and `tone` only where a row's state is good, warn or bad; reach for a custom renderer when no kind fits. A direct style instruction from the author overrides these defaults.
 - A run that fails keeps the last document and shows the error under it. A stored document that no longer fits the format is dropped; the widget and its producer stay.
 
 ## Document
@@ -182,7 +182,7 @@ How a renderer runs:
 - It runs in an iframe with `sandbox="allow-scripts"`. There is no same-origin access to bb and no network: CSP `default-src 'none'`, with inline script and style allowed.
 - Theme variables are set: `--foreground`, `--muted-foreground`, `--border`, `--popover`, `--state-hover`, `--good`, `--warn`, `--bad`, `--info`.
 - The frame takes the height of its content, up to 600 px.
-- Match the plates around it: 12 px text with 1.4 line height, the theme variables above for every color, rows at least 22 px high with `--state-hover` behind a clickable one, no own background, border or shadow. Open the Components gallery and compare before you finish.
+- Unless the author asked for another look, match the plates around it: 12 px text with 1.4 line height, the theme variables above for colors, rows about 22 px high with `--state-hover` behind a clickable one, no background, border or shadow of its own. The Components gallery shows the reference.
 
 API inside the frame:
 - `widget.onUpdate(fn)`: called with `{value, title, updatedAt}` now and on every new document.
