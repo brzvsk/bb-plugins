@@ -94,3 +94,14 @@ Requires Project Home's sidebar tiles for the smoke check's navigation. The card
 - **Producers** are shell commands the plugin runs on the BB server's machine with the user's permissions. Only `bb widgets producer` sets one, so anything able to set a producer can already run shell commands. Pushes over HTTP and the agent tool write documents only. Producers are therefore not gated by an approval step: it would add no protection. They are made visible instead: Settings → Project Widgets shows every producer's command.
 - **Actions** run only on a click, with the user's BB session. They are unlimited on purpose: the click is the user's decision. Hovering a row shows the calls it makes, and `confirm` asks first.
 - **Custom renderers** run in an iframe with `sandbox="allow-scripts"` and a CSP that allows no network. They reach BB only through `widget.do` and `widget.call`, which use the same action runner.
+
+### Named shell actions
+
+On a trusted BB server, pass `--shells '{"show":"open -a Calculator"}'` to
+`bb widgets push` and use `{"steps":[{"call":"shell.run","args":["show"]}]}`
+on a row or labelled header button. Names are scoped to the widget. The CLI
+option replaces the command map, omission preserves it, and `{}` clears it.
+Removing the widget clears its commands. Commands run under /bin/sh on the BB
+server with a 30-second timeout. No template substitution or arguments from the
+document enter the shell. Anyone who can invoke the RPC can trigger registered
+actions, so only register commands safe for that audience. Never embed secrets.

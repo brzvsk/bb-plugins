@@ -379,3 +379,19 @@ describe("badge", () => {
       expect(widgetDocSchema.safeParse(doc(badge)).success).toBe(false);
   });
 });
+
+it("runs only CLI-bound commands in the clicked widget and forgets them on removal", async () => {
+  const { shellKey } = await import("./store");
+  const { runNamed } = await import("./producers");
+  const { runAction } = await import("./actions");
+  const kv = memoryKv();
+  await writeDoc(kv, "p", "w", {kind:"list", title:"Test", data:{items:[]}}, 1);
+  await kv.set(shellKey("p","w"), {show:"printf ok"});
+  await expect(runNamed(kv,"q","w","show")).rejects.toThrow();
+  await expect(runNamed(kv,"p","w","toString")).rejects.toThrow();
+  await expect(runNamed(kv,"p","w","show; echo")).rejects.toThrow();
+  const shell = {run: (name: string) => runNamed(kv,"p","w",name)};
+  expect(await runAction({steps:[{call:"shell.run",args:["show"]}]}, {}, {shell,sdk:{},navigate:{},composer:{}}, async()=>true)).toEqual({ok:true});
+  await removeEntry(kv,"p","w");
+  await expect(shell.run("show")).rejects.toThrow();
+});

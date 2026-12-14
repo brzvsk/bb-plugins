@@ -7,6 +7,7 @@ export interface Kv {
   list(prefix?: string): Promise<string[]>;
 }
 
+export const shellKey = (project: string, id: string) => "shell:" + widgetKey({ project, id });
 const PREFIX = "w:";
 const keyOf = (project: string, id: string) => `${PREFIX}${project}:${id}`;
 
@@ -49,6 +50,7 @@ export const writeProducer = (kv: Kv, project: string, id: string, producer: Pro
 
 export async function removeEntry(kv: Kv, project: string, id: string): Promise<boolean> {
   if (!(await readEntry(kv, project, id))) return false;
+  await kv.delete(shellKey(project, id));
   await kv.delete(keyOf(project, id));
   await kv.delete(`${HEADER}${widgetKey({ project, id })}`);
   return true;

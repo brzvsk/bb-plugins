@@ -21,7 +21,7 @@ export const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array
 export const isSeparator = (item: object): item is Separator => "separator" in item;
 
 /** A call into bb by name: `sdk.<area>.<method>`, `rpc.<pluginId>.<method>`, `navigate.<method>` or `composer.<method>`. */
-export const CALL = /^(sdk|rpc|navigate|composer)\.[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+export const CALL = /^(?:shell\.run|(?:sdk|rpc|navigate|composer)\.[A-Za-z0-9_][A-Za-z0-9_.-]*)$/;
 
 /**
  * What a click does: steps that call bb's public surfaces in order (see actions.ts). Strings in

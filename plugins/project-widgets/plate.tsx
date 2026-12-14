@@ -59,6 +59,7 @@ export function useWidgetAct(projectId: string | null, projectName: string, onDo
       .mutate({ sdk: methodsOf(sdk, "sdk", 3), navigate: methodsOf(navigate, "navigate", 1), composer: methodsOf(composerForActions, "composer", 1) })
       .catch(() => void (surfacesReported = false));
   }, [sdk, navigate, composerForActions, reportSurfaces]);
+  const shell = experimental_useRpcMutation({ contract: rpcContract, method: "shell" });
   const refresh = experimental_useRpcMutation({ contract: rpcContract, method: "refresh" });
   const [actionError, setActionError] = useState<{ key: string; message: string } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -92,7 +93,7 @@ export function useWidgetAct(projectId: string | null, projectName: string, onDo
     let declined = false;
     const asked: Ask = async text => !(declined = !(await ask(widgetKey(widget))(text)));
     try {
-      const result = await runAction(action, scope, { sdk, navigate, composer: composerForActions }, asked);
+      const result = await runAction(action, scope, { sdk, navigate, composer: composerForActions, shell: { run: name => shell.mutate({ project: widget.project, id: widget.id, name }) } }, asked);
       if (declined) return null;
       if (typeof row?.on === "boolean" && widget.refreshable) await refresh.mutate({ project: widget.project, id: widget.id }).catch(() => {});
       onDone?.();
@@ -253,7 +254,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
         <ul className="pw-rows pw-list">
           {doc.data.items.map((item, i) => {
             if (isSeparator(item)) return <SeparatorLine key={i} item={item} as="li" />;
-            const title = item.url ? <UrlLink href={item.url}>{item.title}</UrlLink> : item.title;
+            const title = item.url && !item.action?.steps.some(step => step.call === "shell.run") ? <UrlLink href={item.url}>{item.title}</UrlLink> : item.title;
             const action = item.action ?? (item.url ? openUrlAction(item.url) : undefined);
             return (
               <li key={i} className="pw-item" data-pw-tone={item.tone} {...rowAction(ctx, { ...item, action })}>

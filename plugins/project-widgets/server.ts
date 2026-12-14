@@ -2,8 +2,8 @@ import { PluginCliError, cliCommand, defineCli, type BbPluginApi } from "@get-bb
 import { z } from "zod";
 import { OVERVIEW_TAG, projectTag, rendererTag, rpcContract } from "./contract";
 import { methodsOf } from "./actions";
-import { Producers, sleep } from "./producers";
-import { entriesFor, listEntries, viewsOf, writeHeader, readHeader, listRenderers, migrateDocOrder, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
+import { runNamed, Producers, sleep } from "./producers";
+import { shellKey, entriesFor, listEntries, viewsOf, writeHeader, readHeader, listRenderers, migrateDocOrder, readEntry, readOrder, readRenderer, removeEntry, removeRenderer, toView, writeDoc, writeOrder, writeProducer, writeRenderer, type Kv } from "./store";
 import { ALL_PROJECTS, RENDERER_ID, WIDGET_ID, applyOrder, describeIssues, producerSchema, widgetDocSchema, widgetKey, type Entry, type Producer, type WidgetDoc } from "./widget";
 
 
@@ -109,6 +109,9 @@ export default function plugin(bb: BbPluginApi) {
   }
 
   bb.rpc.register(rpcContract, {
+    async shell({ project, id, name }) {
+      return runNamed(kv, project, id, name);
+    },
     async widgets({ projectId }) {
       await ready;
       const [entries, order] = await Promise.all([entriesFor(kv, projectId), readOrder(kv, projectId)]);
@@ -173,6 +176,7 @@ export default function plugin(bb: BbPluginApi) {
     }
     const appNote = app ? `as the app reported them ${new Date(app.at).toISOString()}` : "not reported yet: open a project's New thread screen once";
     const sections: [string, string[]][] = [
+      ["shell (registered for this widget via push --shells)", ["shell.run  — args: [name]"]],
       ["sdk (useSdk(); args: one object, see the SDK types or `bb <area> --help`)", sdk],
       ["rpc (any plugin's published RPC; args: its input; `bb plugin rpc inspect <plugin> <method>` for the schema)", rpc],
       [`navigate (useBbNavigate(); ${appNote})`, app?.navigate ?? []],
@@ -227,11 +231,18 @@ export default function plugin(bb: BbPluginApi) {
           options: {
             project: projectOption,
             id: idOption,
+            shells: { type: "string", description: "Replace this widget's named shell commands (JSON object). Use {} to clear." },
             json: { type: "string", required: true, stdin: true, description: 'Widget document: {"kind","title","data",...}. Use --json-stdin to pipe one line (up to 16 KiB).' },
           },
           async run({ options }, ctx) {
             const project = await resolveProject(options.project, ctx.projectId);
-            await push(project, checkId(options.id), parseDoc(options.json));
+            const id = checkId(options.id);
+            const doc = parseDoc(options.json);
+            if (options.shells !== undefined) {
+              const commands = z.record(z.string().regex(WIDGET_ID), z.string().min(1).max(4096)).parse(JSON.parse(options.shells));
+              await kv.set(shellKey(project, id), commands);
+            }
+            await push(project, id, doc);
             return { exitCode: 0, stdout: `pushed ${project}/${options.id}\n` };
           },
         }),

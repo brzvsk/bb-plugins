@@ -17,6 +17,10 @@ export const rpcContract = {
     output: z.object({ widgets: z.array(viewSchema) }),
     tags: ({ projectId }: { projectId: string }) => [projectTag(projectId), projectTag(ALL_PROJECTS)],
   },
+  shell: {
+    input: z.object({ project: z.string().min(1).max(200).regex(/^[^/]+$/), id: z.string().regex(WIDGET_ID), name: z.string().regex(WIDGET_ID) }).strict(),
+    output: z.object({ ok: z.boolean() }),
+  },
   /** Runs one widget's producer now (the card's Refresh). */
   refresh: {
     input: z.object({ project: z.string().min(1).max(200), id: z.string().regex(WIDGET_ID) }).strict(),

@@ -3,7 +3,7 @@ import type { Action } from "./widget";
 
 /**
  * Runs a widget action: a list of calls into bb's public surfaces, by name. The plugin knows no
- * action types of its own; a step names a method on one of four live objects and the plugin calls it.
+ * action types of its own; a step names a method on one of the live objects and the plugin calls it.
  *
  *   sdk.<area>.<method>     useSdk(): threads, projects, terminals, environments, hosts, files, plugins…
  *   rpc.<pluginId>.<method> sdk.plugins.callRpc: any plugin's published RPC (`bb plugin rpc list`)
@@ -14,6 +14,7 @@ import type { Action } from "./widget";
  * `{{path}}` templates; a string that is only a template takes the value as is (an object stays one).
  */
 export type Surfaces = {
+  shell?: { run: (name: string) => Promise<unknown> };
   sdk: unknown;
   navigate: unknown;
   composer: unknown;
@@ -55,6 +56,10 @@ export function resolve(call: string, surfaces: Surfaces): { fn: (...args: unkno
     if (typeof callRpc !== "function") return { error: "this bb has no sdk.plugins.callRpc" };
     return { fn: callRpc.bind((surfaces.sdk as { plugins: object }).plugins), rpc: { pluginId, method: method.join(".") } };
   }
+  if (call === "shell.run" && surfaces.shell) return { fn: (...args) => {
+    if (args.length !== 1 || typeof args[0] !== "string") throw new Error("Expected one registered command name");
+    return surfaces.shell!.run(args[0]);
+  } };
   if (surface !== "sdk" && surface !== "navigate" && surface !== "composer") return { error: `${call}: the surface is sdk, rpc, navigate or composer` };
   let owner: unknown = surfaces[surface];
   let value: unknown = owner;

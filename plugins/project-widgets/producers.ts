@@ -1,7 +1,16 @@
 import { spawn } from "node:child_process";
 import { projectTag } from "./contract";
-import { entriesFor, writeDoc, writeError, type Kv } from "./store";
+import { shellKey, entriesFor, writeDoc, writeError, type Kv } from "./store";
 import { parseProducerOutput, type Entry, type Producer } from "./widget";
+
+/** Only the CLI registers commands. Widget data and RPC callers supply a name, never shell text. */
+export async function runNamed(kv: Kv, project: string, id: string, name: string, run: RunCommand = runShell) {
+  const commands = await kv.get<Record<string, string>>(shellKey(project, id));
+  if (!commands || !Object.prototype.hasOwnProperty.call(commands, name)) throw new Error("Unknown widget command");
+  const result = await run(commands[name]!, 30);
+  if (!result.ok) throw new Error(result.error);
+  return { ok: true };
+}
 
 const OUTPUT_LIMIT = 256 * 1024;
 
