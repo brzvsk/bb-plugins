@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Minimal client-side views of two bundled plugins' RPC methods. Only the
+// A minimal client-side view of the bundled Git plugin's status method. Only the
 // fields this plugin reads are declared; everything else passes through.
 
 const gitStatusRow = z.looseObject({
@@ -26,23 +26,5 @@ export const gitContract = {
   status: {
     input: z.object({ keys: z.array(z.string()) }),
     output: z.record(z.string(), gitStatusRow),
-  },
-} as const;
-
-const automation = z.looseObject({
-  id: z.string(),
-  projectId: z.string(),
-  name: z.string(),
-  enabled: z.boolean().optional(),
-  nextRunAt: z.number().nullable().optional(),
-  lastRunStatus: z.string().nullable().optional(),
-  problem: z.string().optional(),
-});
-export type Automation = z.infer<typeof automation>;
-
-export const automationsContract = {
-  automations_list: {
-    input: z.object({ targetThreadId: z.string() }),
-    output: z.array(automation),
   },
 } as const;

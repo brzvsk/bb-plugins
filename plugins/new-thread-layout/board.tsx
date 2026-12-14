@@ -287,10 +287,11 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, ac
   const perRun = !a.execution?.targetThreadId && a.execution?.mode !== "script";
   // Quiet unless its thread has something unread; then bb's own unread dot.
   // Several automations can share a thread; only the line that carries its news lights up.
-  const unread = past && !!row.news && !!t?.isUnread;
+  // In the open thread its own state is already on screen: the line stays quiet.
+  const unread = !inThread && past && !!row.news && !!t?.isUnread;
   const busy = actions.pending.has(a.id);
   // A past line is where its run's work shows: bb's loader while it or its thread's agent works.
-  const working = running || (past && !!row.news && !!t && WORKING.has(t.runtimeStatus));
+  const working = !inThread && (running || (past && !!row.news && !!t && WORKING.has(t.runtimeStatus)));
   // An upcoming run that is not running moves: dragged to another day, or its time clicked.
   const movable = !past && !paused && a.nextRunAt != null && a.nextRunAt >= now;
   // This run is the one being dragged (a recurring automation's other runs stay).
@@ -344,7 +345,9 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, ac
       </span>
     </>
   );
-  const title = `${a.name} · ${perRun ? (past && t ? `ran in ${t.displayTitle}` : "each run starts a new thread") : `runs in ${t?.displayTitle ?? "its thread"}`}`;
+  // In the open thread the line opens its automation, and says no more than it shows.
+  const opensThread = !!t && !inThread;
+  const title = inThread ? undefined : `${a.name} · ${perRun ? (past && t ? `ran in ${t.displayTitle}` : "each run starts a new thread") : `runs in ${t?.displayTitle ?? "its thread"}`}`;
   return (
     <div
       className="ph-row-wrap"
@@ -354,7 +357,7 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, ac
       data-ph-dragged={held || undefined}
       onPointerDown={movable ? e => pressToDrag(e, { kind: "line", automation: a, label: a.name, from: at ?? undefined }) : undefined}
     >
-      {t ? (
+      {opensThread && t ? (
         <a
           className="ph-row ph-auto-row"
           draggable={false}
@@ -388,13 +391,13 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, ac
         </a>
       )}
       <span className="ph-actions">
-        {t ? <ScheduleThreadActions thread={t} /> : null}
+        {opensThread && t ? <ScheduleThreadActions thread={t} /> : null}
         {paused ? (
           <ActionButton icon="Play" label="Resume" disabled={busy} onClick={() => void actions.resume(a)} />
         ) : (
           <ActionButton icon="Pause" label="Pause" disabled={busy} onClick={() => void actions.pause(a)} />
         )}
-        <ActionButton icon="Settings" label="Open automation" onClick={() => openAutomation(a.projectId, a.id)} />
+        {inThread ? null : <ActionButton icon="Settings" label="Open automation" onClick={() => openAutomation(a.projectId, a.id)} />}
       </span>
     </div>
   );

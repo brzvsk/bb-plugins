@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-context-card-extras",
-  "version": "0.1.1",
-  "description": "Branch and automations in BB's thread context card.",
+  "version": "0.2.0",
+  "description": "Branch and Notify parent in BB's thread context card.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "bb": {
     "name": "Context Card Extras",
-    "description": "Adds the thread's branch and the automations that run in it to the thread context card.",
+    "description": "Adds the thread's branch and a child thread's Notify parent choice to the thread context card.",
     "branding": {
       "icon": "PanelRight"
     },
