@@ -386,7 +386,8 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, on
           onClick={e => {
             if (!plainClick(e)) return;
             e.preventDefault();
-            if (inThread && onJump) onJump(a);
+            // A past run scrolls to its message; a run to come opens the automation, where its prompt is.
+            if (inThread && past && onJump) onJump(a);
             else openAutomation(a.projectId, a.id);
           }}
         >
