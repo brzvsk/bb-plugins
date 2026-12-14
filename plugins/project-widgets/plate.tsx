@@ -3,12 +3,12 @@ import { Markdown, UrlLink, experimental_Icon as Icon, experimental_useRpcMutati
 import { describeAction, methodsOf, runAction, type Ask } from "./actions";
 import { rpcContract } from "./contract";
 import { fillThreadDraft } from "./thread-draft";
-import { CustomWidget } from "./custom";
+import { BadgeFrame, CustomWidget } from "./custom";
 import { TrendBody, GaugeBody, ChartBody, SegmentedBody, HeatmapBody } from "./kinds/numbers";
 import { ProgressBody, QuotaBody, CountdownBody, StepsBody, CalendarBody } from "./kinds/progress";
 import { HealthBody, PipelineBody, FindingsBody, BoardBody, LogsBody } from "./kinds/incidents";
 import { TimelineBody, TableBody, ImageBody, ChecklistBody, LauncherBody } from "./kinds/content";
-import { isSeparator, isStale, rowText, sourceText, updateHint, widgetKey, type Action, type Separator, type WidgetView } from "./widget";
+import { isSeparator, isStale, rowText, sourceText, updateHint, widgetKey, type Action, type Badge, type Separator, type WidgetView } from "./widget";
 
 /**
  * One widget's plate, as the card, the settings page and the catalog draw it: a header with the title,
@@ -120,6 +120,20 @@ export function useDisplay(): { placement: Placement } {
   return { placement };
 }
 
+/** The sign beside a widget's title, folded or not (see `badgeSchema`). */
+function TitleBadge({ badge, title }: { badge: Badge; title: string }) {
+  if ("dot" in badge) return <span className="pw-dot pw-badge-dot" data-pw-tone={badge.dot === true ? "info" : badge.dot} aria-hidden />;
+  if ("count" in badge) {
+    if (badge.count === 0) return null;
+    return (
+      <span className="pw-badge-count" data-pw-tone={badge.tone}>
+        {badge.count > 999 ? "999+" : badge.count}
+      </span>
+    );
+  }
+  return <BadgeFrame html={badge.html} title={`${title} badge`} />;
+}
+
 /** Whether this widget is folded to its header: this client's view, kept in localStorage, not widget state. */
 function useCollapsed(key: string): [boolean, () => void] {
   const storageKey = `project-widgets:collapsed:${key}`;
@@ -184,8 +198,8 @@ export function WidgetPlate({
             }
           }}
         >
-          {title}
-          {collapsed ? <Icon name="ChevronRight" className="pw-collapsed-mark" aria-hidden /> : null}
+          <span className="pw-title-text">{title}</span>
+          {widget.doc?.badge ? <TitleBadge badge={widget.doc.badge} title={title} /> : null}
         </span>
         {widget.doc?.actions?.map(action => <HeaderAction key={action.label} action={action} />)}
         {widget.header?.refresh !== false && widget.refreshable ? (

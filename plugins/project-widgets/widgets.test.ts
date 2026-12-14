@@ -307,7 +307,8 @@ describe("order and custom renderers", () => {
 
   it("takes only height and do messages from a renderer, and checks the action", async () => {
     const { readRendererMessage, buildSrcdoc } = await import("./custom");
-    expect(readRendererMessage({ source: "pw-renderer", type: "height", height: 5000 })).toEqual({ type: "height", height: 600 });
+    expect(readRendererMessage({ source: "pw-renderer", type: "height", height: 5000 })).toEqual({ type: "height", height: 600, width: 0 });
+    expect(readRendererMessage({ source: "pw-renderer", type: "height", height: 16, width: 41.2 })).toEqual({ type: "height", height: 16, width: 42 });
     const action = { steps: [{ call: "sdk.threads.list", args: { projectId: "p" } }] };
     expect(readRendererMessage({ source: "pw-renderer", type: "do", id: 3, action })).toEqual({ type: "do", id: 3, action });
     expect(readRendererMessage({ source: "pw-renderer", type: "do", id: 4, action: { steps: [{ call: "window.fetch" }] } })).toMatchObject({ type: "invalid", id: 4 });
@@ -365,5 +366,16 @@ describe("header", () => {
     expect(view!.header).toEqual({ time: false, refresh: true });
     await removeEntry(kv, "p1", "links");
     expect(await readHeader(kv, "p1/links")).toEqual({ time: true, refresh: true });
+  });
+});
+
+describe("badge", () => {
+  it("takes a dot, a count or html, and nothing else", async () => {
+    const { widgetDocSchema } = await import("./widget");
+    const doc = (badge: unknown) => ({ kind: "status", title: "S", data: { items: [] }, badge });
+    for (const badge of [{ dot: true }, { dot: "warn" }, { count: 3 }, { count: 0, tone: "bad" }, { html: "<b>1</b>" }])
+      expect(widgetDocSchema.safeParse(doc(badge)).success).toBe(true);
+    for (const badge of [{ dot: false }, { dot: "pink" }, { count: -1 }, { html: "" }, { dot: true, count: 1 }])
+      expect(widgetDocSchema.safeParse(doc(badge)).success).toBe(false);
   });
 });

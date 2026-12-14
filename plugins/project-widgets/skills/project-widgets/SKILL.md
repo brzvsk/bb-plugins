@@ -16,6 +16,10 @@ Each project's New thread screen has a card of widgets at its upper right, pinne
   - HTTP `POST /api/v1/plugins/project-widgets/http/push` with `x-bb-plugin-token` (`bb plugin token project-widgets`), body `{project, id, widget}`;
   - the agent tool `project_widget_set`.
 - **Order** belongs to the author: new widgets land at the end; the author drags a widget by its title in the card, or by its grip in Settings → Project Widgets. An agent sets it with `bb widgets order --project <p> --ids a,b,c`. Documents carry no order.
+- **Badge**: `badge` puts a sign beside the title, kept while the author has the widget folded (a click on the title folds it). Set it from the state the widget shows; leave it out for widgets with nothing to signal (links).
+  - `{"dot": true}`: a blue dot; `{"dot": "good" | "warn" | "bad" | "info" | "neutral"}` in that tone. For example the worst tone of the rows, or a dot only when something needs a look.
+  - `{"count": 3}`: a grey count pill like bb's own; with `"tone"` it fills with that color. A count of 0 shows nothing.
+  - `{"html": "<span>…</span>"}`: your own markup, one line (16 px) high and up to 96 px wide, in the same sandbox as custom renderers (theme variables, no network, no actions).
 - **Staleness**: `staleAfter` (seconds) greys a widget whose data is older. Set it for anything live. It is not how often the widget updates; the producer's `--every` is. Hovering the time on the card says both in plain words.
 - **Header**: Refresh appears on hover, left of the time. Per widget, the author hides either in Settings → Project Widgets; an agent does it when asked with `bb widgets header --project <p> --id <id> --time off` (`--refresh off`). Hide the time on a widget whose data does not age, such as a list of links.
 - **Look**: by default the plugin draws it, not the document. Prefer the built-in kind that fits and write only data: no colors, sizes or markup in titles and values, and `tone` only where a row's state is good, warn or bad; reach for a custom renderer when no kind fits. A direct style instruction from the author overrides these defaults.

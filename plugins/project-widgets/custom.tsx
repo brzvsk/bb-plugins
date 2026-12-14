@@ -43,8 +43,12 @@ const RUNTIME = `(function () {
       if (m.ok) p.resolve(m.value); else p.reject(new Error(m.error));
     }
   });
-  function report() { parent.postMessage({ source: "pw-renderer", type: "height", height: document.documentElement.scrollHeight }, "*"); }
+  function report() {
+    var body = document.body;
+    parent.postMessage({ source: "pw-renderer", type: "height", height: document.documentElement.scrollHeight, width: body ? Math.ceil(body.getBoundingClientRect().width) : 0 }, "*");
+  }
   new ResizeObserver(report).observe(document.documentElement);
+  if (document.body) new ResizeObserver(report).observe(document.body);
   addEventListener("load", report);
 })();`;
 
@@ -62,12 +66,13 @@ export function buildSrcdoc(html: string, css: string): string {
 /** Validates what a renderer asks the card to do; anything else is dropped. */
 export function readRendererMessage(
   data: unknown,
-): { type: "height"; height: number } | { type: "do"; id: number; action: Action } | { type: "invalid"; id: number; error: string } | null {
+): { type: "height"; height: number; width: number } | { type: "do"; id: number; action: Action } | { type: "invalid"; id: number; error: string } | null {
   if (!data || typeof data !== "object") return null;
   const m = data as Record<string, unknown>;
   if (m.source !== "pw-renderer") return null;
   if (m.type === "height" && typeof m.height === "number" && Number.isFinite(m.height)) {
-    return { type: "height", height: Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(m.height))) };
+    const width = typeof m.width === "number" && Number.isFinite(m.width) ? Math.max(0, Math.ceil(m.width)) : 0;
+    return { type: "height", height: Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(m.height))), width };
   }
   if (m.type === "do" && typeof m.id === "number") {
     const parsed = actionSchema.safeParse(m.action);
@@ -113,4 +118,27 @@ export function CustomWidget({ widget, onAct }: { widget: WidgetView; onAct: (ac
   if (query.isLoading) return null;
   if (!renderer) return <div className="pw-error">Renderer «{name}» is not registered</div>;
   return <iframe ref={frame} className="pw-frame" title={doc.title} sandbox={SANDBOX} srcDoc={srcdoc} onLoad={post} style={{ height }} />;
+}
+
+const BADGE_HEIGHT = 16;
+const BADGE_MAX_WIDTH = 96;
+
+/**
+ * A widget's HTML badge beside its title: the document's own HTML in the renderers' sandbox, one line high
+ * (16 px) and as wide as its content up to 96 px. It shows state only; it gets no actions.
+ */
+export function BadgeFrame({ html, title }: { html: string; title: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [width, setWidth] = useState(BADGE_HEIGHT);
+  const srcdoc = useMemo(() => buildSrcdoc(html, `${themeCss()} body { display: inline-flex; align-items: center; height: ${BADGE_HEIGHT}px; white-space: nowrap; overflow: hidden; }`), [html]);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!frame.current?.contentWindow || e.source !== frame.current.contentWindow) return;
+      const message = readRendererMessage(e.data);
+      if (message?.type === "height" && message.width > 0) setWidth(Math.min(BADGE_MAX_WIDTH, message.width));
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  return <iframe ref={frame} className="pw-badge-frame" title={title} sandbox={SANDBOX} srcDoc={srcdoc} style={{ width, height: BADGE_HEIGHT }} />;
 }

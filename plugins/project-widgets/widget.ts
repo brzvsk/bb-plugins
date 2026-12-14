@@ -15,6 +15,18 @@ export type Kind = (typeof KINDS)[number];
 export * from "./schema-base";
 import { RENDERER_ID, WIDGET_ID, actionSchema, items, text, tone, widgetActionSchema } from "./schema-base";
 
+/**
+ * A sign beside a widget's title, set by whoever writes the document (it knows the state):
+ * a dot (`true` is blue), a count (plain without a tone; 0 shows nothing) or a bit of HTML drawn in
+ * the same sandbox as custom renderers.
+ */
+export const badgeSchema = z.union([
+  z.object({ dot: z.union([z.literal(true), tone]) }).strict(),
+  z.object({ count: z.number().int().min(0).max(99999), tone: tone.optional() }).strict(),
+  z.object({ html: text(4000).min(1) }).strict(),
+]);
+export type Badge = z.infer<typeof badgeSchema>;
+
 const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
   z
     .object({
@@ -25,6 +37,8 @@ const member = <K extends Kind, D extends z.ZodType>(kind: K, data: D) =>
       staleAfter: z.number().int().min(1).max(7 * 24 * 3600).optional(),
       /** Header buttons that fill the composer with a prompt about the whole widget. */
       actions: z.array(widgetActionSchema).max(3).optional(),
+      /** A sign beside the title, kept when the widget is folded; nothing when absent. */
+      badge: badgeSchema.optional(),
     })
     .strict();
 
