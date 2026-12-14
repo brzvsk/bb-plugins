@@ -23,7 +23,7 @@ import {
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
 import { formatEvery, formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
 import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, threadAutomations, threadLastRuns, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
-import { useAuthorTurns, usePreviews, type Preview } from "./previews";
+import { automationRunSeq, useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
 import { frameOf, useChromeRowPlacement, useComposeTopBar } from "./crumb";
@@ -257,7 +257,7 @@ function AgentMark({ providerId }: { providerId: string }) {
 }
 
 /** One automation as a single line: name, the thread it runs in, and the next run; actions on hover. */
-function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, actions, project }: {
+function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, onJump, actions, project }: {
   row: ScheduledRow;
   /** The run's time on its day; null for a paused automation. */
   at: number | null;
@@ -274,6 +274,8 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, ac
   ranIn: PluginSidebarThread | null;
   now: number;
   onOpen: Open;
+  /** In the open thread: scroll to the message this automation's run sent there. */
+  onJump?: (a: Automation) => void;
   actions: AutomationActions;
   project?: string;
 }) {
@@ -384,20 +386,22 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, ac
           onClick={e => {
             if (!plainClick(e)) return;
             e.preventDefault();
-            openAutomation(a.projectId, a.id);
+            if (inThread && onJump) onJump(a);
+            else openAutomation(a.projectId, a.id);
           }}
         >
           {body}
         </a>
       )}
       <span className="ph-actions">
+        {/* In the open thread only the way to the automation itself; pause and the rest live there. */}
         {opensThread && t ? <ScheduleThreadActions thread={t} /> : null}
-        {paused ? (
+        {inThread ? null : paused ? (
           <ActionButton icon="Play" label="Resume" disabled={busy} onClick={() => void actions.resume(a)} />
         ) : (
           <ActionButton icon="Pause" label="Pause" disabled={busy} onClick={() => void actions.pause(a)} />
         )}
-        {inThread ? null : <ActionButton icon="Settings" label="Open automation" onClick={() => openAutomation(a.projectId, a.id)} />}
+        <ActionButton icon="Settings" label="Open automation" onClick={() => openAutomation(a.projectId, a.id)} />
       </span>
     </div>
   );
@@ -632,6 +636,17 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
   const names = useMemo(() => new Map(sidebar.projects.map(p => [p.id, p.name] as const)), [sidebar.projects]);
   const threadById = useMemo(() => new Map(sidebar.threads.map(t => [t.id, t] as const)), [sidebar.threads]);
   const open: Open = t => navigate.toThread(t.id);
+  const sdk = useSdk();
+  // A line in the open thread scrolls to what its automation's newest run sent there; with no such
+  // message (a script, or older than the last 100 turns bb returns at once) it opens the automation.
+  const jump = useCallback(async (a: Automation) => {
+    if (!activeThreadId) return;
+    const turns = await sdk.threads.events.list({ threadId: activeThreadId, order: "desc", limit: "100", types: ["client/turn/requested"] }).catch(() => []);
+    const messageSeq = automationRunSeq(turns, a.id);
+    if (messageSeq == null) return openAutomation(a.projectId, a.id);
+    // bb's toThread takes messageSeq (typed from SDK 0.6.2xx; this plugin pins 0.6.104).
+    (navigate.toThread as (id: string, o: { messageSeq: number }) => void)(activeThreadId, { messageSeq });
+  }, [activeThreadId, navigate, sdk]);
   // Two weeks, every day in its place, scrolled rather than folded. While something is dragged over
   // it, "Later…" at the end takes runs to any other date.
   const panelRef = useRef<HTMLDivElement>(null);
@@ -662,6 +677,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
               ranIn={null}
               now={now}
               onOpen={open}
+              onJump={a => void jump(a)}
               actions={actions}
             />
           ))}
@@ -676,6 +692,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
               ranIn={null}
               now={now}
               onOpen={open}
+              onJump={a => void jump(a)}
               actions={actions}
             />
           ))}

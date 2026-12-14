@@ -9,6 +9,7 @@ export interface Preview {
 
 export interface EventRow {
   type: string;
+  seq?: number;
   data?: unknown;
   createdAt?: number;
 }
@@ -23,6 +24,21 @@ const DELTA_KIND: Record<string, Preview["kind"]> = {
   "item/reasoning/summaryTextDelta": "thinking",
   "item/agentMessage/delta": "agent",
 };
+/**
+ * The message an automation's newest run sent into its thread, among turns listed newest first:
+ * bb opens each run's prompt with "[bb automation due:<id>]". Its seq is the message's link number.
+ */
+export function automationRunSeq(turnsNewestFirst: readonly EventRow[], automationId: string): number | null {
+  const mark = `[bb automation due:${automationId}]`;
+  for (const e of turnsNewestFirst) {
+    if (e.type !== "client/turn/requested" || typeof e.seq !== "number") continue;
+    const input = obj(e.data)?.input;
+    const first = Array.isArray(input) ? obj(input[0]) : null;
+    if (str(first?.text).startsWith(mark)) return e.seq;
+  }
+  return null;
+}
+
 /** bb's own notices (child completions and the like) arrive as user turns: "[bb system] …". */
 const SYSTEM_NOTICE = /^\[bb[ \]]/i;
 

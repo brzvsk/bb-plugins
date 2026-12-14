@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildBoard, buildOverview, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
-import { latestActivity } from "./previews";
+import { automationRunSeq, latestActivity } from "./previews";
 
 const NOW = Date.parse("2026-10-30T12:00:00+03:00");
 const H = 60 * 60 * 1000;
@@ -533,5 +533,19 @@ describe("a one-off set again after its run", () => {
     expect(residentThreadIds([rearmed])).toEqual(["ip"]);
     const b = buildBoard([thread({ id: "ip" })], [rearmed], "p1", NOW);
     expect([...b.running, ...b.inProgress].map(r => r.thread.id)).toEqual([]);
+  });
+});
+
+describe("automationRunSeq", () => {
+  const turn = (seq: number, text: string) => ({ type: "client/turn/requested", seq, data: { input: [{ type: "text", text }] } });
+  it("finds the newest message a given automation sent", () => {
+    const newestFirst = [
+      turn(30, "a reply from the author"),
+      turn(20, "[bb automation due:auto_b]\n\nOther"),
+      turn(10, "[bb automation due:auto_a]\n\nCheck"),
+      turn(5, "[bb automation due:auto_a]\n\nCheck"),
+    ];
+    expect(automationRunSeq(newestFirst, "auto_a")).toBe(10);
+    expect(automationRunSeq(newestFirst, "auto_c")).toBeNull();
   });
 });
