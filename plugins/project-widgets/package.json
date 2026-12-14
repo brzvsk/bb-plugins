@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-project-widgets",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Live project widgets beside your threads: status, lists, metrics, notes and custom views that scripts and agents keep current.",
   "keywords": [
     "bb-plugin",

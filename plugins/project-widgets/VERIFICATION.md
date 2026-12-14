@@ -227,3 +227,11 @@ Not checked:
 - New kinds in `kinds/<group>.{schema.ts,tsx,css,samples.ts,test.ts}` (numbers: trend, gauge, chart, segmented, heatmap; progress: progress, quota, countdown, steps, calendar; incidents: health, pipeline, findings, board, logs; content: timeline, table, image, checklist, launcher), built from the author-approved mockup. Shared schema pieces in `schema-base.ts`, the sample action helper in `compose.ts`.
 - The components gallery shows every kind by group (Status and health, Numbers and trends, Progress and limits, Time and events, Facts and content, Actions, Custom) as a grid of 288 px plates.
 - `tsc --noEmit` clean; vitest 85/85. Built and installed; the gallery rendered in a headless bb with 26 plates and no errors, checked visually (launcher icons use bb's own icon names; table and board labels fit).
+
+# 1.1.0, 2026-12-14: badges, per-widget header, fold, bookmarks
+
+- Title badge: `badge` in the document shows a dot (blue by default, or a tone), a count (bb's grey pill, or a tone; 0 shows nothing) or one-line sandboxed HTML (16×96 px). It stays visible folded or not.
+- A click on the title folds the widget (kept in localStorage; a drag-end click is ignored). The card runs to `calc(100vh - 5rem)`.
+- Header time and Refresh are per widget (`header:<key>`, Settings checkboxes, `bb widgets header`); the global switches are gone. Views without `header` from an older client fall back to both on.
+- List rows with a `url` open through `navigate.openUrl` (bb's in-app-browser setting); `favicons: true` shows site icons.
+- `tsc --noEmit` clean; vitest 90/90. Checked in a headless bb: badge variants, fold and reload, header switches, card height.
