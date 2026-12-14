@@ -345,3 +345,12 @@ describe("update hints", () => {
     expect(updateHint({ updatedAt: null, schedule: null, doc: status("x") })).toBe("Updates when its source sends new data.");
   });
 });
+
+describe("list favicons", () => {
+  it("is a list-level flag, not a row field", async () => {
+    const { widgetDocSchema } = await import("./widget");
+    const row = { title: "GitHub PR", url: "https://github.com/acme/app/pulls" };
+    expect(widgetDocSchema.safeParse({ kind: "list", title: "Закладки", data: { favicons: true, items: [row] } }).success).toBe(true);
+    expect(widgetDocSchema.safeParse({ kind: "list", title: "Закладки", data: { items: [{ ...row, favicons: true }] } }).success).toBe(false);
+  });
+});

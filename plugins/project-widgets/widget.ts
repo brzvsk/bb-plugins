@@ -58,7 +58,10 @@ export const widgetDocSchema = z.discriminatedUnion("kind", [
           action: actionSchema.optional(),
         })
         .strict(),
-    ),
+    )
+      /** Each row with a url shows its site's favicon: for a list of links to different sites (bookmarks), not one site's records. */
+      .extend({ favicons: z.boolean().optional() })
+      .strict(),
   ),
   member("kv", items(z.object({ label: text(120).min(1), value: text(300).optional(), on, action: actionSchema.optional() }).strict())),
   member("metrics", items(z.object({ label: text(80).min(1), value: text(40), note: text(120).optional(), tone: tone.optional(), action: actionSchema.optional() }).strict())),

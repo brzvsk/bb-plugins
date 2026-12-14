@@ -205,7 +205,7 @@ function WidgetBody({ doc }: { doc: NonNullable<WidgetView["doc"]> }): ReactNode
             return (
               <li key={i} className="pw-item" data-pw-tone={item.tone} {...rowAction(ctx, { ...item, action })}>
                 <div className="pw-item-line">
-                  {item.url ? <Favicon url={item.url} /> : null}
+                  {doc.data.favicons && item.url ? <Favicon url={item.url} /> : null}
                   <span className="pw-label">{title}</span>
                   {item.time ? <span className="pw-time">{item.time}</span> : null}
                   <RowEnd item={{ ...item, action }} />
