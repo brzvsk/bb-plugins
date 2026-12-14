@@ -28,7 +28,7 @@ The plugin knows no data sources. A widget is one JSON document of one of 25 bui
 
 Kinds made of rows also take separators (`{"separator": true, "label"?: …}`). Each widget is its own plate in the stack. Each kind is in `kinds/<group>.*` (schema, renderer, styles, gallery sample); the full format is in the `project-widgets` skill.
 
-**Order** is the author's. New widgets land at the end; the author drags a widget by its title in the card or by its grip in Settings, and agents use `bb widgets order`. Documents carry no order. The saved order lives in kv per project.
+**Order** is the author's. New widgets land at the end; the author drags a widget by its title in the card or by its grip in Settings, and agents use `bb widgets order`. Documents carry no order. The saved order lives in kv per project. A click on a widget's title folds it to its header; that is this client's view (localStorage), not widget state, so a push never unfolds it.
 
 **Actions** are calls into bb by name, with no action types of the plugin's own (`actions.ts`). A row's `action` or a header button runs steps such as `{"call": "sdk.threads.spawn", "args": {...}}`. Four surfaces are available:
 - `sdk.<area>.<method>`: `useSdk()`;

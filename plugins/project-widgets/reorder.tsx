@@ -79,6 +79,10 @@ export function useReorder(keys: string[], onCommit: (keys: string[]) => void) {
       window.removeEventListener("pointerup", end);
       window.removeEventListener("keydown", cancel);
       if (!active) return;
+      // The release lands on the lifted header; its click must not also fold the widget.
+      const swallow = (click: MouseEvent) => click.stopPropagation();
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
       const to = ev instanceof PointerEvent ? place(ev.clientY).to : from;
       setDrag({ key, from, sizes, gap, to, dy: slot(to), settling: true });
       window.setTimeout(() => {

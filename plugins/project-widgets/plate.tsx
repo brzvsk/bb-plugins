@@ -120,6 +120,27 @@ export function useDisplay(): { showTime: boolean; showRefresh: boolean; placeme
   return { showTime: values.showTime !== false, showRefresh: values.showRefresh !== false, placement };
 }
 
+/** Whether this widget is folded to its header: this client's view, kept in localStorage, not widget state. */
+function useCollapsed(key: string): [boolean, () => void] {
+  const storageKey = `project-widgets:collapsed:${key}`;
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () =>
+    setCollapsed(c => {
+      try {
+        if (c) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, "1");
+      } catch {}
+      return !c;
+    });
+  return [collapsed, toggle];
+}
+
 export function WidgetPlate({
   widget,
   now,
@@ -144,10 +165,29 @@ export function WidgetPlate({
   const busy = widget.running || refresh.isPending;
   const stale = isStale(widget, now);
   const hint = updateHint(widget);
+  const [collapsed, toggle] = useCollapsed(widgetKey(widget));
+  const title = widget.doc?.title ?? widget.id;
   return (
-    <section className="pw-widget" style={style} data-pw-key={widgetKey(widget)} data-pw-dragging={dragging || undefined} data-pw-stale={stale || undefined} data-pw-kind={widget.doc?.kind}>
+    <section className="pw-widget" style={style} data-pw-key={widgetKey(widget)} data-pw-dragging={dragging || undefined} data-pw-stale={stale || undefined} data-pw-kind={widget.doc?.kind} data-pw-collapsed={collapsed || undefined}>
       <header className="pw-head" data-pw-handle={handle ? "" : undefined} {...handle}>
-        <span className="pw-title">{widget.doc?.title ?? widget.id}</span>
+        {/* Not a <button>: the header is also the drag handle, and a press on a button never starts a drag. */}
+        <span
+          className="pw-title"
+          role="button"
+          tabIndex={0}
+          aria-expanded={!collapsed}
+          title={collapsed ? `Show ${title}` : `Collapse ${title}`}
+          onClick={toggle}
+          onKeyDown={e => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              toggle();
+            }
+          }}
+        >
+          {title}
+          {collapsed ? <Icon name="ChevronRight" className="pw-collapsed-mark" aria-hidden /> : null}
+        </span>
         {widget.doc?.actions?.map(action => <HeaderAction key={action.label} action={action} />)}
         {display.showRefresh && widget.refreshable ? (
           <button
@@ -168,7 +208,7 @@ export function WidgetPlate({
           </span>
         ) : null}
       </header>
-      {widget.doc ? <WidgetBody doc={widget.doc} /> : <div className="pw-empty">{busy ? "Loading…" : "No data yet"}</div>}
+      {collapsed ? null : widget.doc ? <WidgetBody doc={widget.doc} /> : <div className="pw-empty">{busy ? "Loading…" : "No data yet"}</div>}
       {widget.error ? (
         <div className="pw-error" title={widget.error}>
           {widget.error}

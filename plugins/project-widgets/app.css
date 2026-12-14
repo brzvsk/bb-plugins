@@ -46,7 +46,7 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   app-region: no-drag;
   z-index: 30;
   width: 288px;
-  max-height: min(48rem, calc(100vh - 5rem));
+  max-height: calc(100vh - 5rem);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -99,6 +99,29 @@ section[id="plugin-homepage:project-widgets:widgets"] {
   color: var(--muted-foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pw-title {
+  cursor: pointer;
+  outline: none;
+}
+.pw-title:hover,
+.pw-title:focus-visible {
+  color: var(--foreground);
+}
+.pw-collapsed-mark {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 2px;
+  vertical-align: -2px;
+}
+.pw-widget[data-pw-collapsed] .pw-head {
+  margin-bottom: 0;
+}
+/* A one-line link row is as tall as a status row, so their hover plates match. */
+.pw-item[data-pw-act] .pw-item-line {
+  min-height: 22px;
+  align-items: center;
 }
 .pw-ago {
   flex-shrink: 0;
