@@ -1,4 +1,5 @@
 import type { Automation } from "./contracts";
+import { formatEvery } from "./format";
 
 /** The subset of bb's sidebar thread this board reads; keeps the model testable without the SDK. */
 export interface BoardThread {
@@ -606,43 +607,33 @@ export function cronOccurrences(cron: string, from: number, to: number): number[
   return out;
 }
 
-export interface ThreadWeekRow {
-  automation: Automation;
-  /** Its next run: the line's time; may lie beyond the week (a monthly run, a far snooze). */
-  next: number;
-  /** One per day from today: whether it runs that day. */
-  marks: boolean[];
-  /** Several runs a day: the gap between them. */
-  every?: number;
-}
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /**
- * The open thread's automations ahead as a week: one line each, in order of their next run, with
- * which of the coming days it runs on, so a daily one reads as a full row and a weekly one as a
- * single mark without repeating its line. Paused ones last.
+ * How often an automation runs, in words: "once", "every day", "every 6 h", "weekly on Mon",
+ * "weekly on Mon, Thu", "every weekday", "monthly on the 1st". Undefined for a cron it does not read.
  */
-export function threadWeek(own: readonly Automation[], now: number, days = 7): { start: number; rows: ThreadWeekRow[]; paused: Automation[] } {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + days);
-  const dayIndex = (t: number) => Math.round((new Date(t).setHours(0, 0, 0, 0) - start.getTime()) / 86_400_000);
-  const rows: ThreadWeekRow[] = [];
-  const paused: Automation[] = [];
-  for (const a of own) {
-    if (a.enabled === false) {
-      paused.push(a);
-      continue;
-    }
-    const cron = a.trigger?.triggerType === "schedule" ? a.trigger.cron : undefined;
-    const runs = cron ? (cronOccurrences(cron, now, end.getTime() - 1) ?? []) : a.nextRunAt != null && a.nextRunAt >= now && a.nextRunAt < end.getTime() ? [a.nextRunAt] : [];
-    const next = a.nextRunAt != null && a.nextRunAt >= now ? a.nextRunAt : runs[0];
-    if (next == null) continue;
-    const marks = Array.from({ length: days }, () => false);
-    for (const t of runs) marks[dayIndex(t)] = true;
-    const sameDay = runs.filter(t => dayIndex(t) === dayIndex(runs[0] ?? next));
-    rows.push({ automation: a, next, marks, every: sameDay.length > 1 ? sameDay[1] - sameDay[0] : undefined });
+export function rhythmOf(a: Automation, now: number): string | undefined {
+  if (a.trigger?.triggerType === "once") return "once";
+  const cron = a.trigger?.triggerType === "schedule" ? a.trigger.cron : undefined;
+  const f = cron?.trim().split(/\s+/);
+  if (!cron || !f || f.length !== 5 || f[3] !== "*") return undefined;
+  if (f[2] === "*" && f[4] === "*") {
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    const day = cronOccurrences(cron, start.getTime(), start.getTime() + 86_400_000 - 1) ?? [];
+    return day.length > 1 ? formatEvery(Math.min(...day.slice(1).map((t, i) => t - day[i]))) : "every day";
   }
-  rows.sort((x, y) => x.next - y.next);
-  return { start: start.getTime(), rows, paused };
+  if (f[2] === "*" && /^[0-7](-[0-7])?(,[0-7](-[0-7])?)*$/.test(f[4])) {
+    const listed = f[4].split(",").flatMap(part => {
+      const [from, to = from] = part.split("-").map(Number);
+      return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => (from + i) % 7);
+    });
+    const days = [...new Set(listed)].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7));
+    if (days.join() === "1,2,3,4,5") return "every weekday";
+    return `weekly on ${days.map(d => WEEKDAYS[d]).join(", ")}`;
+  }
+  if (f[4] === "*" && /^\d+$/.test(f[2])) return `monthly on the ${ordinal(+f[2])}`;
+  return undefined;
 }

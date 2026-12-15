@@ -287,15 +287,8 @@ a.ph-row:hover { background: var(--state-hover, color-mix(in oklab, var(--foregr
 .ph-schedule-panel .ph-day[data-ph-news] { color: var(--foreground); }
 /* Time and name share a baseline. */
 .ph-schedule-panel .ph-auto-row { grid-template-columns: 2.5rem minmax(0, 1fr); align-items: baseline; }
-/* In a thread, runs ahead sit under day headings; past runs carry a short stamp ("Mon", "5 Jan"). */
-.ph-thread-schedule .ph-auto-row { grid-template-columns: 3rem minmax(0, 1fr); }
-/* The thread's week: under each name a mark per coming day, the days' letters above the first. */
-.ph-week { grid-column: 2; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 10px; gap: 2px; justify-items: center; justify-self: start; margin-top: 2px; }
-.ph-week-mark { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklab, var(--muted-foreground) 22%, transparent); }
-.ph-week-mark[data-ph-on] { background: var(--muted-foreground); }
-.ph-week-head { pointer-events: none; padding-top: 0; padding-bottom: 0; min-height: 0; }
-.ph-week-day { font-size: 10px; line-height: 14px; color: var(--muted-foreground); opacity: 0.7; }
-.ph-week-day[data-ph-today] { color: var(--foreground); opacity: 1; }
+/* In a thread there are no day headings: the time carries its day ("Thu 12:00", "5 Jan"), how often under the name. */
+.ph-thread-schedule .ph-auto-row { grid-template-columns: 4.25rem minmax(0, 1fr); }
 .ph-thread-schedule .ph-auto-when { white-space: nowrap; }
 .ph-auto-when {
   font-size: 12px;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, threadWeek, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, rhythmOf, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { automationRunSeq, latestActivity } from "./previews";
 
@@ -550,23 +550,19 @@ describe("automationRunSeq", () => {
   });
 });
 
-describe("threadWeek", () => {
-  const now = new Date(2026, 11, 15, 8, 0).getTime(); // Tue
-  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
-  const sched = (id: string, cron: string, nextRunAt: number) => ({ id, projectId: "p", name: id, enabled: true, nextRunAt, trigger: { triggerType: "schedule", cron, timezone: "Europe/Moscow" } }) as never;
-  it("gives one line per automation with the days of the week it runs on", () => {
-    const week = threadWeek([
-      sched("report", "0 12 * * 1", at(21, 12)),
-      sched("pub", "0 11 * * *", at(15, 11)),
-      { id: "look", projectId: "p", name: "look", enabled: true, nextRunAt: at(17, 12), trigger: { triggerType: "once", runAt: at(17, 12) } } as never,
-      sched("monthly", "0 9 1 * *", at(32, 9)),
-      { id: "off", projectId: "p", name: "off", enabled: false, nextRunAt: at(16, 9), trigger: { triggerType: "schedule", cron: "0 9 * * *" } } as never,
-    ], now);
-    const dots = (m: boolean[]) => m.map(x => (x ? "x" : ".")).join("");
-    expect(week.rows.map(r => `${r.automation.id} ${dots(r.marks)}`)).toEqual(["pub xxxxxxx", "look ..x....", "report ......x", "monthly ......."]);
-    expect(week.paused.map(a => a.id)).toEqual(["off"]);
-  });
-  it("keeps the gap of several runs a day", () => {
-    expect(threadWeek([sched("poll", "0 */6 * * *", at(15, 12))], now).rows[0].every).toBe(6 * 3_600_000);
+describe("rhythmOf", () => {
+  const now = new Date(2026, 11, 15, 8, 0).getTime();
+  const cron = (c: string) => ({ id: "a", projectId: "p", name: "a", trigger: { triggerType: "schedule", cron: c } }) as never;
+  it("says how often an automation runs", () => {
+    expect(rhythmOf(cron("0 11 * * *"), now)).toBe("every day");
+    expect(rhythmOf(cron("0 */6 * * *"), now)).toBe("every 6 h");
+    expect(rhythmOf(cron("*/30 * * * *"), now)).toBe("every 30 min");
+    expect(rhythmOf(cron("0 12 * * 1"), now)).toBe("weekly on Mon");
+    expect(rhythmOf(cron("0 9 * * 4,1"), now)).toBe("weekly on Mon, Thu");
+    expect(rhythmOf(cron("0 9 * * 1-5"), now)).toBe("every weekday");
+    expect(rhythmOf(cron("0 9 * * 6,0"), now)).toBe("weekly on Sat, Sun");
+    expect(rhythmOf(cron("0 9 * * 1,2,3,4,5"), now)).toBe("every weekday");
+    expect(rhythmOf(cron("0 9 1 * *"), now)).toBe("monthly on the 1st");
+    expect(rhythmOf({ id: "o", projectId: "p", name: "o", trigger: { triggerType: "once", runAt: 1 } } as never, now)).toBe("once");
   });
 });
