@@ -554,19 +554,22 @@ describe("threadPlan", () => {
   const now = new Date(2026, 11, 15, 8, 0).getTime(); // Tue
   const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
   const sched = (id: string, cron: string, nextRunAt: number) => ({ id, projectId: "p", name: id, enabled: true, nextRunAt, trigger: { triggerType: "schedule", cron, timezone: "Europe/Moscow" } }) as never;
-  it("shows daily runs once, the rest under their days with a weekday rhythm", () => {
+  it("puts each run under its day, saying the rhythm only on an automation's first run", () => {
     const plan = threadPlan([
       sched("pub", "0 11 * * *", at(15, 11)),
-      sched("appeal", "30 10 * * *", at(15, 10, 30)),
       sched("report", "0 12 * * 1", at(21, 12)),
       { id: "look", projectId: "p", name: "look", enabled: true, nextRunAt: at(17, 12), trigger: { triggerType: "once", runAt: at(17, 12) } } as never,
       { id: "off", projectId: "p", name: "off", enabled: false, nextRunAt: at(16, 9), trigger: { triggerType: "schedule", cron: "0 9 * * *" } } as never,
     ], now);
-    expect(plan.daily.map(d => d.automation.id)).toEqual(["appeal", "pub"]);
-    expect(plan.days.map(d => d.runs.map(r => `${r.automation.id}${r.rhythm ? ` ${r.rhythm}` : ""}`))).toEqual([["look"], ["report weekly"]]);
+    const days = plan.days.map(d => d.runs.map(r => `${r.automation.id}${r.rhythm ? ` ${r.rhythm}` : ""}`));
+    expect(days).toEqual([["pub daily"], ["pub"], ["pub", "look"], ["pub"], ["pub"], ["pub"], ["pub", "report weekly"]]);
     expect(plan.paused.map(a => a.id)).toEqual(["off"]);
   });
-  it("names several weekdays Monday first, one as weekly", () => {
+  it("folds several runs a day into the first with their gap", () => {
+    const plan = threadPlan([sched("poll", "0 */6 * * *", at(15, 12))], now, 1);
+    expect(plan.days[0].runs).toMatchObject([{ at: at(15, 12), every: 6 * 3_600_000, rhythm: "daily" }]);
+  });
+  it("names the rhythm of weekday crons", () => {
     expect(cronRhythm(sched("x", "0 9 * * 4,1", 0))).toBe("every Mon, Thu");
     expect(cronRhythm(sched("w", "0 12 * * 1", 0))).toBe("weekly");
     expect(cronRhythm(sched("y", "0 9 1 * *", 0))).toBeUndefined();

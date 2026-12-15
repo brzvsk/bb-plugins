@@ -609,14 +609,14 @@ export function cronOccurrences(cron: string, from: number, to: number): number[
 export interface ThreadPlanRun {
   automation: Automation;
   at: number;
-  /** A recurring run's rhythm when it is not every day: "weekly", "every Mon, Thu". */
+  /** Several runs a day folded into the first: the gap between them. */
+  every?: number;
+  /** On an automation's first run in the plan, how often it repeats: "daily", "weekly", "every Mon, Thu". */
   rhythm?: string;
 }
 
 export interface ThreadPlan {
-  /** Automations that run every day, by their time of day: shown once, not on each day. */
-  daily: { automation: Automation; at: number; every?: number }[];
-  /** The other runs from now to the horizon by day (a later next run when none falls inside). */
+  /** Runs from now to the horizon by day (a later next run when none falls inside). */
   days: { day: number; runs: ThreadPlanRun[] }[];
   paused: Automation[];
 }
@@ -629,58 +629,45 @@ function cronFields(a: Automation): string[] | null {
   return f && f.length === 5 ? f : null;
 }
 
-/** "weekly" for a one-weekday cron ("0 12 * * 1"), "every Mon, Thu" for several; otherwise none. */
+/** "daily", "weekly" for one weekday ("0 12 * * 1"), "every Mon, Thu" for several; otherwise none. */
 export function cronRhythm(a: Automation): string | undefined {
   const f = cronFields(a);
-  if (!f || f[2] !== "*" || f[3] !== "*" || !/^[0-7](,[0-7])*$/.test(f[4])) return undefined;
+  if (!f || f[2] !== "*" || f[3] !== "*") return undefined;
+  if (f[4] === "*") return "daily";
+  if (!/^[0-7](,[0-7])*$/.test(f[4])) return undefined;
   const days = [...new Set(f[4].split(",").map(d => +d % 7))].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7));
-  // The day heading above already names the day: one weekday is just "weekly".
   return days.length === 1 ? "weekly" : `every ${days.map(d => WEEKDAYS[d]).join(", ")}`;
 }
 
 /**
- * The open thread's automations ahead: the daily ones once, each other run under its day for the
- * coming week, paused ones last. A run beyond the week (monthly, a far snooze) shows at its date.
+ * The open thread's automations ahead, like the full schedule: each run under its day for the
+ * coming week (several a day folded into the first), a run beyond the week at its date, paused
+ * ones last. Only an automation's first run says how often it repeats.
  */
 export function threadPlan(own: readonly Automation[], now: number, horizonDays = 7): ThreadPlan {
   const end = new Date(now);
   end.setHours(0, 0, 0, 0);
   end.setDate(end.getDate() + horizonDays);
-  const plan: ThreadPlan = { daily: [], days: [], paused: [] };
+  const dayOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
   const byDay = new Map<number, ThreadPlanRun[]>();
-  const put = (run: ThreadPlanRun) => {
-    const d = new Date(run.at);
-    d.setHours(0, 0, 0, 0);
-    const list = byDay.get(d.getTime()) ?? [];
-    list.push(run);
-    byDay.set(d.getTime(), list);
-  };
+  const paused: Automation[] = [];
   for (const a of own) {
     if (a.enabled === false) {
-      plan.paused.push(a);
+      paused.push(a);
       continue;
     }
     const f = cronFields(a);
-    if (f && f[2] === "*" && f[3] === "*" && f[4] === "*") {
-      const start = new Date(now);
-      start.setHours(0, 0, 0, 0);
-      const near = cronOccurrences(f.join(" "), start.getTime(), start.getTime() + 2 * 86_400_000) ?? [];
-      const first = a.nextRunAt ?? near.find(t => t >= now);
-      if (first == null) continue;
-      const sameDay = near.filter(t => new Date(t).toDateString() === new Date(first).toDateString());
-      plan.daily.push({ automation: a, at: first, every: sameDay.length > 1 ? sameDay[1] - sameDay[0] : undefined });
-      continue;
-    }
-    const runs = f ? (cronOccurrences(f.join(" "), now, end.getTime() - 1) ?? []) : [];
+    let runs = f ? (cronOccurrences(f.join(" "), now, end.getTime() - 1) ?? []) : [];
+    if (!runs.length && a.nextRunAt != null && a.nextRunAt >= now) runs = [a.nextRunAt];
     const rhythm = cronRhythm(a);
-    if (runs.length) runs.forEach(at => put({ automation: a, at, rhythm }));
-    else if (a.nextRunAt != null && a.nextRunAt >= now) put({ automation: a, at: a.nextRunAt, rhythm });
+    let first = true;
+    for (const { at, every } of foldRepeats(runs, t => String(dayOf(t)), 1)) {
+      const list = byDay.get(dayOf(at)) ?? [];
+      list.push({ automation: a, at, every, rhythm: first ? rhythm : undefined });
+      byDay.set(dayOf(at), list);
+      first = false;
+    }
   }
-  const timeOfDay = (t: number) => {
-    const d = new Date(t);
-    return d.getHours() * 60 + d.getMinutes();
-  };
-  plan.daily.sort((x, y) => timeOfDay(x.at) - timeOfDay(y.at));
-  plan.days = [...byDay.entries()].sort(([x], [y]) => x - y).map(([day, runs]) => ({ day, runs: runs.sort((x, y) => x.at - y.at) }));
-  return plan;
+  const days = [...byDay.entries()].sort(([x], [y]) => x - y).map(([day, runs]) => ({ day, runs: runs.sort((x, y) => x.at - y.at) }));
+  return { days, paused };
 }

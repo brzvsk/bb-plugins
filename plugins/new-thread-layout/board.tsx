@@ -689,24 +689,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
             />
           ))}
           {lastRuns.length ? <div className="ph-now-line" aria-label="Now" /> : null}
-          {/* Ahead: what runs every day once, then each other run under its day for the week, paused last. */}
-          {plan.daily.length ? <h4 className="ph-day">Every day</h4> : null}
-          {plan.daily.map(d => (
-            <AutomationLine
-              key={`${d.automation.id}:daily`}
-              row={{ automation: d.automation, thread }}
-              at={d.at}
-              every={d.every}
-              label={formatTime(d.at)}
-              past={false}
-              inThread
-              ranIn={null}
-              now={now}
-              onOpen={open}
-              onJump={a => void jump(a)}
-              actions={actions}
-            />
-          ))}
+          {/* Ahead: each run under its day for the week, like the full schedule; paused last. */}
           {plan.days.map(d => (
             <Fragment key={d.day}>
               <h4 className="ph-day">{formatRunDay(d.day, now)}</h4>
@@ -715,6 +698,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
                   key={`${r.automation.id}:${r.at}`}
                   row={{ automation: r.automation, thread }}
                   at={r.at}
+                  every={r.every}
                   rhythm={r.rhythm}
                   label={formatTime(r.at)}
                   past={false}
