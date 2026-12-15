@@ -606,68 +606,43 @@ export function cronOccurrences(cron: string, from: number, to: number): number[
   return out;
 }
 
-export interface ThreadPlanRun {
+export interface ThreadWeekRow {
   automation: Automation;
-  at: number;
-  /** Several runs a day folded into the first: the gap between them. */
+  /** Its next run: the line's time; may lie beyond the week (a monthly run, a far snooze). */
+  next: number;
+  /** One per day from today: whether it runs that day. */
+  marks: boolean[];
+  /** Several runs a day: the gap between them. */
   every?: number;
-  /** On an automation's first run in the plan, how often it repeats: "daily", "weekly", "every Mon, Thu". */
-  rhythm?: string;
-}
-
-export interface ThreadPlan {
-  /** Runs from now to the horizon by day (a later next run when none falls inside). */
-  days: { day: number; runs: ThreadPlanRun[] }[];
-  paused: Automation[];
-}
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function cronFields(a: Automation): string[] | null {
-  const cron = a.trigger?.triggerType === "schedule" ? a.trigger.cron : undefined;
-  const f = cron?.trim().split(/\s+/);
-  return f && f.length === 5 ? f : null;
-}
-
-/** "daily", "weekly" for one weekday ("0 12 * * 1"), "every Mon, Thu" for several; otherwise none. */
-export function cronRhythm(a: Automation): string | undefined {
-  const f = cronFields(a);
-  if (!f || f[2] !== "*" || f[3] !== "*") return undefined;
-  if (f[4] === "*") return "daily";
-  if (!/^[0-7](,[0-7])*$/.test(f[4])) return undefined;
-  const days = [...new Set(f[4].split(",").map(d => +d % 7))].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7));
-  return days.length === 1 ? "weekly" : `every ${days.map(d => WEEKDAYS[d]).join(", ")}`;
 }
 
 /**
- * The open thread's automations ahead, like the full schedule: each run under its day for the
- * coming week (several a day folded into the first), a run beyond the week at its date, paused
- * ones last. Only an automation's first run says how often it repeats.
+ * The open thread's automations ahead as a week: one line each, in order of their next run, with
+ * which of the coming days it runs on, so a daily one reads as a full row and a weekly one as a
+ * single mark without repeating its line. Paused ones last.
  */
-export function threadPlan(own: readonly Automation[], now: number, horizonDays = 7): ThreadPlan {
-  const end = new Date(now);
-  end.setHours(0, 0, 0, 0);
-  end.setDate(end.getDate() + horizonDays);
-  const dayOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
-  const byDay = new Map<number, ThreadPlanRun[]>();
+export function threadWeek(own: readonly Automation[], now: number, days = 7): { start: number; rows: ThreadWeekRow[]; paused: Automation[] } {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + days);
+  const dayIndex = (t: number) => Math.round((new Date(t).setHours(0, 0, 0, 0) - start.getTime()) / 86_400_000);
+  const rows: ThreadWeekRow[] = [];
   const paused: Automation[] = [];
   for (const a of own) {
     if (a.enabled === false) {
       paused.push(a);
       continue;
     }
-    const f = cronFields(a);
-    let runs = f ? (cronOccurrences(f.join(" "), now, end.getTime() - 1) ?? []) : [];
-    if (!runs.length && a.nextRunAt != null && a.nextRunAt >= now) runs = [a.nextRunAt];
-    const rhythm = cronRhythm(a);
-    let first = true;
-    for (const { at, every } of foldRepeats(runs, t => String(dayOf(t)), 1)) {
-      const list = byDay.get(dayOf(at)) ?? [];
-      list.push({ automation: a, at, every, rhythm: first ? rhythm : undefined });
-      byDay.set(dayOf(at), list);
-      first = false;
-    }
+    const cron = a.trigger?.triggerType === "schedule" ? a.trigger.cron : undefined;
+    const runs = cron ? (cronOccurrences(cron, now, end.getTime() - 1) ?? []) : a.nextRunAt != null && a.nextRunAt >= now && a.nextRunAt < end.getTime() ? [a.nextRunAt] : [];
+    const next = a.nextRunAt != null && a.nextRunAt >= now ? a.nextRunAt : runs[0];
+    if (next == null) continue;
+    const marks = Array.from({ length: days }, () => false);
+    for (const t of runs) marks[dayIndex(t)] = true;
+    const sameDay = runs.filter(t => dayIndex(t) === dayIndex(runs[0] ?? next));
+    rows.push({ automation: a, next, marks, every: sameDay.length > 1 ? sameDay[1] - sameDay[0] : undefined });
   }
-  const days = [...byDay.entries()].sort(([x], [y]) => x - y).map(([day, runs]) => ({ day, runs: runs.sort((x, y) => x.at - y.at) }));
-  return { days, paused };
+  rows.sort((x, y) => x.next - y.next);
+  return { start: start.getTime(), rows, paused };
 }

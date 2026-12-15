@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, cronRhythm, threadPlan, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, threadWeek, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { automationRunSeq, latestActivity } from "./previews";
 
@@ -550,28 +550,23 @@ describe("automationRunSeq", () => {
   });
 });
 
-describe("threadPlan", () => {
+describe("threadWeek", () => {
   const now = new Date(2026, 11, 15, 8, 0).getTime(); // Tue
   const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
   const sched = (id: string, cron: string, nextRunAt: number) => ({ id, projectId: "p", name: id, enabled: true, nextRunAt, trigger: { triggerType: "schedule", cron, timezone: "Europe/Moscow" } }) as never;
-  it("puts each run under its day, saying the rhythm only on an automation's first run", () => {
-    const plan = threadPlan([
-      sched("pub", "0 11 * * *", at(15, 11)),
+  it("gives one line per automation with the days of the week it runs on", () => {
+    const week = threadWeek([
       sched("report", "0 12 * * 1", at(21, 12)),
+      sched("pub", "0 11 * * *", at(15, 11)),
       { id: "look", projectId: "p", name: "look", enabled: true, nextRunAt: at(17, 12), trigger: { triggerType: "once", runAt: at(17, 12) } } as never,
+      sched("monthly", "0 9 1 * *", at(32, 9)),
       { id: "off", projectId: "p", name: "off", enabled: false, nextRunAt: at(16, 9), trigger: { triggerType: "schedule", cron: "0 9 * * *" } } as never,
     ], now);
-    const days = plan.days.map(d => d.runs.map(r => `${r.automation.id}${r.rhythm ? ` ${r.rhythm}` : ""}`));
-    expect(days).toEqual([["pub daily"], ["pub"], ["pub", "look"], ["pub"], ["pub"], ["pub"], ["pub", "report weekly"]]);
-    expect(plan.paused.map(a => a.id)).toEqual(["off"]);
+    const dots = (m: boolean[]) => m.map(x => (x ? "x" : ".")).join("");
+    expect(week.rows.map(r => `${r.automation.id} ${dots(r.marks)}`)).toEqual(["pub xxxxxxx", "look ..x....", "report ......x", "monthly ......."]);
+    expect(week.paused.map(a => a.id)).toEqual(["off"]);
   });
-  it("folds several runs a day into the first with their gap", () => {
-    const plan = threadPlan([sched("poll", "0 */6 * * *", at(15, 12))], now, 1);
-    expect(plan.days[0].runs).toMatchObject([{ at: at(15, 12), every: 6 * 3_600_000, rhythm: "daily" }]);
-  });
-  it("names the rhythm of weekday crons", () => {
-    expect(cronRhythm(sched("x", "0 9 * * 4,1", 0))).toBe("every Mon, Thu");
-    expect(cronRhythm(sched("w", "0 12 * * 1", 0))).toBe("weekly");
-    expect(cronRhythm(sched("y", "0 9 1 * *", 0))).toBeUndefined();
+  it("keeps the gap of several runs a day", () => {
+    expect(threadWeek([sched("poll", "0 */6 * * *", at(15, 12))], now).rows[0].every).toBe(6 * 3_600_000);
   });
 });
