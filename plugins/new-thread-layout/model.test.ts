@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildOverview, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
+import { buildBoard, buildOverview, cronRhythm, threadPlan, foldRepeats, ranRuns, residentThreadIds, spawnedBy, threadAutomations, threadLastRuns, cronOccurrences, cronSetTime, cronShiftDays, dayDelta, moveProject, scheduleDays, statusOf, type BoardThread } from "./model";
 import { formatAgo, formatDay, formatRunDay, formatNextRun, formatNextRunShort, formatStamp, firstLine, readDraft } from "./format";
 import { automationRunSeq, latestActivity } from "./previews";
 
@@ -547,5 +547,28 @@ describe("automationRunSeq", () => {
     ];
     expect(automationRunSeq(newestFirst, "auto_a")).toBe(10);
     expect(automationRunSeq(newestFirst, "auto_c")).toBeNull();
+  });
+});
+
+describe("threadPlan", () => {
+  const now = new Date(2026, 11, 15, 8, 0).getTime(); // Tue
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  const sched = (id: string, cron: string, nextRunAt: number) => ({ id, projectId: "p", name: id, enabled: true, nextRunAt, trigger: { triggerType: "schedule", cron, timezone: "Europe/Moscow" } }) as never;
+  it("shows daily runs once, the rest under their days with a weekday rhythm", () => {
+    const plan = threadPlan([
+      sched("pub", "0 11 * * *", at(15, 11)),
+      sched("appeal", "30 10 * * *", at(15, 10, 30)),
+      sched("report", "0 12 * * 1", at(21, 12)),
+      { id: "look", projectId: "p", name: "look", enabled: true, nextRunAt: at(17, 12), trigger: { triggerType: "once", runAt: at(17, 12) } } as never,
+      { id: "off", projectId: "p", name: "off", enabled: false, nextRunAt: at(16, 9), trigger: { triggerType: "schedule", cron: "0 9 * * *" } } as never,
+    ], now);
+    expect(plan.daily.map(d => d.automation.id)).toEqual(["appeal", "pub"]);
+    expect(plan.days.map(d => d.runs.map(r => `${r.automation.id}${r.rhythm ? ` ${r.rhythm}` : ""}`))).toEqual([["look"], ["report weekly"]]);
+    expect(plan.paused.map(a => a.id)).toEqual(["off"]);
+  });
+  it("names several weekdays Monday first, one as weekly", () => {
+    expect(cronRhythm(sched("x", "0 9 * * 4,1", 0))).toBe("every Mon, Thu");
+    expect(cronRhythm(sched("w", "0 12 * * 1", 0))).toBe("weekly");
+    expect(cronRhythm(sched("y", "0 9 1 * *", 0))).toBeUndefined();
   });
 });

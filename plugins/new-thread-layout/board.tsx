@@ -1,5 +1,5 @@
 import { createPortal, flushSync } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import {
   ThreadTitle,
   experimental_Icon as Icon,
@@ -21,8 +21,8 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { automationActionsContract, automationsContract, type Automation } from "./contracts";
-import { formatEvery, formatNextRun, formatNextRunShort, formatStamp, formatTime, readDraft } from "./format";
-import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, threadAutomations, threadLastRuns, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
+import { formatEvery, formatNextRun, formatNextRunShort, formatRunDay, formatStamp, formatTime, readDraft } from "./format";
+import { buildBoard, buildOverview, foldRepeats, isLastActivity, ranRuns, threadAutomations, threadLastRuns, threadPlan, cronOccurrences, cronShiftDays, dayDelta, residentThreadIds, WORKING, type BoardRow, type BoardThread, type ScheduledRow } from "./model";
 import { automationRunSeq, useAuthorTurns, usePreviews, type Preview } from "./previews";
 import { DragGhost, DropToast, pressToDrag, showToast, tileSlot, useDrag, useDropHandler, type Drop, type DragItem } from "./dnd";
 import { AUTOMATIONS_CHANGED, atLocal, isoDay, openReschedule, openSnooze, useCreateSnooze, useReschedule } from "./snooze";
@@ -257,12 +257,16 @@ function AgentMark({ providerId }: { providerId: string }) {
 }
 
 /** One automation as a single line: name, the thread it runs in, and the next run; actions on hover. */
-function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, onJump, actions, project }: {
+function AutomationLine({ row, at, every, rhythm, label, past, inThread, ranIn, now, onOpen, onJump, actions, project }: {
   row: ScheduledRow;
   /** The run's time on its day; null for a paused automation. */
   at: number | null;
   /** A frequent run folded into its first of the day: the gap between runs. */
   every?: number;
+  /** A recurring run that is not daily: "weekly", "every Mon, Thu". */
+  rhythm?: string;
+  /** The time column's text when a heading above already gives the day. */
+  label?: string;
   /** A run that came in (at its time, with its news) rather than one to come. */
   past: boolean;
   /**
@@ -283,7 +287,7 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, on
   const paused = a.enabled === false;
   const running = past && a.lastRunStatus === "running";
   // Under its day the line needs only the time.
-  const when = at == null ? null : past ? formatStamp(at, now) : inThread ? formatNextRunShort(at, now) : formatTime(at);
+  const when = label ?? (at == null ? null : past ? formatStamp(at, now) : inThread ? formatNextRunShort(at, now) : formatTime(at));
   const t = (row.thread as PluginSidebarThread | null) ?? ranIn;
   // Each run starts a new thread: an icon after the name says so, and the line opens the automation.
   const perRun = !a.execution?.targetThreadId && a.execution?.mode !== "script";
@@ -323,6 +327,7 @@ function AutomationLine({ row, at, every, past, inThread, ranIn, now, onOpen, on
         <span className="ph-auto-name">
           <span className="ph-auto-name-text">{a.name}</span>
           {every ? <span className="ph-auto-every">{formatEvery(every)}</span> : null}
+          {rhythm ? <span className="ph-auto-every">{rhythm}</span> : null}
           {/* A past run already started its thread: the icon is for runs still to come. */}
           {perRun && !past ? (
             // Lucide message-square-plus: every run opens a new thread.
@@ -663,6 +668,7 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
     const lastRuns = threadLastRuns(automations, activeThreadId);
     if (!own.length && !lastRuns.length) return null;
     const thread = threadById.get(activeThreadId) ?? null;
+    const plan = threadPlan(own, now);
     return (
       <div className="ph-schedule-panel ph-thread-schedule" ref={panelRef}>
         <h3 className="ph-day">Automations</h3>
@@ -683,17 +689,57 @@ export function ScheduleList({ projectId: placeId, activeThreadId = null }: { pr
             />
           ))}
           {lastRuns.length ? <div className="ph-now-line" aria-label="Now" /> : null}
-          {own.map(a => (
+          {/* Ahead: what runs every day once, then each other run under its day for the week, paused last. */}
+          {plan.daily.length ? <h4 className="ph-day">Every day</h4> : null}
+          {plan.daily.map(d => (
             <AutomationLine
-              key={`${a.id}:next`}
-              row={{ automation: a, thread }}
-              at={a.enabled === false ? null : (a.nextRunAt ?? null)}
+              key={`${d.automation.id}:daily`}
+              row={{ automation: d.automation, thread }}
+              at={d.at}
+              every={d.every}
+              label={formatTime(d.at)}
               past={false}
               inThread
               ranIn={null}
               now={now}
               onOpen={open}
               onJump={a => void jump(a)}
+              actions={actions}
+            />
+          ))}
+          {plan.days.map(d => (
+            <Fragment key={d.day}>
+              <h4 className="ph-day">{formatRunDay(d.day, now)}</h4>
+              {d.runs.map(r => (
+                <AutomationLine
+                  key={`${r.automation.id}:${r.at}`}
+                  row={{ automation: r.automation, thread }}
+                  at={r.at}
+                  rhythm={r.rhythm}
+                  label={formatTime(r.at)}
+                  past={false}
+                  inThread
+                  ranIn={null}
+                  now={now}
+                  onOpen={open}
+                  onJump={a => void jump(a)}
+                  actions={actions}
+                />
+              ))}
+            </Fragment>
+          ))}
+          {plan.paused.length ? <h4 className="ph-day">Paused</h4> : null}
+          {plan.paused.map(a => (
+            <AutomationLine
+              key={`${a.id}:paused`}
+              row={{ automation: a, thread }}
+              at={null}
+              past={false}
+              inThread
+              ranIn={null}
+              now={now}
+              onOpen={open}
+              onJump={x => void jump(x)}
               actions={actions}
             />
           ))}
