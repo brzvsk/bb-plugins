@@ -15,6 +15,7 @@ export interface TreeFacts {
   dirty: number;
   stashes: number;
   nestedRepos: number;
+  linkedWorktrees: number;
   busy: boolean;
   landed: string | null;
   problem: string | null;
@@ -78,6 +79,7 @@ export function decide(facts: TreeFacts): Verdict {
   if (facts.dirty > 0) return { action: "keep", reason: `${facts.dirty} uncommitted or untracked file(s)` };
   if (facts.stashes > 0) return { action: "keep", reason: `${facts.stashes} stash entr${facts.stashes === 1 ? "y" : "ies"}` };
   if (facts.nestedRepos > 0) return { action: "keep", reason: `${facts.nestedRepos} nested repositor${facts.nestedRepos === 1 ? "y" : "ies"} inside` };
+  if (facts.linkedWorktrees > 0) return { action: "keep", reason: `${facts.linkedWorktrees} linked worktree(s) still depend on it` };
   if (!facts.landed) return { action: "keep", reason: "work has not landed: no merged PR and commits not in the default branch" };
   return { action: "remove", reason: facts.landed };
 }
@@ -128,7 +130,7 @@ async function landedHow(path: string, branch: string | null, head: string, exec
 }
 
 export async function inspect(tree: Tree, busy: boolean, exec: Run = run): Promise<TreeFacts> {
-  const facts: TreeFacts = { branch: null, head: null, dirty: 0, stashes: 0, nestedRepos: 0, busy, landed: null, problem: null };
+  const facts: TreeFacts = { branch: null, head: null, dirty: 0, stashes: 0, nestedRepos: 0, linkedWorktrees: 0, busy, landed: null, problem: null };
   const head = await exec("git", ["rev-parse", "HEAD"], tree.path);
   if (head.code !== 0) return { ...facts, problem: "not a readable git repository" };
   facts.head = head.stdout.trim();
@@ -141,8 +143,11 @@ export async function inspect(tree: Tree, busy: boolean, exec: Run = run): Promi
     const stash = await exec("git", ["stash", "list"], tree.path);
     facts.stashes = stash.stdout.split("\n").filter(Boolean).length;
     facts.nestedRepos = (await findTrees(tree.path, 4)).length;
+    const list = await exec("git", ["worktree", "list", "--porcelain"], tree.path);
+    const blocks = list.stdout.split("\n\n").filter((block) => block.startsWith("worktree "));
+    facts.linkedWorktrees = blocks.slice(1).filter((block) => !/^prunable/m.test(block)).length;
   }
-  if (busy || facts.dirty || facts.stashes || facts.nestedRepos) return facts;
+  if (busy || facts.dirty || facts.stashes || facts.nestedRepos || facts.linkedWorktrees) return facts;
   const fetch = await exec("git", ["fetch", "--prune", "--quiet", "origin"], tree.path, 120_000);
   facts.landed = await landedHow(tree.path, facts.branch, facts.head, exec);
   if (!facts.landed && fetch.code !== 0) facts.problem = "fetch from origin failed, landing unknown";
@@ -199,7 +204,8 @@ export interface SweepOptions {
 
 /** Check every copy in one thread's storage; remove the landed ones when apply is set. */
 export async function sweep({ threadId, threadTitle, root, apply, exec = run }: SweepOptions): Promise<LogEntry[]> {
-  const trees = await findTrees(root);
+  // Worktrees first: their main clone may sit in the same storage and must outlive them.
+  const trees = (await findTrees(root)).sort((a, b) => Number(a.kind === "clone") - Number(b.kind === "clone"));
   const busy = await busyPaths(trees.map((tree) => tree.path), exec);
   const entries: LogEntry[] = [];
   for (const tree of trees) {

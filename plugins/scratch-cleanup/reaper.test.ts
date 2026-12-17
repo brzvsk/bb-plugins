@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { decide, sweep, type TreeFacts } from "./reaper";
 
-const clean: TreeFacts = { branch: "main", head: "abc", dirty: 0, stashes: 0, nestedRepos: 0, busy: false, landed: "commits are in origin/main", problem: null };
+const clean: TreeFacts = { branch: "main", head: "abc", dirty: 0, stashes: 0, nestedRepos: 0, linkedWorktrees: 0, busy: false, landed: "commits are in origin/main", problem: null };
 
 describe("decide", () => {
   it("removes a clean, idle copy whose work landed", () => {
@@ -17,6 +17,7 @@ describe("decide", () => {
     [{ dirty: 2 }, "2 uncommitted or untracked file(s)"],
     [{ stashes: 1 }, "1 stash entry"],
     [{ nestedRepos: 1 }, "1 nested repository inside"],
+    [{ linkedWorktrees: 1 }, "1 linked worktree(s) still depend on it"],
     [{ landed: null }, "work has not landed: no merged PR and commits not in the default branch"],
     [{ problem: "fetch from origin failed, landing unknown", landed: null }, "fetch from origin failed, landing unknown"],
   ])("keeps %o", (patch, reason) => {
@@ -70,5 +71,40 @@ describe("sweep", () => {
     expect(existsSync(dirty)).toBe(true);
     expect(existsSync(ahead)).toBe(true);
     expect(git(main, "worktree", "list")).not.toContain(worktree);
+  }, 60_000);
+
+  it("removes worktrees before the clone they hang off, and keeps a clone whose worktree holds work", async () => {
+    const base = mkdtempSync(join(tmpdir(), "scratch-cleanup-"));
+    const origin = join(base, "origin.git");
+    git(base, "init", "--bare", origin);
+    const seed = join(base, "seed");
+    git(base, "clone", "-q", origin, seed);
+    writeFileSync(join(seed, "a.txt"), "a");
+    git(seed, "add", ".");
+    git(seed, "commit", "-m", "first");
+    git(seed, "push", "-q", "origin", "main");
+
+    const storage = join(base, "thread-storage");
+    const repo = join(storage, "a-repo");
+    const cleanWt = join(storage, "z-clean");
+    git(base, "clone", "-q", origin, repo);
+    git(repo, "worktree", "add", "-q", "--detach", cleanWt);
+    const applied = await sweep({ threadId: "thr_test", threadTitle: "t", root: storage, apply: true });
+    expect(applied.map((entry) => [entry.path, entry.action])).toEqual([
+      [cleanWt, "removed"],
+      [repo, "removed"],
+    ]);
+
+    const repo2 = join(storage, "b-repo");
+    const dirtyWt = join(storage, "y-dirty");
+    git(base, "clone", "-q", origin, repo2);
+    git(repo2, "worktree", "add", "-q", "--detach", dirtyWt);
+    writeFileSync(join(dirtyWt, "notes.md"), "unsaved");
+    const second = await sweep({ threadId: "thr_test", threadTitle: "t", root: storage, apply: true });
+    expect(second.map((entry) => [entry.path, entry.action, entry.reason])).toEqual([
+      [dirtyWt, "kept", "1 uncommitted or untracked file(s)"],
+      [repo2, "kept", "1 linked worktree(s) still depend on it"],
+    ]);
+    expect(git(dirtyWt, "status", "--porcelain")).toContain("notes.md");
   }, 60_000);
 });
