@@ -50,6 +50,10 @@
     {
       "name": "side-slash",
       "source": "./plugins/side-slash"
+    },
+    {
+      "name": "scratch-cleanup",
+      "source": "./plugins/scratch-cleanup"
     }
   ]
 }

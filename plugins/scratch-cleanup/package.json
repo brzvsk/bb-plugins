@@ -1,0 +1,39 @@
+{
+  "name": "bb-plugin-scratch-cleanup",
+  "version": "0.1.0",
+  "description": "Removes landed repository copies from an archived thread's storage and logs everything it keeps.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "bb": ">=0.52.0",
+    "bbPluginSdk": ">=0.6.255 <0.7.0"
+  },
+  "bb": {
+    "name": "Scratch Cleanup",
+    "description": "When a thread is archived, removes git clones and worktrees in its storage whose work has landed, and logs every copy it keeps.",
+    "branding": {
+      "icon": "Trash2"
+    },
+    "server": "./server.ts",
+    "skills": []
+  },
+  "files": [
+    "server.ts",
+    "reaper.ts",
+    "README.md",
+    "LICENSE",
+    "dist/server.js",
+    "dist/server.meta.json"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "bb plugin build ."
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/node": "^22.0.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.1"
+  }
+}

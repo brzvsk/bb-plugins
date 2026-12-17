@@ -46,6 +46,7 @@ bb plugin install . --plugin <name>
 | [Side Slash](plugins/side-slash) | `/side` in a thread's composer opens bb's Side chat. | Prepared, first release pending |  |
 | [Handoff Child](plugins/handoff-child) | In handoff mode the new thread becomes a child of its source. | Local |  |
 | [Context Card Extras](plugins/context-card-extras) | The thread's branch and its automations in the thread context card. | Local |  |
+| [Scratch Cleanup](plugins/scratch-cleanup) | When a thread is archived, removes its landed repository copies from thread storage and logs the rest. | Local |  |
 | [Child Thread Model](plugins/child-thread-model) | Active child threads show the model and reasoning level of their last turn. | Local |  |
 | [Background Output](plugins/background-output) | A running background command in the thread banner opens its output file. | Local |  |
 | [Plan Tab](plugins/plan-tab) | An Open link next to the plan path in Plan review (stopgap for get-bb/bb#4379). | Local |  |
